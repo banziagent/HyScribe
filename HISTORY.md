@@ -2,6 +2,14 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: Extensions' request context
+
+- Extensions' `context` calls answer on `template_redirect`, before a page renders, and in REST requests, over the request's main query as PHP's do there: a plugin's maintenance page or sitemap reads the conditionals, the request URI and the locale where it answers. Nothing enqueues and no template prints on that request's own page
+- A shortcode or `the_content` callback of an extension reads the global post and `in_the_loop()` where the renderer is, in a block template's loop, a query loop, a feed and the REST API's content, as PHP's loops set them
+- `remove_action( 'wp_head', 'adjacent_posts_rel_link_wp_head' )` answers false, as WordPress 7.1 no longer adds the callback
+- A request logs each extension fault once, with the extension's id and the hook. An `activate` export that refuses with a reason answers PHP's `wp_die()` page with the reason escaped, status 500, as a plugin calling `wp_die()` in its activation hook
+- Each checked against PHP through the plugin the test extension stands in for: new `ext_ctx` requests in `reference/front-routes/requests.list`, `[ext ctx]` on page views, a feed and REST answers in `reference/plugins/content-golden.sh`, and `activate-refuses` in `reference/plugins/actions.list`
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen
