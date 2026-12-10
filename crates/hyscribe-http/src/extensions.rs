@@ -1487,9 +1487,15 @@ fn file((_, entry): &(Key, Value)) -> Option<String> {
 }
 
 /// Logs what went wrong in the extensions to `out`, the error output as
-/// the database error page's errors are logged.
+/// the database error page's errors are logged: each fault once.
 pub(crate) fn log(reports: &[Report], out: &mut dyn std::io::Write) {
-    let _ = out.write_all(reports.iter().map(line).collect::<String>().as_bytes());
+    let mut lines: Vec<String> = Vec::new();
+    for line in reports.iter().map(line) {
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    let _ = out.write_all(lines.concat().as_bytes());
 }
 
 /// A report's line in the log.

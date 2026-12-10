@@ -26,7 +26,7 @@ fn answer(variant: &str, role: &str, screen: &str) -> Option<String> {
     };
     Some(match answer {
         Answer::Page(page) => page,
-        Answer::Redirect(to) => format!("302\t{to}"),
+        Answer::Redirect(to) | Answer::DiedRedirecting(to, _) => format!("302\t{to}"),
         Answer::Denied(message) => die(403, message),
         Answer::Missing(message) => die(404, message),
         Answer::Conflict(message) => die(409, message),

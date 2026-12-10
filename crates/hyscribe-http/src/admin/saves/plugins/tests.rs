@@ -458,7 +458,10 @@ async fn refusals_write_nothing() {
             path.clone(),
         )
         .await;
-        assert!(matches!(unapproved, Err(hyscribe_write::Error::Refused(_))));
+        assert!(
+            matches!(unapproved, Err(hyscribe_write::Error::Refused(_))),
+            "{unapproved:?}"
+        );
         let unrevoked = answer(
             (&writer, &mut *conn),
             b"deactivate",
@@ -752,6 +755,56 @@ async fn activation_and_deactivation_answer_as_php() {
     }
 }
 
+/// An activation the extension refuses with its reason answers as PHP's
+/// plugin calling `wp_die( esc_html( $reason ) )` in its activation hook:
+/// the error page with the reason escaped, after `activate_plugin()`'s
+/// redirect was sent, and the plugin stays inactive.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_activation_shows_its_reason() {
+    use crate::admin::tests::{SAVES, location, page_of, send, session_nonce};
+    let _saves = SAVES.lock().await;
+    let config = hyscribe_config::Database {
+        name: "wordpress_saves".into(),
+        ..fixture_database()
+    };
+    hyscribe_testkit::writes::load_default_install(&config)
+        .await
+        .unwrap();
+    let writer = Writer::open(&config, hyscribe_config::Mode::Primary)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut write = writer.begin().await.unwrap();
+    let refuse = Value::String(b"refuse".to_vec());
+    update_option(&mut write, "ext_hooks", &refuse, None)
+        .await
+        .unwrap();
+    write.commit().await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (site, cookies, plugins) = served("wordpress_saves", Some(writer), dir.path()).await;
+    let nonce = session_nonce(&site, &cookies, &format!("activate-plugin_{FILE}")).await;
+    let uri = format!(
+        "/hs-admin/plugins?action=activate&plugin=hyscribe-test%2Fhyscribe-test.php&plugin_status=all&paged=1&s=&_wpnonce={nonce}"
+    );
+    let response = send(&site, "GET", &uri, &cookies, None).await;
+    let [status, php_location, body, active, _] = action_row("activate-refuses")[..] else {
+        panic!("activate-refuses");
+    };
+    assert_eq!(response.status().as_str(), status);
+    let php_location = php_location.replace("/wp-admin/plugins.php", "/hs-admin/plugins");
+    assert_eq!(unnonced(location(&response)), unnonced(&php_location));
+    let php = String::from_utf8(hyscribe_testkit::unhex(body)).unwrap();
+    same(
+        &hyscribe_testkit::hs_admin_page(&php),
+        &page_of(response).await,
+        "refused",
+    );
+    let reloaded = site.reloaded().await.unwrap();
+    let stored = reloaded.options.get("active_plugins").cloned();
+    assert_eq!(format!("{} on", text(&stored.unwrap_or_default())), active);
+    assert!(!plugins.path().join("hyscribe-test").join(APPROVED).exists());
+}
+
 /// An activation whose export fails writes nothing of its own (PHP's
 /// writes nothing, as the write oracle says of it), and answers PHP's
 /// redirect to the screen's error.
@@ -776,13 +829,19 @@ async fn a_failed_activation_writes_nothing() {
         let to = format!(
             "{SITE}/hs-admin/plugins?error=true&plugin=hyscribe-test%2Fhyscribe-test.php&_error_nonce=nonce-plugin-activation-error_{FILE}"
         );
-        assert!(matches!(failed, Ok(Answer::Redirect(at)) if at == to));
+        assert!(
+            matches!(failed, Ok(Answer::Redirect(ref at)) if *at == to),
+            "{failed:?}"
+        );
         // Its component refused: the same answer, nothing run.
         std::fs::write(folder.join("extension.wasm"), b"not wasm").unwrap();
         let get = format!("plugin={FILE}");
         let path = Some(dir.path().to_path_buf());
         let refused = answer((&writer, &mut *conn), b"activate", &get, path).await;
-        assert!(matches!(refused, Ok(Answer::Redirect(at)) if at == to));
+        assert!(
+            matches!(refused, Ok(Answer::Redirect(ref at)) if *at == to),
+            "{refused:?}"
+        );
         Ok(())
     };
     let checked = check_writes(
@@ -2299,6 +2358,9 @@ async fn the_extension_s_front_end_urls_are_php_s() {
             assert_eq!(header("cache-control"), "max-age=2592000");
             assert_eq!(header("expires"), "Wed, 11 Jan 1984 05:00:00 GMT");
             assert_eq!(header("content-type"), "text/css; charset=UTF-8");
+            // A maintenance page is a visitor's: the user gets the page.
+            let response = live(&site, "/?ext_ctx=maint", &cookies).await;
+            assert_eq!(response.status(), 200);
         }
     }
     assert_eq!(seen, golden.lines().count());
@@ -2435,6 +2497,19 @@ fn entry_content(page: &str) -> String {
     inner.get(..end).unwrap().to_string()
 }
 
+/// What `[ext ctx]` printed in `text`, a line each, as `content-golden.sh`
+/// keeps it.
+fn context_spans(text: &str) -> String {
+    let spans = text.split("<i class=\"ext-ctx\">").skip(1);
+    let spans = spans.map(|span| {
+        format!(
+            "<i class=\"ext-ctx\">{}</i>",
+            span.split("</i>").next().unwrap()
+        )
+    });
+    spans.collect::<Vec<_>>().join("\n")
+}
+
 /// The stylesheet links and style tags of `page` and its `</head>`, in
 /// order, a line each, as `content-golden.sh` keeps them.
 fn style_tags(page: &str) -> String {
@@ -2525,6 +2600,26 @@ async fn the_extension_s_shortcode_and_styles_reach_page_views() {
         }
     }
     assert_eq!(fields, 5);
+    // Where `[ext ctx]` runs: a block template's loop, a feed's, the REST
+    // API's content, each with its global post.
+    let mut contexts = 0;
+    for (path, php) in php_content("context") {
+        let request = axum::http::Request::builder()
+            .uri(&path)
+            .header(axum::http::header::HOST, "127.0.0.1:8081")
+            .extension(crate::Peer(std::net::Ipv4Addr::LOCALHOST.into()))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let response = tower::ServiceExt::oneshot(crate::live(site.clone()), request).await;
+        let text = page_of(response.unwrap()).await;
+        let text = match path.contains("rest_route") {
+            true => rendered(&text, "content"),
+            false => text,
+        };
+        assert_eq!(context_spans(&text), php, "{path}");
+        contexts += 1;
+    }
+    assert_eq!(contexts, 6);
     let mut write = writer.begin().await.unwrap();
     let scripts = Value::String(b"scripts".to_vec());
     update_option(&mut write, "ext_hooks", &scripts, None)

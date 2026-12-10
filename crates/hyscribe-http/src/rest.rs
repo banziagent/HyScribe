@@ -24,7 +24,7 @@ use hyscribe_write::options::{expire_site_transient, set_site_transient};
 use tokio::runtime::Handle;
 
 use crate::login::{LoginReads, Names, cookie, cookies, joined};
-use crate::{Site, now};
+use crate::{Site, now, request_uri};
 
 /// The `rest_route` query var, `rest_api_loaded()` serves the request when
 /// it is not empty: `$_GET`'s, slashed as WordPress slashes it, else the
@@ -308,7 +308,27 @@ impl hyscribe_rest::Site for Rest<'_> {
     }
 }
 
+/// [`reply`], the extensions' `context` calls answering over the
+/// request alone, whose main query PHP never runs for the REST API; a
+/// database error of theirs fails it.
 fn answer(shared: &Arc<Site>, asked: &Asked, now: i64, handle: Handle) -> Response {
+    let Some(running) = &shared.running else {
+        return reply(shared, asked, now, handle);
+    };
+    let request = hyscribe_render::site::Request {
+        uri: request_uri(&asked.uri),
+        get: parse_str(asked.uri.query().unwrap_or_default().as_bytes()),
+        ..Default::default()
+    };
+    running.theme.begin_request((shared, &request), None);
+    let response = reply(shared, asked, now, handle);
+    match running.theme.finish() {
+        Ok(()) => response,
+        Err(err) => crate::html(crate::database_error(shared, &err)),
+    }
+}
+
+fn reply(shared: &Arc<Site>, asked: &Asked, now: i64, handle: Handle) -> Response {
     let site: &Site = shared;
     let header = |name: &str| asked.headers.get(name).map(HeaderValue::as_bytes);
     let cookies = cookies(

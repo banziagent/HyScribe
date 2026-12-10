@@ -173,12 +173,24 @@ fn not_ported() -> Response {
 
 /// A `302` to `location`, as `wp_redirect()` sends it, naming hs-admin's
 /// screens without `.php` (ADR 0008).
-fn redirect(mut headers: Vec<(header::HeaderName, String)>, location: &[u8]) -> Response {
+fn redirect(headers: Vec<(header::HeaderName, String)>, location: &[u8]) -> Response {
+    response(
+        StatusCode::FOUND,
+        redirecting(headers, location),
+        Vec::new(),
+    )
+}
+
+/// `headers` with those `wp_redirect( $location )` sends.
+fn redirecting(
+    mut headers: Vec<(header::HeaderName, String)>,
+    location: &[u8],
+) -> Vec<(header::HeaderName, String)> {
     let location = wp_sanitize_redirect(location);
     let location = hyscribe_admin::menu::clean_links(&String::from_utf8_lossy(&location));
     headers.push(crate::redirect_by());
     headers.push((header::LOCATION, location));
-    response(StatusCode::FOUND, headers, Vec::new())
+    headers
 }
 
 /// A logged in user's answer: over HTTPS if their `use_ssl` asks for it.
@@ -1859,8 +1871,16 @@ fn served(admin: &Admin, answer: Answer) -> Response {
         Answer::Died(message) => died(admin, StatusCode::INTERNAL_SERVER_ERROR, message),
         Answer::Missing(message) => died(admin, StatusCode::NOT_FOUND, message),
         Answer::Conflict(message) => died(admin, StatusCode::CONFLICT, message),
+        Answer::DiedRedirecting(to, message) => {
+            let body = hyscribe_admin::die::page(admin.reads.public(), DIED, &message);
+            let headers = redirecting(screen_headers(), to.as_bytes());
+            response(StatusCode::INTERNAL_SERVER_ERROR, headers, body)
+        }
     }
 }
+
+/// The title of `wp_die()`'s page on an admin screen.
+const DIED: &str = "HyScribe &rsaquo; Error";
 
 /// `wp_die( $message, 403 )` on an admin screen.
 fn denied(admin: &Admin, message: &str) -> Response {
@@ -1869,7 +1889,7 @@ fn denied(admin: &Admin, message: &str) -> Response {
 
 /// `wp_die( $message )` with `status` on an admin screen.
 fn died(admin: &Admin, status: StatusCode, message: &str) -> Response {
-    let body = hyscribe_admin::die::page(admin.reads.public(), "HyScribe &rsaquo; Error", message);
+    let body = hyscribe_admin::die::page(admin.reads.public(), DIED, message);
     response(status, screen_headers(), body)
 }
 

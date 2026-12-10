@@ -222,7 +222,9 @@ async fn nothing_uncommitted_is_served() {
         .update_option("blogname", b"uncommitted")
         .await
         .unwrap();
+    assert!(write.failure().is_ok());
     assert!(write.update_option("admin_email", b"x").await.is_err());
+    assert!(write.failure().is_err());
     assert!(write.commit().await.is_err());
     assert_eq!(db.site.generation(options), generation);
     assert_eq!(blogname(&db).await, 0);

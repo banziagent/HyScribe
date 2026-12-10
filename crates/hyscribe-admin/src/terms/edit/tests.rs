@@ -20,7 +20,7 @@ fn kept(answer: Answer) -> String {
     };
     match answer {
         Answer::Page(page) => page,
-        Answer::Redirect(to) => format!("302\t{to}"),
+        Answer::Redirect(to) | Answer::DiedRedirecting(to, _) => format!("302\t{to}"),
         Answer::Denied(message) => died(403, message),
         Answer::Died(message) => died(500, message),
         Answer::Missing(_) | Answer::Conflict(_) => unreachable!(),

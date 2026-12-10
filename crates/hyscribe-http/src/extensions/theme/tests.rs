@@ -1983,7 +1983,7 @@ async fn scripts_are_taken_as_wp_scripts_takes_them() {
             ..script("s", "s.css", &[], "")
         };
         theme.register_asset("a-plugin", &style).unwrap();
-        theme.begin_blocks((&site, &request), &untitled());
+        theme.begin_blocks((&site, &request));
         theme.enqueue(AssetKind::Style, "s").unwrap();
         for handle in ["lib", "hello", "reply"] {
             theme.enqueue(AssetKind::Script, handle).unwrap();
@@ -2826,7 +2826,7 @@ async fn context_calls_answer_over_a_block_theme_s_page() {
         let mut answers = vec![shown(theme.context(&strip, &readable))];
         theme.rendered();
         answers.push(get("get_the_ID", Vec::new()));
-        theme.begin_blocks((&site, &request), &untitled());
+        theme.begin_blocks((&site, &request));
         answers.extend([
             is("in_the_loop"),
             get("get_the_ID", Vec::new()),
@@ -2876,10 +2876,10 @@ async fn context_calls_answer_over_a_block_theme_s_page() {
             feed: true,
             ..request.clone()
         };
-        theme.begin_blocks((&site, &feed), &untitled());
+        theme.begin_blocks((&site, &feed));
         answers.extend([is("is_feed"), get("get_the_ID", Vec::new())]);
         // A site without the salts `wp_hash()` signs with.
-        theme.begin_blocks((&plain, &request), &untitled());
+        theme.begin_blocks((&plain, &request));
         answers.push(get("wp_hash", vec![text("admin1")]));
         answers
     })
@@ -2926,6 +2926,71 @@ async fn context_calls_answer_over_a_block_theme_s_page() {
         "true",
         &in_blocks,
         &unserved,
+    ];
+    assert_eq!(answers, expected);
+}
+
+/// The request's own page, before a page renders: its main query answers
+/// the conditionals and values, a rendering's global post and loop answer
+/// `in_the_loop()` and `get_the_ID()` over it and over a block template,
+/// as they would over none, and nothing enqueues on it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_request_s_page_answers_before_a_page_renders() {
+    use hyscribe_render::global::{Global, publishing};
+    let site = site_on(&hyscribe_testkit::fixture_database(), "").await;
+    let (request, _, _) = page_of(&site, "/?p=1").await.unwrap();
+    let answers = tokio::task::spawn_blocking(move || {
+        let theme = Theme::default();
+        let readable = |_: &str| true;
+        let ask = |name: &str| {
+            let looped = ["in_the_loop", "get_the_ID"].map(|name| {
+                let call = match name {
+                    "get_the_ID" => ContextCall::Get(name.into(), Vec::new()),
+                    _ => ContextCall::Conditional(name.into(), Vec::new()),
+                };
+                shown(theme.context(&call, &readable))
+            });
+            format!("{name}: {}", looped.join(" "))
+        };
+        let global = Global {
+            post: Some(7),
+            in_the_loop: true,
+        };
+        let none = Global::default();
+        let mut answers = vec![ask("none"), publishing(global, || ask("none, published"))];
+        theme.begin_request((&site, &request), None);
+        let single = ContextCall::Conditional("is_single".into(), Vec::new());
+        answers.push(shown(theme.context(&single, &readable)));
+        answers.push(ask("request"));
+        answers.push(publishing(global, || ask("request, published")));
+        let enqueued = theme.enqueue(AssetKind::Style, "ext-style");
+        answers.push(format!("{enqueued:?}"));
+        let printed = ThemeCall::Print("dynamic_sidebar".into(), vec![Value::Int(1)]);
+        answers.push(shown(theme.answer(&printed)));
+        let part = ThemeCall::Part(Part::Header, "header".into(), None, Vec::new());
+        answers.push(shown(theme.answer(&part)));
+        answers.push(format!("{:?}", theme.finish()));
+        theme.begin_blocks((&site, &request));
+        answers.push(publishing(none, || ask("blocks, published")));
+        theme.rendered();
+        answers.push(publishing(global, || ask("rendered, published")));
+        answers
+    })
+    .await
+    .unwrap();
+    let no_page = format!("{:?}", Err::<Value, String>(NO_PAGE.into()));
+    let expected = [
+        format!("none: {no_page} {no_page}"),
+        "none, published: true 7".into(),
+        "true".into(),
+        "request: false 1".into(),
+        "request, published: true 7".into(),
+        format!("{:?}", Err::<(), String>(NO_PAGE.into())),
+        no_page.clone(),
+        no_page.clone(),
+        "Ok(())".into(),
+        "blocks, published: false false".into(),
+        "rendered, published: false 1".into(),
     ];
     assert_eq!(answers, expected);
 }

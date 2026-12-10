@@ -5,8 +5,10 @@
 # turned off, answer with nocache_headers()), the stylesheet, an answer on
 # parse_request and one after redirect_canonical(), core's sitemap and
 # robots.txt with sitemaps off, the request's own query winning over a
-# rule's, a REST request parse_request never sees, and core's sitemap rule
-# winning over the plugin's.
+# rule's, a REST request parse_request never sees, core's sitemap rule
+# winning over the plugin's, and the request's context on template_redirect
+# (ext_ctx): as text over the main query of each kind, a maintenance page
+# and a sitemap.
 plain	/?ext_map=list
 plain	/?ext_map=list&ext_n=2
 plain	/?ext_map=list&ext_n=1
@@ -25,6 +27,15 @@ plain	/?feed=rss&ext_late=1
 plain	/?sitemap=index
 plain	/?robots=1
 plain	/?rest_route=/ext/v1/closed&ext_early=1
+plain	/?ext_ctx=show
+plain	/?p=1&ext_ctx=show
+plain	/?page_id=2&ext_ctx=show
+plain	/?cat=1&ext_ctx=show
+plain	/?s=hello&ext_ctx=show
+plain	/?p=999&ext_ctx=show
+plain	/?feed=rss2&ext_ctx=show
+plain	/?ext_ctx=maint&x='a'
+plain	/?ext_ctx=map
 pretty	/ext-list.xml
 pretty	/ext-list2.xml
 pretty	/ext-list1.xml
@@ -42,3 +53,5 @@ pretty	/wp-sitemap.xml
 pretty	/robots.txt
 pretty	/wp-json/ext/v1/closed?ext_early=1
 pretty	/hello-world/
+pretty	/hello-world/?ext_ctx=show
+pretty	/sample-page/?ext_ctx=maint

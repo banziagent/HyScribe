@@ -2163,6 +2163,9 @@ pub enum Answer {
     Missing(&'static str),
     /// `wp_die()`'s `409` with this message.
     Conflict(&'static str),
+    /// `wp_die()`'s default `500` with this message, made where it stops,
+    /// after a redirect to this URL was sent, whose `Location` stays.
+    DiedRedirecting(String, String),
 }
 
 impl Answer {

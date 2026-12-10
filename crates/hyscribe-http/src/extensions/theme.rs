@@ -87,7 +87,8 @@ fn unread(why: impl std::fmt::Display) -> Unread {
     Unread::Failed(why.to_string())
 }
 
-/// What a template tag answers outside a page's rendering.
+/// What a template tag answers outside a page's rendering, and an
+/// enqueue before it.
 const NO_PAGE: &str = "no page is being rendered";
 
 /// What a read of the site answers where no request serves it: the
@@ -295,16 +296,18 @@ struct Page {
     files: Vec<TemplateFile>,
     handle: Handle,
     progress: Mutex<Progress>,
-    /// The global styles of the theme's `theme.json`, none without one.
-    global: Option<Arc<GlobalStyles>>,
-    /// `wp_get_document_title()`.
-    title: DocumentTitle,
+    /// The global styles of the theme's `theme.json` and
+    /// `wp_get_document_title()`, which its head prints; none without one.
+    head: Option<(Arc<GlobalStyles>, DocumentTitle)>,
     enqueued: Mutex<Enqueued>,
     /// Where the head leaves the global styles, unique to the page.
     hole: String,
     /// Whether a block theme's template is rendering.
     blocks: Mutex<bool>,
     viewer: Option<Arc<Viewer>>,
+    /// Whether it is the request's alone, before a page renders: its
+    /// `template_redirect`, or a REST request.
+    request_only: bool,
 }
 
 struct Progress {
@@ -415,8 +418,9 @@ impl Theme {
                 return Err(Unread::Hidden(format!("a visitor does not see post {id}")));
             }
             let request = Request::default();
-            let rendering = Rendering::new(&site.theme, reading, &request).the_content(&post);
-            Ok(Some(rendering))
+            let mut rendering = Rendering::new(&site.theme, reading, &request);
+            let rendered = hyscribe_render::global::kept(|| rendering.the_content(&post));
+            Ok(Some(rendered))
         })
     }
 
@@ -581,6 +585,12 @@ impl Theme {
     /// takes them, adding the features PHP adds; what reads them (the
     /// Menus screen, the block editor, embeds) follows with its port.
     pub(crate) fn answer(&self, call: &ThemeCall) -> Result<Value, String> {
+        let page = lock(&self.0).page.clone();
+        let printing = matches!(call, ThemeCall::Print(..) | ThemeCall::Part(..));
+        // The request's own page prints nothing: no template renders on it.
+        if printing && page.is_some_and(|page| page.request_only) {
+            return Err(NO_PAGE.into());
+        }
         match call {
             ThemeCall::AddSupport(feature, args) => self.support_with(feature, args),
             ThemeCall::NavMenus(locations) => self.nav_menus(locations),
@@ -676,7 +686,7 @@ impl Theme {
                 supports: &supported,
                 menus: &menus,
                 sidebars: &sidebars,
-                theme_json: shared.global.as_ref().is_some_and(|g| !g.base_layout()),
+                theme_json: shared.head.as_ref().is_some_and(|(g, _)| !g.base_layout()),
                 has_template: &has_template,
             };
             tag(classic, &scope)
@@ -687,7 +697,7 @@ impl Theme {
     /// `theme.json`; no lock is held while it runs.
     fn printed(&self, head: bool) -> Result<Value, String> {
         let page = lock(&self.0).page.clone().ok_or(NO_PAGE)?;
-        let global = page.global.clone().ok_or(UNSERVED)?;
+        let (global, title) = page.head.clone().ok_or(UNSERVED)?;
         let supports = lock(&self.0).supports.clone();
         let supported = |feature: &str| supports.iter().any(|s| s == feature);
         let mut reads = Reads::new(&page.site, page.handle.clone());
@@ -698,7 +708,7 @@ impl Theme {
             global: &global,
             site: &reads,
             request: &page.request,
-            title: &page.title,
+            title: &title,
             supports: &supported,
             stylesheet: &stylesheet,
             enqueued: &page.enqueued,
@@ -766,7 +776,8 @@ impl Theme {
                 .push(AdminAsset::Enqueue(kind, handle.into()));
             return Ok(());
         }
-        let page = state.page.clone().ok_or(NO_PAGE)?;
+        let page = state.page.clone().filter(|page| !page.request_only);
+        let page = page.ok_or(NO_PAGE)?;
         if kind == AssetKind::Script {
             state.scripts.enqueue_script(handle);
             return Ok(());
@@ -968,16 +979,20 @@ impl Theme {
         readable: &(dyn Fn(&str) -> bool + Sync),
     ) -> Result<Value, String> {
         let looping = |name: &str| ["in_the_loop", "get_the_ID"].contains(&name);
+        let looped = match call {
+            ContextCall::Conditional(name, _) | ContextCall::Get(name, _) if looping(name) => {
+                self.looped(name)
+            }
+            _ => None,
+        };
+        if let Some(looped) = looped {
+            return looped;
+        }
         match call {
             ContextCall::StripShortcodes(content, tags) => {
                 let own = tags.iter().map(String::as_bytes);
                 let tags: Vec<&[u8]> = CORE_SHORTCODE_TAGS.iter().copied().chain(own).collect();
                 Ok(Value::String(strip_shortcodes(content, &tags)))
-            }
-            ContextCall::Conditional(name, _) | ContextCall::Get(name, _)
-                if looping(name) && self.in_blocks() =>
-            {
-                Err(IN_BLOCKS.into())
             }
             ContextCall::Conditional(name, args) if name == "current_theme_supports" => {
                 self.supports(args)
@@ -1022,10 +1037,24 @@ impl Theme {
         }
     }
 
-    /// Whether a block theme's template is rendering.
-    fn in_blocks(&self) -> bool {
+    /// `in_the_loop()` or `get_the_ID()` where a rendering has the global
+    /// post rather than the page: a block template or a feed rendering,
+    /// or a REST request's content. None where the page answers.
+    fn looped(&self, name: &str) -> Option<Result<Value, String>> {
         let page = lock(&self.0).page.clone();
-        page.is_some_and(|page| *lock(&page.blocks))
+        let blocks = page.as_ref().is_some_and(|page| *lock(&page.blocks));
+        if page.is_some_and(|page| !page.request_only) && !blocks {
+            return None;
+        }
+        let Some(global) = hyscribe_render::global::global() else {
+            return blocks.then(|| Err(IN_BLOCKS.into()));
+        };
+        Some(Ok(match name {
+            "in_the_loop" => Value::Bool(global.in_the_loop),
+            _ => global
+                .post
+                .map_or(Value::Bool(false), |id| Value::Int(id as i64)),
+        }))
     }
 
     /// `get_the_excerpt( $post )`, `wp_hash( $data )` and `get_avatar_url()`
@@ -1118,9 +1147,32 @@ impl Theme {
     /// it until [`Theme::end`].
     pub(crate) fn begin(
         &self,
-        (site, request): (&Arc<Site>, &Request),
+        page: (&Arc<Site>, &Request),
         files: &[TemplateFile],
         (title, global): (&DocumentTitle, Option<Arc<GlobalStyles>>),
+    ) {
+        let viewer = lock(&self.0).viewer.clone();
+        let head = global.map(|global| (global, title.clone()));
+        self.open(page, (files, head), (viewer, false));
+    }
+
+    /// Starts the request's own page, before a page renders, as `viewer`:
+    /// the extensions' calls on `template_redirect` or in a REST request
+    /// answer over `request` until [`Theme::finish`], as PHP's main query
+    /// and globals answer there. Nothing enqueues on it.
+    pub(crate) fn begin_request(
+        &self,
+        (site, request): (&Arc<Site>, &Request),
+        viewer: Option<Arc<Viewer>>,
+    ) {
+        self.open((site, request), (&[], None), (viewer, true));
+    }
+
+    fn open(
+        &self,
+        (site, request): (&Arc<Site>, &Request),
+        (files, head): (&[TemplateFile], Option<(Arc<GlobalStyles>, DocumentTitle)>),
+        (viewer, request_only): (Option<Arc<Viewer>>, bool),
     ) {
         let theme = (site.option("template"), site.option("stylesheet"));
         let progress = Progress {
@@ -1128,27 +1180,27 @@ impl Theme {
             error: None,
         };
         let mut state = lock(&self.0);
-        let viewer = state.viewer.clone();
         state.page = Some(Arc::new(Page {
             site: site.clone(),
             request: request.clone(),
             files: files.to_vec(),
             handle: Handle::current(),
             progress: Mutex::new(progress),
-            global,
-            title: title.clone(),
+            head,
             enqueued: Mutex::default(),
             hole: format!("<!-- {} -->", hyscribe_render::head::embed_secret()),
             blocks: Mutex::new(false),
             viewer,
+            request_only,
         }));
     }
 
     /// Starts a block theme's page `request` of `site`, its template
     /// rendering until [`Theme::rendered`]: the extensions' `context` calls
     /// answer over it until [`Theme::finish`].
-    pub(crate) fn begin_blocks(&self, page: (&Arc<Site>, &Request), title: &DocumentTitle) {
-        self.begin(page, &[], (title, None));
+    pub(crate) fn begin_blocks(&self, (site, request): (&Arc<Site>, &Request)) {
+        let viewer = lock(&self.0).viewer.clone();
+        self.open((site, request), (&[], None), (viewer, false));
         self.set_blocks(true);
     }
 
@@ -1164,8 +1216,8 @@ impl Theme {
         }
     }
 
-    /// Ends a block theme's page: the first database error the extensions'
-    /// calls met, which fails the page.
+    /// Ends a block theme's page or the request's own: the first database
+    /// error the extensions' calls met, which fails the request.
     pub(crate) fn finish(&self) -> Result<(), DbError> {
         let page = lock(&self.0).page.take();
         let failed = page.and_then(|page| lock(&page.progress).error.take());
