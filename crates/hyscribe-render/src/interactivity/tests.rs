@@ -35,7 +35,7 @@ fn matches_php() {
 /// own context still ends with it and the next sibling reads the outer one.
 #[test]
 fn each_on_other_elements_leaves_the_context_exit_to_run() {
-    let markup = br#"<div data-wp-interactive="t" data-wp-context='{"n":"outer"}'><p data-wp-each="context.n" data-wp-context='{"n":"inner"}'>a</p><b data-wp-text="context.n">x</b></div>"#;
+    let markup = br#"<div data-wp-interactive="t" data-wp-context='{"n":"outer"}'><p data-wp-each="context.n" data-wp-context='{"n":"inner"}'>a</p><br data-wp-each="context.n" data-wp-context='{"n":"inner"}'><b data-wp-text="context.n">x</b></div>"#;
     let html = String::from_utf8(process_directives(markup).html).unwrap();
     assert!(
         html.contains(r#"<b data-wp-text="context.n">outer</b>"#),
