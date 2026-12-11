@@ -65,3 +65,28 @@ impl hyscribe_model::hooks::Dispatch for RandomOff {
     }
     fn action(&self, _hook: &str, _args: &[hyscribe_phpser::Value]) {}
 }
+
+/// The Random base row of the Permalinks screen shows the option's value
+/// as the screen escapes it, and is gone while the redirect is off.
+#[test]
+fn the_random_base_row_follows_the_option_and_the_filter() {
+    let path = "/hs-admin/options-permalink";
+    let canonical = format!("{SITE}{path}");
+    let page = |variant: &'static str| {
+        let asked = request(&canonical, path, &BROWSER);
+        let role = Role(variant);
+        let Answer::Page(page) = permalink(&role, &asked) else {
+            panic!("{variant}: no page");
+        };
+        page
+    };
+    let row = "<label for=\"wp_random_base\">";
+    let default = page("administrator");
+    assert!(default.contains(row) && default.contains("id=\"wp_random_base\" type=\"text\"\n\t\t\t\tvalue=\"\""));
+    let set = page("x72random:administrator");
+    assert!(set.contains("value=\"any&quot;&lt;\""));
+    let off: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> = std::sync::Arc::new(RandomOff);
+    let hidden = hyscribe_model::hooks::scoped(&off, || page("administrator"));
+    assert!(!hidden.contains("wp_random_base"));
+    assert!(hidden.contains("</table>"));
+}

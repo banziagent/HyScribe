@@ -3302,6 +3302,11 @@ async fn random_choices_fall_back_to_reading_all_posts() {
         ..query()
     };
     assert!(crate::random::choose(&site.db, none, 3).await.unwrap().is_none());
+    // Few more IDs than the sample holds: a draw met again is made anew.
+    let mut close = crate::random::sample_ids(51).unwrap();
+    close.sort_unstable();
+    close.dedup();
+    assert_eq!(close.len(), 50);
     let ids = crate::random::sample_ids(1000).unwrap();
     assert_eq!(ids.len(), 50);
     let mut sorted = ids.clone();

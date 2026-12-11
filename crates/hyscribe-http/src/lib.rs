@@ -653,9 +653,8 @@ impl Site {
         // The extensions' filters on the random rules run in the request's scope.
         let rewriter = match running {
             Some(running) => hyscribe_model::hooks::scoped(&extensions::dispatch(running), || {
-                let attached = hyscribe_model::hooks::has_action("random_rewrite_rules")
-                    || hyscribe_model::hooks::has_action("wp_enable_random_content_redirect");
-                if attached {
+                let hooks = ["random_rewrite_rules", "wp_enable_random_content_redirect"];
+                if hooks.into_iter().any(hyscribe_model::hooks::has_action) {
                     tokio::task::block_in_place(build)
                 } else {
                     build()
