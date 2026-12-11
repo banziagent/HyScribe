@@ -12,14 +12,17 @@
 # keeps Twenty Twenty-Five.
 #
 # Usage: reference/default-install/build.sh [wordpress-version ...]
-#   (default: every fixture; rebuilding one changes its dates and hashes,
-#   so name only the new ones)
+#   (default: every fixture; rebuilding one changes its hashes, so name
+#   only the new ones)
 # Needs docker (or podman with DOCKER=podman) and network access.
 set -euo pipefail
 
 DOCKER="${DOCKER:-docker}"
 MARIADB_IMAGE="${MARIADB_IMAGE:-mariadb:11.8@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24}"
 CLI_IMAGE="${CLI_IMAGE:-wordpress:cli-php8.4}"
+# The dates the build writes move to this time (pin-time.php): the 7.1.3
+# fixture's install, around which the tests' clocks are set.
+INSTALL_AT="${INSTALL_AT:-2026-10-27 08:08:15}"
 VERSIONS=("$@")
 if [ ${#VERSIONS[@]} -eq 0 ]; then
   VERSIONS=(7.0.0 7.0.7 7.1.3 7.1.5 7.2 7.2-twentytwentyfive 7.1.3-upgraded-7.2)
@@ -50,10 +53,12 @@ for version in "${VERSIONS[@]}"; do
   db="wp_${version//[.-]/_}"
   out="$ROOT/fixtures/default-install/$version"
   "$DOCKER" exec "$NAME-db" mariadb -uroot -p"$DB_PASSWORD" -e "DROP DATABASE IF EXISTS $db; CREATE DATABASE $db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci"
+  start=$(date +%s) base=()
 
   case "$version" in
     *-upgraded-*)
       from="${version%-upgraded-*}" to="${version#*-upgraded-}"
+      base=(-v "$ROOT/fixtures/default-install/$from/database.sql:/base.sql:ro")
       test -f "$ROOT/fixtures/default-install/$from/database.sql" || { echo "no fixture for $from" >&2; exit 1; }
       "$DOCKER" exec -i "$NAME-db" mariadb -uroot -p"$DB_PASSWORD" "$db" < "$ROOT/fixtures/default-install/$from/database.sql"
       mkdir -p "$out"
@@ -79,6 +84,7 @@ for version in "${VERSIONS[@]}"; do
       ;;
     *-*)
       from="${version%%-*}" theme="${version#*-}"
+      base=(-v "$ROOT/fixtures/default-install/$from/database.sql:/base.sql:ro")
       test -f "$ROOT/fixtures/default-install/$from/database.sql" || { echo "no fixture for $from" >&2; exit 1; }
       "$DOCKER" exec -i "$NAME-db" mariadb -uroot -p"$DB_PASSWORD" "$db" < "$ROOT/fixtures/default-install/$from/database.sql"
       # The theme active, as a site that kept it through its upgrades has
@@ -117,5 +123,8 @@ for version in "${VERSIONS[@]}"; do
   "$DOCKER" exec "$NAME-db" mariadb-dump -uroot -p"$DB_PASSWORD" \
     --skip-dump-date --skip-extended-insert --order-by-primary --hex-blob=false \
     --skip-comments "$db" > "$out/database.sql"
+  "$DOCKER" run --rm -i -v "$ROOT/reference/default-install/pin-time.php:/pin-time.php:ro" ${base[@]+"${base[@]}"} \
+    "$CLI_IMAGE" php /pin-time.php "$start" "$INSTALL_AT" ${base[@]+/base.sql} < "$out/database.sql" > "$out/database.pinned"
+  mv "$out/database.pinned" "$out/database.sql"
   echo "wrote $out/database.sql"
 done
