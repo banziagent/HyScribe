@@ -8,9 +8,9 @@ use crate::tests::{BROWSER, Role, SITE, first_difference, request};
 
 /// The preloads a recorded page carries, as the memo `preloaded()` gives.
 fn recorded_preloads(page: &str) -> Value {
-    let from = page.find("createPreloadingMiddleware( ").unwrap() + 28;
-    let to = from + page[from..].find(" ) );\n").unwrap();
-    json_decode(page[from..to].as_bytes()).unwrap()
+    let (_, rest) = page.split_once("createPreloadingMiddleware( ").unwrap();
+    let (json, _) = rest.split_once(" ) );\n").unwrap();
+    json_decode(json.as_bytes()).unwrap()
 }
 
 /// The Font Library and Connectors as the administrator sees them.
