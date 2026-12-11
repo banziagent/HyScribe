@@ -2,10 +2,9 @@
 		</div>
 	<div id="media-upload-error">
 		</div>
-		<script>
-		var resize_height = %height%, resize_width = %width%,
-	wpUploaderInit = %init%;
-	</script>
+	<script>
+Object.assign( window, {"resize_height":%height%,"resize_width":%width%,"wpUploaderInit":%init%} );
+</script>
 
 	<div id="plupload-upload-ui" class="hide-if-no-js">
 		<div id="drag-drop-area">
