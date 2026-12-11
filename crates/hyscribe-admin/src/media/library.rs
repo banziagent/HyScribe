@@ -270,7 +270,7 @@ fn notice(site: &dyn MediaSite, args: &LibraryArgs) -> (String, Vec<&'static [u8
         message
     } else {
         format!(
-            "<div id=\"message\" class=\"notice is-dismissible updated\"><p>{message}</p></div>"
+            "<div class=\"notice is-dismissible updated\" id=\"message\"><p>{message}</p></div>"
         )
     };
     (html, removed)

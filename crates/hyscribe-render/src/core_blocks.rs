@@ -104,6 +104,28 @@ pub(crate) fn merged(attributes: Value, computed: &[(Key, Value)]) -> Value {
     Value::Array(attributes)
 }
 
+/// The script module a render callback enqueues before it renders: a
+/// cover's with a video background, and an autoplaying video's.
+pub(crate) fn view_module(
+    name: &str,
+    parsed: &[(Key, Value)],
+    computed: &[(Key, Value)],
+    content: &[u8],
+) -> Option<&'static str> {
+    match name {
+        "core/cover" => {
+            let attributes = merged(prepared(name, parsed), computed);
+            let video = matches!(
+                attributes.get_str("backgroundType"),
+                Some(Value::String(kind)) if kind == b"video" || kind == b"embed-video"
+            );
+            video.then_some(cover::VIEW_MODULE)
+        }
+        "core/video" => video::autoplays(content).then_some(video::VIEW_MODULE),
+        _ => None,
+    }
+}
+
 /// The output of `name`'s render callback, `None` for a block that renders
 /// its saved markup.
 pub(crate) fn render(

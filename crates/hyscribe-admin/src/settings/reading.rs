@@ -31,7 +31,7 @@ const HELP: [HelpTab; 2] = [
 /// `wp_admin_notice()` of a warning that the chosen pages clash.
 fn warning(id: &str, message: &str) -> String {
     format!(
-        "<div id=\"{id}\" class=\"notice notice-warning inline\"><p><strong>Warning:</strong> {message}</p></div>"
+        "<div class=\"notice notice-warning inline\" id=\"{id}\"><p><strong>Warning:</strong> {message}</p></div>"
     )
 }
 

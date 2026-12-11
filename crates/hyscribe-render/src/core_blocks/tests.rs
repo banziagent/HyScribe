@@ -706,6 +706,47 @@ fn avatar_defaults_without_options() {
     );
 }
 
+/// An avatar's shadow follows its border on the image's own style, where
+/// `get_avatar()` leaves the extra attributes unescaped.
+#[test]
+fn avatar_shadows_join_the_border() {
+    let theme = twentytwentyfive();
+    let site = Fixture {
+        options: HashMap::from([("show_avatars".to_owned(), b"1".to_vec())]),
+        ..Fixture::default()
+    };
+    let request = Request::default();
+    let context = Context {
+        theme: &theme,
+        site: &site,
+        request: &request,
+        post_id: None,
+        query: None,
+        comment: None,
+        comment_depth: 0,
+        comment_held: false,
+        terms: Default::default(),
+        loading: Default::default(),
+    };
+    let style = |attributes: &str| {
+        let markup = format!("<!-- wp:avatar {attributes} /-->");
+        let html = String::from_utf8(render_markup(&context, markup.as_bytes())).unwrap();
+        html.split_once(" style=\"")
+            .map(|(_, rest)| rest.split_once('"').unwrap().0.to_owned())
+    };
+    assert_eq!(
+        style(r##"{"userId":1,"style":{"shadow":"4px 4px 0 #000"}}"##).as_deref(),
+        Some("box-shadow:4px 4px 0 #000;")
+    );
+    assert_eq!(
+        style(r#"{"userId":1,"style":{"border":{"radius":"5px"},"shadow":"var:preset|shadow|natural"}}"#)
+            .as_deref(),
+        Some("border-radius:5px;box-shadow:var(--wp--preset--shadow--natural);")
+    );
+    assert_eq!(style(r#"{"userId":1,"style":{"shadow":""}}"#), None);
+    assert_eq!(style(r#"{"userId":1}"#), None);
+}
+
 /// A site without comment data has no comment to reply to, even for a
 /// post numbered 0, so the form keeps its plain title and a zero parent.
 #[test]

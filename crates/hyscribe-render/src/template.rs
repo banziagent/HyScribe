@@ -488,6 +488,9 @@ impl Renderer<'_> {
                     let cpage = core_blocks::legacy_cpage(&self.context, &post);
                     self.assets.cpage = self.assets.cpage.or(cpage);
                 }
+                if let Some(module) = core_blocks::view_module(name, parsed, &computed, &content) {
+                    self.assets.enqueue_module(module);
+                }
                 core_blocks::render_bound(&self.context, name, parsed, &computed, &content)
                     .unwrap_or(content)
             }
