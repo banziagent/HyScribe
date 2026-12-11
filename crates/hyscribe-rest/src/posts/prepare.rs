@@ -750,6 +750,32 @@ pub(super) fn actions(
     if kind.supports("author") && others {
         action("assign-author");
     }
+    // WordPress 7.2: the trash and the front page actions.
+    if kind != Kind::MenuItem && post.status != "trash" && context.can_for("delete_post", post.id)
+    {
+        let trashes = if kind == Kind::Attachment {
+            context.site.uses_media_trash()
+        } else {
+            context.site.uses_trash()
+        };
+        if trashes {
+            action("trash");
+        }
+    }
+    if kind == Kind::Page && post.status == "publish" && context.can("manage_options") {
+        let is_set = |option: &str| {
+            context
+                .site
+                .option(option)
+                .is_some_and(|stored| {
+                    i64::try_from(post.id) == Ok(crate::unserialized(&stored).to_int())
+                })
+        };
+        if !is_set("page_on_front") && !is_set("page_for_posts") {
+            action("set-homepage");
+            action("set-posts-page");
+        }
+    }
     for (taxonomy, base) in kind.taxonomies() {
         let fields = crate::taxonomies::shown(taxonomy).unwrap_or(&Value::Null);
         let hierarchical = fields.get_str("hierarchical") == Some(&Value::Bool(true));
