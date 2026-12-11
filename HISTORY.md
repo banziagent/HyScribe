@@ -2,6 +2,17 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: WordPress 7.2 security, mail, uploads, feeds and sitemaps
+
+- Comment notifications isolate the author, email and URL fields as 7.2 does (a run of line breaks becomes one space) and send `Reply-To` only for a valid address; the application password created notice is built, with no caller until REST application password creation is ported
+- `wp_check_filetype_and_ext()` lets an `.mp3` name stand for an MP4 or 3GPP file with audio, and the two TrueType MIME types (`font/ttf`, `font/sfnt`) stand for each other
+- `wp_validate_user_request_key()` already matched 7.2; two oracle cases of an unknown request were added to the confirm action goldens
+- `NO_BACKSLASH_ESCAPES` was already stripped from the session modes the database layer sets, as 7.2 adds it to the modes `wpdb` removes
+- Add New Media, the Library in grid mode and the site editor send `Document-Isolation-Policy: isolate-and-credentialless` under 7.2's rules (client side media, Chromium 137 or later, `upload_files`); the site editor's own page is still served by PHP
+- Sitemaps lose their XSL: the two `.xsl` rewrite rules, the `sitemap-stylesheet` query var and the stylesheet line are gone
+- Feeds: the posts Atom feed prints `xml:lang` before `xmlns:thr`; excerpts remove footnote markers with the HTML tag processor and keep list items, as 7.2 does
+- Left: Theme Test Data hash goldens and the REST posts hash need a re-record on the 7.2 fixture, the admin email change notices, `/.well-known/change-password`, the `wp_feed_namespaces` filter and the Atom category scheme
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen
