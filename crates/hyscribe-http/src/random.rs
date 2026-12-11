@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::IntoResponse;
-use hyscribe_db::DbError;
+use hyscribe_db::{Db, DbError};
 use hyscribe_model::{OrderBy, Post, PostQuery};
 use hyscribe_phpser::{Key, Value, add_query_values, is_empty_string, parse_str, urlencode};
 
@@ -53,7 +53,7 @@ pub(crate) async fn request(
         return Ok(None);
     }
     if query.contains_key("s") {
-        return search(site, original, query, read).await;
+        return search(site, original, read).await;
     }
     if !read || !is_home_or_archive(site, query, set).await? {
         return Ok(None);
@@ -132,7 +132,13 @@ async fn is_home_or_archive(
 
 /// The post of the archive `query` makes that a random content request goes
 /// to: published, with no password, among those of random post IDs.
-async fn select(site: &Site, mut query: PostQuery) -> Result<Option<Post>, DbError> {
+async fn select(site: &Site, query: PostQuery) -> Result<Option<Post>, DbError> {
+    let max = site.db.max_post_id().await?;
+    choose(&site.db, query, max).await
+}
+
+/// [`select`] over post IDs up to `max`.
+pub(crate) async fn choose(db: &Db, mut query: PostQuery, max: u64) -> Result<Option<Post>, DbError> {
     query.post_types = vec!["post".into()];
     query.statuses = Vec::new();
     query.has_password = Some(false);
@@ -140,7 +146,6 @@ async fn select(site: &Site, mut query: PostQuery) -> Result<Option<Post>, DbErr
     query.sticky = Vec::new();
     query.order = Vec::new();
     query.offset = 0;
-    let max = site.db.max_post_id().await?;
     for _ in 0..ATTEMPTS {
         // The kernel's random source failing selects no post.
         let Some(ids) = sample_ids(max) else {
@@ -154,7 +159,7 @@ async fn select(site: &Site, mut query: PostQuery) -> Result<Option<Post>, DbErr
         };
         sampled.include = Some(wanted);
         sampled.limit = u32::try_from(SAMPLE).unwrap_or(50);
-        let found = site.db.posts(&sampled).await?;
+        let found = db.posts(&sampled).await?;
         if let Some(post) = pick(found) {
             return Ok(Some(post));
         }
@@ -166,12 +171,12 @@ async fn select(site: &Site, mut query: PostQuery) -> Result<Option<Post>, DbErr
     // Eligible posts are sparse among the IDs: one of all of them.
     query.order = vec![(OrderBy::Random, false)];
     query.limit = 1;
-    Ok(site.db.posts(&query).await?.into_iter().next())
+    Ok(db.posts(&query).await?.into_iter().next())
 }
 
 /// `wp_get_random_content_sample_ids()`: every post ID up to `max` when
 /// there are no more than 50, else 50 distinct IDs from 1 to `max`.
-fn sample_ids(max: u64) -> Option<Vec<u64>> {
+pub(crate) fn sample_ids(max: u64) -> Option<Vec<u64>> {
     if max <= SAMPLE {
         return Some((1..=max.max(1)).collect());
     }
@@ -187,7 +192,7 @@ fn sample_ids(max: u64) -> Option<Vec<u64>> {
 }
 
 /// One of `posts`, at random.
-fn pick(mut posts: Vec<Post>) -> Option<Post> {
+pub(crate) fn pick(mut posts: Vec<Post>) -> Option<Post> {
     let last = i64::try_from(posts.len().checked_sub(1)?).unwrap_or(0);
     let at = hyscribe_auth::wp_rand(0, last).ok()?;
     Some(posts.swap_remove(usize::try_from(at).unwrap_or(0)))
@@ -224,7 +229,6 @@ async fn redirect_to(site: &Arc<Site>, post: &Post) -> Outcome {
 async fn search(
     site: &Arc<Site>,
     original: &Uri,
-    query: &HashMap<String, String>,
     read: bool,
 ) -> Result<Option<Outcome>, DbError> {
     if !read {
@@ -254,14 +258,15 @@ async fn search(
     let mut path = requested.clone();
     if parsed.vars.iter().any(|(name, _)| name == "random") {
         // The path asks for random content, so it cannot be kept: what it
-        // was rewritten to takes its place.
+        // was rewritten to takes its place, the request's own query vars
+        // first (`array_merge( $_GET, $this->query_vars )`).
         path = String::new();
-        for name in query_var_names(site, query) {
-            let value = Value::String(query[&name].clone().into_bytes());
-            let key = Key::from_php_string(name.into_bytes());
-            match args.iter_mut().find(|(seen, _)| *seen == key) {
-                Some(slot) => slot.1 = value,
-                None => args.push((key, value)),
+        for (name, value) in &parsed.vars {
+            let key = Key::from_php_string(name.clone().into_bytes());
+            if rewrite::PUBLIC_QUERY_VARS.contains(&name.as_str())
+                && !args.iter().any(|(seen, _)| *seen == key)
+            {
+                args.push((key, Value::String(value.clone())));
             }
         }
     }
@@ -290,23 +295,6 @@ async fn search(
 /// `urlencode()` of one byte.
 fn urlencode_raw(byte: u8) -> Vec<u8> {
     format!("%{byte:02X}").into_bytes()
-}
-
-/// The names of `WP::$query_vars` the request set, in the order of the
-/// public query vars, those an extension added after them.
-fn query_var_names(site: &Site, query: &HashMap<String, String>) -> Vec<String> {
-    let added = crate::front::query_vars(site);
-    let mut names: Vec<String> = rewrite::PUBLIC_QUERY_VARS
-        .iter()
-        .filter(|name| query.contains_key(**name))
-        .map(|name| (*name).to_string())
-        .collect();
-    for name in added {
-        if query.contains_key(&name) && !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    names
 }
 
 /// `urlencode_query_args()`: the names and values URL-encoded, the arrays

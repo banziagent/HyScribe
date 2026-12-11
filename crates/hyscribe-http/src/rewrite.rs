@@ -442,7 +442,7 @@ mod tests {
                 page_on_front: setup[3],
                 home_path: "",
                 added: &[],
-                random_base: None,
+                random_base: Some("random"),
             };
             let rewriter = rewriters
                 .entry(fields[0])
@@ -493,7 +493,7 @@ mod tests {
             assert_eq!(ours, vars, "{context}");
             cases += 1;
         }
-        assert_eq!(cases, 1876);
+        assert_eq!(cases, 1988);
     }
 
     #[tokio::test]
@@ -567,6 +567,7 @@ mod tests {
         let settings = |added| Settings {
             structure: "/%postname%/",
             added,
+            random_base: Some("random"),
             ..Settings::default()
         };
         let ours: String = rules(&settings(&added))
@@ -585,15 +586,15 @@ mod tests {
         let made = rules(&settings(&twice));
         let at = |regex: &str| made.iter().position(|(r, _)| r == regex);
         let query = |regex: &str| at(regex).and_then(|n| made.get(n)).map(|(_, q)| q.as_str());
-        assert_eq!(at("a$"), Some(9));
-        assert_eq!(at("b$"), Some(10));
+        assert_eq!(at("a$"), Some(7));
+        assert_eq!(at("b$"), Some(8));
         assert_eq!(query("a$"), Some("index.php?a=2"));
         assert_eq!(query("^wp-json/?$"), Some("index.php?rest_route=/"));
         assert_eq!(
             query("(.?.+?)/embed/?$"),
             Some("index.php?pagename=$matches[1]&embed=true")
         );
-        assert_eq!(made.len(), 96);
+        assert_eq!(made.len(), 99);
     }
 
     /// Every setup of `reference/rewrite/golden.sh`.
@@ -611,7 +612,7 @@ mod tests {
                 page_on_front: fields[3],
                 home_path: "",
                 added: &[],
-                random_base: None,
+                random_base: Some("random"),
             };
             let ours: String = rules(&settings)
                 .iter()
@@ -628,6 +629,6 @@ mod tests {
             ..Settings::default()
         });
         assert!(!under.iter().any(|(r, _)| r == "robots\\.txt$"));
-        assert_eq!(under.len(), 91);
+        assert_eq!(under.len(), 89);
     }
 }

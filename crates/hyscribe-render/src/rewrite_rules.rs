@@ -147,11 +147,6 @@ pub fn rules(settings: &Settings) -> Vec<(String, String)> {
                 "index.php?rest_route=/$matches[1]",
             ),
             ("^wp-sitemap\\.xml$", "index.php?sitemap=index"),
-            ("^wp-sitemap\\.xsl$", "index.php?sitemap-stylesheet=sitemap"),
-            (
-                "^wp-sitemap-index\\.xsl$",
-                "index.php?sitemap-stylesheet=index",
-            ),
             (
                 "^wp-sitemap-([a-z]+?)-([a-z\\d_-]+?)-(\\d+?)\\.xml$",
                 "index.php?sitemap=$matches[1]&sitemap-subtype=$matches[2]&paged=$matches[3]",

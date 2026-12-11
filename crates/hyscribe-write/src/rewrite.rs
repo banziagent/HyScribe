@@ -128,3 +128,6 @@ pub(crate) async fn random_content_flush(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

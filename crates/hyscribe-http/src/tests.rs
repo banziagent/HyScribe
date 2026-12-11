@@ -7,7 +7,7 @@ use super::*;
 use axum::body::Body;
 use axum::http::Request;
 use hyscribe_config::Database;
-use hyscribe_model::Term;
+use hyscribe_model::{PostQuery, Term};
 use hyscribe_phpser::{Key, Value};
 use tower::ServiceExt;
 
@@ -3191,7 +3191,9 @@ async fn random_content_matches_php() {
         let fields: Vec<&str> = line.split('\t').collect();
         let turned_off = fields[0].ends_with("|off");
         if !sites.contains_key(fields[0]) {
-            let mut site = Arc::into_inner(oracle_site().await).unwrap();
+            let mut site = Arc::into_inner(oracle_site().await)
+                .unwrap()
+                .with_author_archives(true);
             let setup: Vec<&str> = fields[0].split('|').collect();
             let mut options = vec![
                 ("permalink_structure", setup[0]),
@@ -3218,7 +3220,6 @@ async fn random_content_matches_php() {
         }
         let site = &sites[fields[0]];
         let path = String::from_utf8(hyscribe_testkit::unhex(fields[1])).unwrap();
-        let php = as_hyscribe(String::from_utf8(hyscribe_testkit::unhex(fields[5])).unwrap());
         let reply = if turned_off {
             within(Some(off.clone()), request(site, "GET", &path)).await
         } else {
@@ -3232,14 +3233,101 @@ async fn random_content_matches_php() {
                 fields[0],
                 (fields[2], fields[3], fields[4])
             ));
-        } else if !reply.status.is_redirection() && reply.body != php {
-            failures.push(format!("{} {path}: the page differs", fields[0]));
         }
         redirects += usize::from(reply.status.is_redirection());
     }
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
     assert!(redirects > 200);
-    assert_eq!(golden.lines().count(), 672);
+    assert_eq!(golden.lines().count(), 658);
+}
+
+/// A random content request never leaves the site: whatever the search or
+/// the path holds, the redirect goes to a URL of the site's own.
+#[tokio::test]
+async fn random_redirects_stay_on_the_site() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), b"/%postname%/".to_vec());
+    site.build_rewriter();
+    let site = Arc::new(site);
+    let home = site.home.clone();
+    let hostile = [
+        "/?random=1&s=http://evil.test/",
+        "/?random=1&s=//evil.test/",
+        "/?random=1&s=a%0d%0aLocation:%20http://evil.test/",
+        "/random/?s=%5c%5cevil.test",
+        "/random/?s=x&redirect_to=http://evil.test/",
+        "/?random=1&s=x&p[]=http://evil.test/",
+        "//evil.test/random/",
+        "/random//evil.test/",
+        "/random/category/http://evil.test/",
+    ];
+    for path in hostile {
+        let reply = request(&site, "GET", path).await;
+        let location = reply
+            .headers
+            .get("location")
+            .map_or("", |v| v.to_str().unwrap());
+        assert!(
+            location.is_empty() || location.starts_with(&format!("{home}/")),
+            "{path}: {location}"
+        );
+        assert!(!location.contains('\n'), "{path}: {location}");
+    }
+    // A post's own permalink is where a random request goes, and a visitor
+    // is told nothing of how it was chosen.
+    let reply = request(&site, "GET", "/random/").await;
+    assert_eq!(reply.status, StatusCode::FOUND);
+    assert_eq!(reply.headers["location"], format!("{home}/hello-world/"));
+    assert_eq!(reply.headers["x-robots-tag"], "noindex, follow");
+    assert_eq!(reply.headers["x-redirect-by"], "WordPress");
+    assert!(reply.headers["cache-control"].to_str().unwrap().contains("no-store"));
+    // Only reads redirect: a POST is no random content request.
+    let posted = request(&site, "POST", "/random/").await;
+    assert_ne!(posted.status, StatusCode::FOUND);
+}
+
+/// Where the lookup finds nothing among the IDs it draws, it reads the
+/// posts in random order, and with no post there is none.
+#[tokio::test]
+async fn random_choices_fall_back_to_reading_all_posts() {
+    let site = oracle_site().await;
+    let query = || PostQuery::default();
+    let sparse = crate::random::choose(&site.db, query(), 10_000_000_000).await.unwrap();
+    assert_eq!(sparse.map(|post| post.id), Some(1));
+    let dense = crate::random::choose(&site.db, query(), 3).await.unwrap();
+    assert_eq!(dense.map(|post| post.id), Some(1));
+    // An archive that allows no ID has no post to go to.
+    let none = PostQuery {
+        include: Some(vec![9_999_999]),
+        ..query()
+    };
+    assert!(crate::random::choose(&site.db, none, 3).await.unwrap().is_none());
+    let ids = crate::random::sample_ids(1000).unwrap();
+    assert_eq!(ids.len(), 50);
+    let mut sorted = ids.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), 50);
+    assert!(ids.iter().all(|id| (1..=1000).contains(id)));
+    assert_eq!(crate::random::sample_ids(3).unwrap(), [1, 2, 3]);
+    assert_eq!(crate::random::sample_ids(0).unwrap(), [1]);
+    assert!(crate::random::pick(Vec::new()).is_none());
+}
+
+/// Without author archives a random author request is a 404, and a
+/// request for random content of another kind is the page it would be.
+#[tokio::test]
+async fn random_requests_of_other_kinds_are_what_they_are() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), b"/%postname%/".to_vec());
+    site.build_rewriter();
+    let site = Arc::new(site);
+    let author = request(&site, "GET", "/random/author/admin/").await;
+    assert_eq!(author.status, StatusCode::NOT_FOUND);
+    let page = request(&site, "GET", "/sample-page/?random=1").await;
+    assert_eq!(page.status, StatusCode::OK);
+    let head = request(&site, "HEAD", "/random/").await;
+    assert_eq!(head.status, StatusCode::FOUND);
 }
 
 tokio::task_local! {

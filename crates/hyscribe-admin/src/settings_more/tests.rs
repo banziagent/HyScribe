@@ -27,7 +27,14 @@ fn pages_are_php_s() {
             _ => privacy,
         };
         let canonical = format!("{SITE}{path}");
-        let ours = screen(&Role(role), &request(&canonical, &path, &BROWSER));
+        let asked = request(&canonical, &path, &BROWSER);
+        // x72off: an extension turned the random content redirect off.
+        let off: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> = std::sync::Arc::new(RandomOff);
+        let ours = if f[0] == "x72off" {
+            hyscribe_model::hooks::scoped(&off, || screen(&Role(role), &asked))
+        } else {
+            screen(&Role(role), &asked)
+        };
         let recorded = String::from_utf8(unhex(f[3])).unwrap();
         let Answer::Page(ours) = ours else {
             let refusal = "Sorry, you are not allowed to access this page.";
@@ -43,5 +50,18 @@ fn pages_are_php_s() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(pages, 20);
+    assert_eq!(pages, 22);
+}
+
+/// A dispatcher turning `wp_enable_random_content_redirect` off.
+struct RandomOff;
+
+impl hyscribe_model::hooks::Dispatch for RandomOff {
+    fn attached(&self, hook: &str) -> bool {
+        hook == "wp_enable_random_content_redirect"
+    }
+    fn filter(&self, _hook: &str, _value: hyscribe_phpser::Value, _args: &[hyscribe_phpser::Value]) -> hyscribe_phpser::Value {
+        hyscribe_phpser::Value::Bool(false)
+    }
+    fn action(&self, _hook: &str, _args: &[hyscribe_phpser::Value]) {}
 }

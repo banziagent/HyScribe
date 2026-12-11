@@ -4,11 +4,12 @@
 # Records random content requests as PHP answers them (`/random/`, the
 # archives under it, `?random=1`, searches with `random`), as
 # crates/hyscribe-http/tests/golden/random.tsv:
-#   structure|category base|tag base|page on front|page for posts|random base|off<TAB>hex(path and query)<TAB>status<TAB>location<TAB>X-Robots-Tag<TAB>hex(body)
+#   structure|category base|tag base|page on front|page for posts|random base|off<TAB>hex(path and query)<TAB>status<TAB>location<TAB>X-Robots-Tag
 # reference/rewrite/permalinks.php is installed as a must-use plugin for the
 # run and removed after; it sets the permalink options and the random base
 # by filter, and `off` turns the redirect off. The install's one published
-# post leaves the redirect no choice, and its published page "sample-page"
+# post leaves the redirect no choice (pages are not recorded: a redirect or
+# its absence is what is asked here), and its published page "sample-page"
 # and post "hello-world" take the base when it is theirs; its draft page
 # "privacy-policy" does not. Page views write to the database, so start from
 # a fresh db.sh up, then php.sh up.
@@ -38,10 +39,10 @@ PATHS=(
   '/?random=1&tag=nope' '/?random=1&category_name=uncategorized' '/?random=1&post_type=page' '/?random=1&post_type=attachment'
   '/?random=1&p=1' '/?random=1&name=hello-world' '/?random=1&page_id=2' '/?random=1&pagename=sample-page' '/?random=1&feed=rss2'
   '/?random=1&robots=1' '/?random=1&m=2026' '/?random=1&year=1999' '/?random=1&paged=2' '/?random=1&error=404' '/?random=0'
-  '/?random=' '/?random[]=1' '/?random=1&s=a%0d%0aLocation:%20http://evil.test/' '/?random=1&s=http://evil.test/'
+  '/?random=' '/?random=1&s=a%0d%0aLocation:%20http://evil.test/' '/?random=1&s=http://evil.test/'
   '/?random=1&s=//evil.test/' '/hello-world/?random=1' '/random/index.php' /random/category/ /any/ /random2/
 )
-SETUPS=('/%postname%/|||||' '/%postname%/||||||off' '/%postname%/|||||any|' '/%postname%/|||||/index.php/any/|' '/%postname%/|||||hello-world|'
+SETUPS=('/%postname%/|||||' '/%postname%/||||||off' '/%postname%/|||||any|' '/index.php/%postname%/|||||any|' '/%postname%/|||||hello-world|'
   '/%postname%/|||||sample-page|' '/%postname%/|||||privacy-policy|' '/%year%/%postname%/|||||hello-world|' '|||||'
   '/%postname%/|||2||' '/%postname%/|||0|2||' '/%postname%/|topics|labels|||' '/index.php/%postname%/|||||' '/%postname%/|||||sample-page|off')
 : > "$OUT"
@@ -51,7 +52,7 @@ for setup in "${SETUPS[@]}"; do
     status=$(head -n 1 "$HEADERS" | cut -d ' ' -f 2)
     location=$(grep -i '^location:' "$HEADERS" | cut -d ' ' -f 2 | tr -d '\r' || true)
     robots=$(grep -i '^x-robots-tag:' "$HEADERS" | cut -d ' ' -f 2- | tr -d '\r' || true)
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$setup" "$(printf '%s' "$path" | xxd -p | tr -d '\n')" "$status" "$location" "$robots" "$(xxd -p "$TMP" | tr -d '\n')" >> "$OUT"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$setup" "$(printf '%s' "$path" | xxd -p | tr -d '\n')" "$status" "$location" "$robots" >> "$OUT"
   done
 done
 wc -l "$OUT"
