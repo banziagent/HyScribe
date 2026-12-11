@@ -356,10 +356,17 @@ fn a_draft_s_page() {
     assert!(html.contains("preview=true"));
     assert!(!html.contains("_wp_original_http_referer"));
     let paths = page::preload_paths(&draft, 6, true, "twentytwentyfive");
+    assert_eq!(paths.len(), 26);
+    // 7.2 no longer preloads the author's user.
+    let authored = Post {
+        author: 3,
+        ..draft.clone()
+    };
+    let paths = page::preload_paths(&authored, 6, true, "twentytwentyfive");
     assert!(
         paths
             .iter()
-            .all(|(_, path)| !path.starts_with("/wp/v2/users/0"))
+            .all(|(_, path)| !path.starts_with("/wp/v2/users/") || path == "/wp/v2/users/me")
     );
     assert_eq!(paths.len(), 26);
 }
