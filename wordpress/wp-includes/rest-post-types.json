@@ -414,6 +414,7 @@
             "editor": true,
             "revisions": true,
             "custom-fields": true,
+            "author": true,
             "autosave": true
         },
         "taxonomies": [
