@@ -790,6 +790,43 @@ fn the_router_brings_its_messages_and_the_a11y_regions() {
     assert!(footer::a11y_container("http://s.test", &assets(plain)).is_empty());
 }
 
+/// The router's footer markup follows the state data, only on a page with a
+/// router region.
+#[test]
+fn the_router_region_adds_the_loading_bar_to_the_footer() {
+    let site = oracle_site();
+    let mut assets = Assets::default();
+    let plain = String::from_utf8(footer::footer_actions(&site, "http://s.test", &assets)).unwrap();
+    assert!(!plain.contains("wp-interactivity-router-loading-bar"));
+    assets.router_region = true;
+    let with = String::from_utf8(footer::footer_actions(&site, "http://s.test", &assets)).unwrap();
+    assert!(with.ends_with(ROUTER_MARKUP), "{with}");
+    assert!(with.contains("wp-interactivity-router-loading-bar"));
+    let regions = |id: &str| {
+        let assets = Assets {
+            modules: vec![id.to_string()],
+            ..Assets::default()
+        };
+        footer::a11y_container("http://s.test", &assets)
+    };
+    assert!(!regions("@wordpress/block-library/query/view").is_empty());
+    // A module with imports that do not include the a11y module.
+    let registry = registered_modules("http://s.test");
+    let without = registry
+        .iter()
+        .find(|m| {
+            let queue = vec![m.id.clone()];
+            let deps = Modules {
+                registry: &registry,
+                queue: &queue,
+            }
+            .dependencies(&queue, false);
+            !deps.is_empty() && !deps.iter().any(|d| d == "@wordpress/a11y")
+        })
+        .expect("a module with other imports only");
+    assert!(regions(&without.id).is_empty());
+}
+
 /// Classic scripts' imports in the admin: each once, registered ones only.
 #[test]
 fn the_admin_import_map() {
