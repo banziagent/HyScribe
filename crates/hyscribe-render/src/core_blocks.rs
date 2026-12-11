@@ -1159,8 +1159,12 @@ fn post_excerpt(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
             b"</p>",
         ]
         .concat()
+    } else if more_text.is_empty() {
+        b"</p>".to_vec()
     } else {
-        [b" ".as_slice(), &more_text, b"</p>"].concat()
+        // 7.2: the separating space only follows an excerpt.
+        let separator: &[u8] = if excerpt.is_empty() { b"" } else { b" " };
+        [separator, &more_text, b"</p>"].concat()
     };
     let content = [
         b"<p class=\"wp-block-post-excerpt__excerpt\">".as_slice(),

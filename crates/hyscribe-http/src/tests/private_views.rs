@@ -135,8 +135,10 @@ async fn private_views_match_php() {
     let dir = tempfile::tempdir().unwrap();
     let golden = include_str!("../../tests/golden/private-views.tsv");
     let mut sites: Vec<(String, Arc<Site>, Logins)> = Vec::new();
+    // PHP's pages, when recorded here, to show where ours differ.
+    let raw = std::fs::read_to_string("../../target/pages/private-views.tsv").unwrap_or_default();
     let mut failures = Vec::new();
-    for line in golden.lines() {
+    for (at, line) in golden.lines().enumerate() {
         let fields: Vec<&str> = line.split('\t').collect();
         let (options, user) = match fields[0].split_once("_user=") {
             Some((options, user)) => (options.trim_end_matches('&'), user),
@@ -172,12 +174,16 @@ async fn private_views_match_php() {
             header_of(&reply.headers, header::CACHE_CONTROL),
             header_of(&reply.headers, header::EXPIRES),
         ];
-        let body = sha256(&as_wordpress(reply.body));
+        let page = as_wordpress(reply.body);
+        let body = sha256(&page);
         // A visitor's cache headers are as before: PHP also sends
         // `nocache_headers()` for a 404 and a protected post, not ported.
         let compared = if user.is_empty() { 2 } else { 4 };
         if ours[..compared] != fields[2..2 + compared] || body != fields[7] {
-            failures.push(format!("{user} {} {path}: {ours:?}", fields[0]));
+            let php = raw.lines().nth(at).and_then(|l| l.split('\t').nth(7));
+            let php = php.map(|hex| String::from_utf8(hyscribe_testkit::unhex(hex)).unwrap());
+            let differ = php.map(|php| super::first_difference(&php, &page));
+            failures.push(format!("{user} {} {path}: {ours:?} {differ:?}", fields[0]));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

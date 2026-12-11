@@ -2,6 +2,15 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: The front end follows WordPress 7.2
+
+- The front end's goldens (pages of the default install and of the bundled themes, titles, authors, comments, site edits, pretty permalinks, attachment and duotone pages, loaders, files, private views, the toolbar, previews, comment posts, lost password and confirmation links) are recorded again over the 7.2 fixture with its pinned dates, so `?m=2026102` is October 2026's archive as PHP 7.2 answers it
+- `absint()` caps a finite float beyond the integers at `PHP_INT_MAX` (7.2), so `?paged=9223372036854775807` asks for an offset no post has and is a 404 as PHP's
+- Atom feeds print `xml:lang` before `xmlns:thr`, as 7.2's namespace helper does
+- The post excerpt block puts no space before an empty or absent more link, and none before the more link of an empty excerpt
+- The stylesheets of the comments pagination next and previous blocks and of the query no results block are printed with their blocks; `jquery-migrate` is 3.6.0
+- The bundled themes' pattern exports name the oracle's address as the other exports do
+
 ## 2026-12-11: WordPress 7.2 subsystems
 
 - The entity actions and fields registries, the view config and the Abilities API answer as PHP 7.2 does: their definitions are exported from the oracle (`entities.json`, `abilities.json`) and the routes replay goldens recorded for a visitor and each role
