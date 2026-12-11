@@ -1,14 +1,14 @@
 # The rows PHP WordPress writes for the action untrash-post-to-previous-status (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:39 to 2026-12-04 02:55:39 UTC.
-# %wp_posts:1% is 9965.
-# %wp_posts:2% is 9966.
-# %wp_postmeta:1% is 10735.
-# %wp_postmeta:2% is 10736.
-# %wp_postmeta:3% is 10737.
-# %wp_postmeta:4% is 10738.
-# %wp_postmeta:5% is 10739.
-# %wp_postmeta:6% is 10740.
-# %wp_options:1% is 281.
+# %now% and %unix% stand for times from 2026-12-11 16:50:08 to 2026-12-11 16:50:08 UTC.
+# %wp_posts:1% is 9972.
+# %wp_posts:2% is 9973.
+# %wp_postmeta:1% is 10744.
+# %wp_postmeta:2% is 10745.
+# %wp_postmeta:3% is 10746.
+# %wp_postmeta:4% is 10747.
+# %wp_postmeta:5% is 10748.
+# %wp_postmeta:6% is 10749.
+# %wp_options:1% is 307.
 wp_postmeta	%wp_postmeta:3%	-	meta_id	%wp_postmeta:3%
 wp_postmeta	%wp_postmeta:3%	-	meta_key	_wp_trash_meta_status
 wp_postmeta	%wp_postmeta:3%	-	meta_value	publish

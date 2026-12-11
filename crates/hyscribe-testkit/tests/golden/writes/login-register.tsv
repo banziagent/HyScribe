@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action login-register (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:13 to 2026-12-04 02:55:14 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:35 to 2026-12-11 16:49:35 UTC.
 # %wp_users:1% is 19.
 # %wp_users:2% is 20.
 # %wp_usermeta:1% is 261.

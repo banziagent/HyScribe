@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action login-resetpass (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:13 to 2026-12-04 02:55:13 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:34 to 2026-12-11 16:49:34 UTC.
 # %wp_users:1% is 17.
 # %wp_users:2% is 18.
 # %wp_usermeta:1% is 231.
