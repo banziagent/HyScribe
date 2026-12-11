@@ -449,6 +449,11 @@ $targets = array(
 	'<style>a<!--x--></style>',
 	'<style>a<!-- wx</style>',
 	'<style>a<!-- wpx</style>',
+	'<div class="notice"><p>x <a href="http://e.test/u?a=1&#038;b=2">y</a>.</p></div>',
+	'<a href="http://e.test/u?a=1&amp;b=2&#38;c=3&#x26;d">y</a>',
+	'<a href="mailto:a@b.test?subject=x&amp">m</a> <a href="mailto:a@b.test?a=1&ampb=2">n</a>',
+	'<p>a<br>b<br />c<br/>d</p>',
+	'<p>a<script>alert(1)</script>after</p>tail',
 );
 
 $fragments = array( '<p>', '</p>', '<b>', '</b>', '<svg>', '</svg>', '<math>', '</math>', '<mi>', '</mi>', '<circle/>', '<desc>', '<foreignObject>', '<annotation-xml encoding="text/html">', '<template>', '</template>', '<col>', '<script>', '</script>', '<style>', '</style>', '<textarea>', '</textarea>', '<title>', '<xmp>', '<iframe>', '<pre>', '</pre>', '<plaintext>', '<noscript>', '<frameset>', "\n", "\r\n", '&amp', '&#x41;', '&#0;', '&notin', '&', '<!-- wp:p {"a":"<b>"} -->', '<!-- wp:p -->', '<!-- /wp:p -->', '<!-- x -->', '<![CDATA[x]]>', '<?x?>', '</3>', '<a href="javascript:x">', '<a title=x>', '<img src=x>', '<img>', '<div lang=en>', '<font color=red>', '<br/>', '</br>', '"', "'", '<', '>', '/', '=', ' ', "\x00", "\x07", 'x', 'é', "\xff", '<span title=t>' );
