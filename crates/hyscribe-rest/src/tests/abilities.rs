@@ -28,3 +28,25 @@ fn abilities_answer_as_php() {
     );
     assert_eq!(not_served, 16);
 }
+
+/// Ipsum's ability is registered while Ipsum is the active theme: listed,
+/// filtered and read as PHP does, and refused (501) where PHP runs it.
+#[test]
+fn a_theme_s_ability_answers_as_php() {
+    static CONTENT: std::sync::OnceLock<super::Content> = std::sync::OnceLock::new();
+    let content = CONTENT.get_or_init(|| {
+        super::content::default_install_with(include_str!(
+            "../../../../reference/rest/abilities-ipsum.sql"
+        ))
+    });
+    let golden = include_str!("../../tests/golden/abilities-ipsum.tsv");
+    let guide_runs = |case: &super::RestCase| case.status == 200 && case.target.contains("/run");
+    let (failures, not_served) = super::mismatches(&[(content, golden, false)], true, &guide_runs);
+    assert!(
+        failures.is_empty(),
+        "{} failures\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(not_served, 1);
+}

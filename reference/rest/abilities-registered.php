@@ -11,6 +11,14 @@
 
 require '/var/www/html/wp-load.php';
 
+// Ipsum registers its design guide ability on `wp_abilities_api_init` only
+// while it is the active theme, whichever theme the install runs: load its
+// registration before the registry first builds.
+$ipsum = get_theme_root() . '/ipsum/inc/abilities.php';
+if ( 'ipsum' !== get_template() && is_readable( $ipsum ) ) {
+	require_once $ipsum;
+}
+
 $categories = array();
 foreach ( wp_get_ability_categories() as $category ) {
 	$categories[] = array(
@@ -34,6 +42,8 @@ foreach ( wp_get_abilities() as $ability ) {
 		'client_output_schema'  => wp_prepare_json_schema_for_client( $ability->get_output_schema() ),
 		'required_capabilities' => $ability->get_required_capabilities(),
 		'meta'                  => $ability->get_meta(),
+		// An ability of the active theme: it is registered only while that theme is.
+		'theme'                 => str_starts_with( $ability->get_name(), 'core/' ) ? null : strstr( $ability->get_name(), '/', true ),
 	);
 }
 

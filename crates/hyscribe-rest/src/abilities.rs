@@ -78,12 +78,27 @@ fn field_text(item: &Value, key: &str) -> Vec<u8> {
         .to_vec()
 }
 
-/// `wp_get_ability()` of a name, an ability core registers.
-fn ability(name: &[u8]) -> Option<&'static Value> {
+/// Whether the abilities `ability` names are registered: an ability a theme
+/// registers is there while the theme is the active one or its parent.
+fn registered_now(context: &Context, ability: &Value) -> bool {
+    let theme = field_text(ability, "theme");
+    theme.is_empty()
+        || ["template", "stylesheet"]
+            .iter()
+            .any(|option| context.option(option).is_some_and(|active| active == theme))
+}
+
+/// `wp_get_ability()` of a name, an ability registered now.
+fn ability(context: &Context, name: &[u8]) -> Option<&'static Value> {
+    registered_abilities(context).find(|ability| field_text(ability, "name") == name)
+}
+
+/// `wp_get_abilities()`: the abilities registered now, in registration order.
+fn registered_abilities<'a>(context: &'a Context<'a>) -> impl Iterator<Item = &'static Value> + 'a {
     registered("abilities")
         .iter()
         .map(|(_, ability)| ability)
-        .find(|ability| field_text(ability, "name") == name)
+        .filter(|ability| registered_now(context, ability))
 }
 
 /// An ability shown in REST: its `meta.show_in_rest`.
@@ -274,9 +289,7 @@ fn matching(context: &Context, params: &Params) -> Vec<&'static Value> {
         let trimmed = namespace.strip_suffix(b"/").unwrap_or(&namespace);
         [trimmed, b"/"].concat()
     };
-    registered("abilities")
-        .iter()
-        .map(|(_, ability)| ability)
+    registered_abilities(context)
         .filter(|ability| category.is_empty() || field_text(ability, "category") == category)
         .filter(|ability| namespace.is_empty() || field_text(ability, "name").starts_with(&prefix))
         .filter(|ability| match_meta(&field(ability, "meta"), &conditions))
@@ -303,7 +316,7 @@ fn abilities(context: &Context, params: &Params) -> Result<Response, RestError> 
 
 /// `get_item()` of the abilities.
 fn single(context: &Context, params: &Params) -> Result<Response, RestError> {
-    match ability(&params.text("name")).filter(|found| shown(found)) {
+    match ability(context, &params.text("name")).filter(|found| shown(found)) {
         Some(found) => Ok(prepare_ability(context, params, found)),
         None => Err(not_found()),
     }
@@ -456,7 +469,7 @@ fn method_permission(method: &str, annotations: &Value) -> Result<(), RestError>
 
 /// `check_ability_permissions()`.
 fn run_permission(context: &Context, params: &Params) -> Result<(), RestError> {
-    let found = ability(&params.text("name")).filter(|found| shown(found));
+    let found = ability(context, &params.text("name")).filter(|found| shown(found));
     let found = found.ok_or_else(not_found)?;
     method_permission(&params.method, &field(&field(found, "meta"), "annotations"))?;
     let input = prepare_input(found, request_input(params))?;
@@ -479,7 +492,7 @@ fn permitted(context: &Context, ability: &Value, input: &Value) -> Result<bool, 
 
 /// `execute_ability()`.
 fn run(context: &Context, params: &Params) -> Result<Response, RestError> {
-    let found = ability(&params.text("name")).ok_or_else(not_found)?;
+    let found = ability(context, &params.text("name")).ok_or_else(not_found)?;
     let input = prepare_input(found, request_input(params))?;
     if !permitted(context, found, &input)? {
         let message = format!(
