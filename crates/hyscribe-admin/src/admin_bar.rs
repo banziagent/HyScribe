@@ -673,16 +673,20 @@ impl Bar {
 
     /// `WP_Admin_Bar::render()`, for `browser`, with a link to skip it when
     /// the page did not open its body with `wp_body_open()`.
-    fn render(mut self, browser: &Browser, skip_link: bool) -> String {
+    fn render(mut self, browser: &Browser, skip: Skip) -> String {
         let root = self.bind();
         let mobile = if browser.is_mobile() { " mobile" } else { "" };
-        let skip = if skip_link {
-            "\t\t\t\t\t\t\t<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar\" tabindex=\"1\">Skip to toolbar</a>\n"
-        } else {
-            ""
+        let skip_link = match skip {
+            Skip::None => "",
+            Skip::To => {
+                "\t\t\t\t\t\t\t<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar\" tabindex=\"1\">Skip to toolbar</a>\n"
+            }
+            Skip::Past => {
+                "\t\t\t\t\t\t\t<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar-skip-target\">Skip toolbar</a>\n"
+            }
         };
         let mut out = format!(
-            "<div id=\"wpadminbar\" class=\"nojq nojs{mobile}\">\n{skip}\t\t\t\t\t\t<div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">\n\t\t\t\t",
+            "<div id=\"wpadminbar\" class=\"nojq nojs{mobile}\">\n{skip_link}\t\t\t\t\t\t<div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">\n\t\t\t\t",
         );
         for group in self
             .nodes
@@ -692,7 +696,11 @@ impl Bar {
         {
             self.render_group(group, "", &mut out);
         }
-        out.push_str("\t\t\t</div>\n\t\t\t\t\t</div>\n\n\t\t\n");
+        out.push_str("\t\t\t</div>\n");
+        if matches!(skip, Skip::Past) {
+            out.push_str("\t\t\t\t\t\t\t<div id=\"wp-toolbar-skip-target\"></div>\n");
+        }
+        out.push_str("\t\t\t\t\t</div>\n\n\t\t\n");
         out
     }
 }
@@ -762,7 +770,7 @@ pub fn admin_bar(site: &dyn BarSite, browser: &Browser, view: Option<BarView>) -
     // wp_admin_bar_add_secondary_groups().
     bar.add_group("top-secondary", "", "ab-top-secondary");
     bar.my_account_item(site);
-    bar.render(browser, false)
+    bar.render(browser, Skip::None)
 }
 
 /// The theme a front end page is rendered from.
@@ -782,6 +790,16 @@ enum Screen<'a> {
     Admin,
     Block,
     Classic(&'a ClassicBar),
+}
+
+/// The link `WP_Admin_Bar::render()` adds on the front end: to the toolbar
+/// when a theme without `wp_body_open` prints it in the footer, past it
+/// when it precedes the content.
+#[derive(Clone, Copy)]
+enum Skip {
+    None,
+    To,
+    Past,
 }
 
 /// What a front end page adds to its toolbar.
@@ -841,7 +859,12 @@ pub fn front_bar(site: &dyn BarSite, browser: &Browser, page: &FrontPage) -> Str
     bar.add_group("top-secondary", "", "ab-top-secondary");
     bar.my_account_item(site);
     bar.search_menu(site);
-    let skip = matches!(screen, Screen::Classic(theme) if !theme.body_opened);
+    // `wp_body_open` ran before the toolbar unless a classic theme leaves it out.
+    let skip = if matches!(screen, Screen::Classic(theme) if !theme.body_opened) {
+        Skip::To
+    } else {
+        Skip::Past
+    };
     let rendered = bar.render(browser, skip);
     let rendered = rendered.strip_suffix('\n').unwrap_or(&rendered);
     format!("{script}\t\t{rendered}")

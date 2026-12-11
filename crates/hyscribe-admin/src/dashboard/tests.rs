@@ -420,7 +420,9 @@ fn smaller_cases() {
 /// reply editor without comments.
 #[test]
 fn edges() {
-    assert!(right_now(&Role("pending:administrator")).contains(">1 Comment in moderation</span></a>"));
+    assert!(
+        right_now(&Role("pending:administrator")).contains(">1 Comment in moderation</span></a>")
+    );
     assert!(welcome_panel(&Role("owner:administrator")).contains("class=\"welcome-panel hidden\""));
     assert!(welcome_panel(&Role("administrator")).contains("class=\"welcome-panel\""));
     let dates = Role("dates:administrator");

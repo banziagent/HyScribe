@@ -338,7 +338,8 @@ fn front_bars() {
     assert!(!bar.contains("site-editor") && !bar.contains("wp-admin-bar-themes"));
     assert!(bar.contains("<span class='display-name edit-profile'>"));
     assert!(bar.starts_with("\t\t<div id=\"wpadminbar\""));
-    assert!(bar.ends_with("</form></div></li></ul>\t\t\t</div>\n\t\t\t\t\t</div>\n\n\t\t"));
+    assert!(bar.ends_with("</form></div></li></ul>\t\t\t</div>\n\t\t\t\t\t\t\t<div id=\"wp-toolbar-skip-target\"></div>\n\t\t\t\t\t</div>\n\n\t\t"));
+    assert!(bar.contains("\">\n\t\t\t\t\t\t\t<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar-skip-target\">Skip toolbar</a>\n\t\t\t\t\t\t<div class=\"quicklinks\""));
     // A block theme offers no Customizer and no skip link.
     assert!(!bar.contains("customize") && !bar.contains("Skip to toolbar"));
     let reader = Fake {
