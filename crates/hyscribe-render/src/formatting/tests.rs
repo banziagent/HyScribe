@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Expected outputs are PHP WordPress 7.1.3's, with the default install's
+//! Expected outputs are PHP WordPress 7.2's, with the default install's
 //! shortcodes plus `code`.
 
 use super::*;
@@ -668,4 +668,29 @@ fn matches_replace_around_what_they_keep() {
     assert_eq!(long, (b"x_y_z".to_vec(), 2));
     assert_eq!(replaced(b"xyz", b"q", b"r"), None);
     assert_eq!(replaced(b"xqz", b"q", b"r"), Some(b"xrz".to_vec()));
+}
+
+#[test]
+fn slugs_truncate_as_php() {
+    assert_eq!(wp_truncate_slug(b"abc-", 10), b"abc");
+    assert_eq!(wp_truncate_slug(b"abcd", 4), b"abcd");
+    assert_eq!(wp_truncate_slug(b"abcdef", 3), b"abc");
+    assert_eq!(wp_truncate_slug(b"ab-cd", 3), b"ab");
+    // A percent-encoded slug is cut on a character boundary.
+    assert_eq!(wp_truncate_slug(b"%c3%a9%c3%a9", 6), b"%c3%a9");
+    assert_eq!(wp_truncate_slug(b"%c3%a9%c3%a9", 8), b"%c3%a9");
+    assert_eq!(wp_truncate_slug(b"a-%e2%82%ac", 7), b"a");
+    assert_eq!(wp_truncate_slug(b"%e2%82%ac", 9), b"%e2%82%ac");
+    assert_eq!(wp_truncate_slug(b"%f0%9f%98%80", 12), b"%f0%9f%98%80");
+    assert_eq!(wp_truncate_slug(b"%f0%9f%98%80", 11), b"");
+}
+
+#[test]
+fn uri_encoding_counts_bytes() {
+    assert_eq!(utf8_uri_encode("aé".as_bytes(), 0, false), b"a%c3%a9");
+    assert_eq!(utf8_uri_encode(b"a b", 0, true), b"a%20b");
+    assert_eq!(utf8_uri_encode(b"a b", 4, true), b"a%20");
+    assert_eq!(utf8_uri_encode(b"abc", 2, false), b"ab");
+    assert_eq!(utf8_uri_encode("éé".as_bytes(), 8, false), b"%c3%a9");
+    assert_eq!(utf8_uri_encode("€".as_bytes(), 8, false), b"");
 }

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use hyscribe_config::setup::{self, Setting};
 use hyscribe_config::wpconfig::{self, Value};
 use hyscribe_config::{Config, Database, ENV_FILE, Mode, SALT_KEYS};
-use hyscribe_db::{DB_VERSIONS, Db, DbError};
+use hyscribe_db::{DB_VERSION, DB_VERSION_BEFORE, DB_VERSIONS, Db, DbError};
 use hyscribe_write::install::{Answers, Installed, Plan};
 
 use crate::{Tty, failed};
@@ -713,21 +713,18 @@ async fn check(config: &Config) -> Result<String, String> {
         .map(|version| String::from_utf8_lossy(&version).into_owned());
     match version.as_deref().map(str::parse::<u64>) {
         // docs/COMPATIBILITY.md: older sites are upgraded by PHP first.
-        Some(Ok(number)) if number < *DB_VERSIONS.start() => {
+        Some(Ok(number)) if number < DB_VERSION_BEFORE => {
             return Err(format!(
-                "the database's db_version ({number}) is older than WordPress 7.0's ({}): \
-                 upgrade the site with PHP WordPress first",
-                DB_VERSIONS.start()
+                "the database's db_version ({number}) is older than WordPress 7.0's ({DB_VERSION_BEFORE}): \
+                 upgrade the site with PHP WordPress first"
             ));
         }
         Some(Ok(number)) if DB_VERSIONS.contains(&number) => {}
         _ => {
             return Err(format!(
-                "the database's db_version ({}) is not one this release supports ({} to {}, \
-                 WordPress 7.0 and 7.1)",
+                "the database's db_version ({}) is not one this release supports ({DB_VERSION_BEFORE}, \
+                 WordPress 7.0 and 7.1, or {DB_VERSION}, WordPress 7.2)",
                 version.as_deref().unwrap_or("missing"),
-                DB_VERSIONS.start(),
-                DB_VERSIONS.end()
             ));
         }
     }

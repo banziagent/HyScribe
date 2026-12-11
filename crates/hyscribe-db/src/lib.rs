@@ -2618,5 +2618,5 @@ pub use accounts::{Accounts, Granted};
 pub use install::{Installer, Rows};
 pub use statement::Column;
 pub use write::{
-    CommentFields, DB_VERSIONS, Meta, PostFields, TermRow, Unapproved, UserFields, Write, Writer,
+    CommentFields, DB_VERSION, DB_VERSION_BEFORE, DB_VERSIONS, Meta, PostFields, TermRow, Unapproved, UserFields, Write, Writer,
 };

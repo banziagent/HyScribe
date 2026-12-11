@@ -16,6 +16,7 @@ fn html_len(blocks: &[hyscribe_render::blocks::Block]) -> usize {
 
 fuzz_target!(|data: &[u8]| {
     let blocks = hyscribe_render::blocks::parse_blocks(data);
-    // Unclosed nested blocks repeat the tail, at most once per open block.
-    assert!(html_len(&blocks) <= data.len() * (data.len() / 12 + 1));
+    // Each byte of HTML lands in one block, as 7.2's parser nests the blocks
+    // a document ends inside instead of copying the tail into each.
+    assert!(html_len(&blocks) <= data.len());
 });

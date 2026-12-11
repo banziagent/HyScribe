@@ -450,7 +450,7 @@ fn plan_update(context: &Context, params: &Params) -> Result<Plan, RestError> {
         return Err(RestError::status("rest_comment_invalid_type", message, 404));
     }
     // Re-sending the current author changes nothing: the author's details
-    // are not refreshed from their account (WordPress 7.1.5).
+    // are not refreshed from their account (WordPress 7.2).
     let mut params = params.clone();
     let current = i64::try_from(comment.user_id).ok();
     if params.get("author").map(Value::to_int) == current {

@@ -25,24 +25,15 @@ record() {
   cache=$(grep -i '^cache-control:' "$HEADERS" | cut -d ' ' -f 2- | tr -d '\r' || true)
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$loader" "$query" "$match" "$status" "$type" "$etag" "$cache" "$(sha256sum "$TMP" | cut -d ' ' -f 1)" >> "$OUT"
 }
-DEPS="$ROOT/wordpress/wp-includes/dependencies.json"
-for handle in $(php -r '$d = json_decode( file_get_contents( $argv[1] ), true ); echo implode( " ", array_keys( $d["styles"] ) );' "$DEPS"); do
-  record load-styles "load=$handle"
+# WordPress 7.2 no longer concatenates: both loaders answer 410 whatever they are asked.
+for loader in load-styles load-scripts; do
+  for query in 'load=common' 'dir=rtl&load=dashicons,login,colors' 'load=buttons,buttons,%3Cscript%3E,login' 'load%5B1%5D=forms&load%5B0%5D=buttons,' 'load=nope' 'load=' ''; do
+    record "$loader" "$query"
+  done
+  record "$loader" 'load=common' 'W/"other"'
 done
-for handle in $(php -r '$d = json_decode( file_get_contents( $argv[1] ), true ); echo implode( " ", array_keys( array_filter( $d["styles"], fn( $s ) => ! empty( $s["rtl"] ) ) ) );' "$DEPS"); do
-  record load-styles "dir=rtl&load=$handle"
-done
-for handle in $(php -r '$d = json_decode( file_get_contents( $argv[1] ), true ); echo implode( " ", array_keys( $d["scripts"] ) );' "$DEPS"); do
-  record load-scripts "load=$handle"
-done
-LOGIN_STYLES='c=0&dir=ltr&load%5Bchunk_0%5D=dashicons,buttons,forms,l10n,wp-base-styles,wp-tooltip,login&ver=7.1.5'
-LOGIN_SCRIPTS='c=0&load%5Bchunk_0%5D=clipboard,jquery-core,jquery-migrate,zxcvbn-async,wp-hooks&ver=7.1.5'
-for query in "$LOGIN_STYLES" 'load%5Bchunk_1%5D=login&load%5Bchunk_0%5D=dashicons' 'load%5B1%5D=forms&load%5B0%5D=buttons,' 'load=buttons,buttons,%3Cscript%3E,login' 'load=nope' 'load=' '' 'dir=rtl&load=dashicons,login,colors' 'load%5Bb%5D=login&load%5B0%5D=forms&load%5Ba%5D=buttons'; do
-  record load-styles "$query"
-done
-for query in "$LOGIN_SCRIPTS" 'load=nope' '' 'load=jquery,jquery-core'; do
-  record load-scripts "$query"
-done
-record load-styles "$LOGIN_STYLES" "$(grep -P "^load-styles\t\Q$LOGIN_STYLES\E\t" "$OUT" | cut -f 6)"
-record load-styles "$LOGIN_STYLES" 'W/"other"'
+LOGIN_STYLES='c=0&dir=ltr&load%5Bchunk_0%5D=dashicons,buttons,forms,l10n,wp-base-styles,wp-tooltip,login&ver=7.2'
+LOGIN_SCRIPTS='c=0&load%5Bchunk_0%5D=clipboard,jquery-core,jquery-migrate,zxcvbn-async,wp-hooks&ver=7.2'
+record load-styles "$LOGIN_STYLES"
+record load-scripts "$LOGIN_SCRIPTS"
 wc -l "$OUT"

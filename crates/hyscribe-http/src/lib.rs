@@ -962,6 +962,13 @@ async fn current(
     match site.reloaded().await {
         Ok(now) => {
             let now = admin::saves::themes::checked(now).await;
+            // `wp-admin/admin.php` of every screen but admin-ajax.php.
+            let path = under_folder(home_path(&now.option("siteurl")), uri.path()).unwrap_or("/");
+            let now = if admin::is_admin(path) && path != "/hs-admin/admin-ajax" {
+                admin::next_load(now).await
+            } else {
+                now
+            };
             extensions::upgrade(&now);
             // The extensions answer the hooks of the request's work (ADR 0022).
             let running = extensions::request(
@@ -1314,9 +1321,9 @@ async fn page(
         };
         return comment_post::respond(&site, asked).await;
     }
-    // The loaders read only the query, whatever the method, as PHP's do.
+    // The loaders answer 410 whatever the method, as PHP's do.
     if let Some(loader) = loaders::Loader::at(inner.path()).filter(|_| page_method) {
-        return loaders::load(loader, uri.query(), &headers, now() as u64);
+        return loaders::gone(loader);
     }
     if admin::is_admin(inner.path()) && page_method {
         let entry = if inner.path() == "/hs-admin/admin-ajax" {

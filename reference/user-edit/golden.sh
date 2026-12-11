@@ -32,7 +32,7 @@ trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/user-edit/variants.php"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts save-color-scheme create-user"
+actions="log-out heartbeat-nonce wp_rest save-color-scheme create-user"
 for id in 0 1 601 602 603 604 605 606 607 -601; do
   actions="$actions update-user_$id reset-password-for-$id"
 done

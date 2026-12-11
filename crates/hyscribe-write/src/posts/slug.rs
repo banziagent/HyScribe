@@ -1,33 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `wp_unique_post_slug()`, `_truncate_post_slug()` and the `__trashed`
+//! `wp_unique_post_slug()`, `wp_truncate_slug()` and the `__trashed`
 //! suffix trashed posts give up their slug with.
 
 use hyscribe_db::Write;
 use hyscribe_phpser::Value;
-use hyscribe_render::formatting::sanitize_title_for_query;
+use hyscribe_render::formatting::{sanitize_title_for_query, wp_truncate_slug};
 
 use crate::options::{Meta, add_metadata};
 
-use super::{Error, Kind, Result, UNSLUGGED};
+use super::{Kind, Result, UNSLUGGED};
 
 /// `$wp_rewrite->feeds`.
 const FEEDS: [&[u8]; 5] = [b"feed", b"rdf", b"rss", b"rss2", b"atom"];
-
-/// `_truncate_post_slug( $slug, $length )`.
-fn truncate(slug: &[u8], length: usize) -> Result<Vec<u8>> {
-    let mut slug = slug.to_vec();
-    if slug.len() > length {
-        if hyscribe_phpser::urldecode(&slug) != slug {
-            return Err(Error::Unported("a long percent-encoded slug"));
-        }
-        slug.truncate(length);
-    }
-    while slug.last() == Some(&b'-') {
-        slug.pop();
-    }
-    Ok(slug)
-}
 
 /// `/^(page)?\d+$/`, which would read as a page number.
 fn paged(slug: &[u8]) -> bool {
@@ -114,7 +99,7 @@ pub(super) async fn unique(
     let mut number = 2_u64;
     loop {
         let suffix = number.to_string();
-        let mut alt = truncate(&slug, 200 - (suffix.len() + 1))?;
+        let mut alt = wp_truncate_slug(&slug, 200 - (suffix.len() + 1));
         alt.push(b'-');
         alt.extend_from_slice(suffix.as_bytes());
         let used = if attachment {
@@ -159,7 +144,7 @@ async fn template_unique(
         .await?
     {
         let suffix = number.to_string();
-        alt = truncate(&slug, 200 - (suffix.len() + 1))?;
+        alt = wp_truncate_slug(&slug, 200 - (suffix.len() + 1));
         alt.push(b'-');
         alt.extend_from_slice(suffix.as_bytes());
         number += 1;
@@ -189,7 +174,7 @@ pub(super) async fn suffix_trashed(write: &mut Write<'_>, id: u64) -> Result<Vec
         false,
     )
     .await?;
-    let mut trashed = truncate(&name, 191)?;
+    let mut trashed = wp_truncate_slug(&name, 191);
     trashed.extend_from_slice(b"__trashed");
     write.set_post_name(id, &trashed).await?;
     super::fired::clean_post_cache(write, id);

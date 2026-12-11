@@ -631,7 +631,7 @@
         },
         "jquery-form": {
             "src": "/wp-includes/js/jquery/jquery.form.min.js",
-            "ver": "4.3.0"
+            "ver": "4.4.0"
         },
         "jquery-hotkeys": {
             "src": "/wp-includes/js/jquery/jquery.hotkeys.min.js",
@@ -643,7 +643,7 @@
         },
         "jquery-migrate": {
             "src": "/wp-includes/js/jquery/jquery-migrate.min.js",
-            "ver": "3.4.1"
+            "ver": "3.6.0"
         },
         "jquery-query": {
             "src": "/wp-includes/js/jquery/jquery.query.js",
@@ -805,6 +805,10 @@
             "src": "/wp-includes/js/media-editor.min.js",
             "ver": false
         },
+        "media-frame-upload": {
+            "src": "/wp-admin/js/media-frame-upload.min.js",
+            "ver": false
+        },
         "media-gallery": {
             "src": "/wp-admin/js/media-gallery.min.js",
             "ver": false
@@ -825,8 +829,16 @@
             "src": "/wp-includes/js/media-models.min.js",
             "ver": false
         },
+        "media-new-upload": {
+            "src": "/wp-admin/js/media-new-upload.min.js",
+            "ver": false
+        },
         "media-upload": {
             "src": "/wp-admin/js/media-upload.min.js",
+            "ver": false
+        },
+        "media-upload-pipeline": {
+            "src": "/wp-admin/js/media-upload-pipeline.min.js",
             "ver": false
         },
         "media-video-widget": {
@@ -859,7 +871,7 @@
         },
         "moment": {
             "src": "/wp-includes/js/dist/vendor/moment.min.js",
-            "ver": "2.30.1"
+            "ver": "2.31.0"
         },
         "moxiejs": {
             "src": "/wp-includes/js/plupload/moxie.min.js",
@@ -1075,7 +1087,7 @@
         },
         "wp-api-fetch": {
             "src": "/wp-includes/js/dist/api-fetch.min.js",
-            "ver": "6f2a4faeee3c722b1e57"
+            "ver": "6cf932e67c46d9f2e92d"
         },
         "wp-api-request": {
             "src": "/wp-includes/js/api-request.min.js",
@@ -1087,7 +1099,7 @@
         },
         "wp-autop": {
             "src": "/wp-includes/js/dist/autop.min.js",
-            "ver": "4e10a18cb6f21a043fc0"
+            "ver": "79bd31ed7de4b0a8ebad"
         },
         "wp-backbone": {
             "src": "/wp-includes/js/wp-backbone.min.js",
@@ -1103,19 +1115,19 @@
         },
         "wp-block-directory": {
             "src": "/wp-includes/js/dist/block-directory.min.js",
-            "ver": "7c679438bdaf9853987a"
+            "ver": "e21e66333153b642b8d0"
         },
         "wp-block-editor": {
             "src": "/wp-includes/js/dist/block-editor.min.js",
-            "ver": "37e58da384b2558bd479"
+            "ver": "c6b6c0b1f8b4b5c4748c"
         },
         "wp-block-library": {
             "src": "/wp-includes/js/dist/block-library.min.js",
-            "ver": "826956a445520f55109c"
+            "ver": "21ec80a559ec3c6c5bf3"
         },
         "wp-block-serialization-default-parser": {
             "src": "/wp-includes/js/dist/block-serialization-default-parser.min.js",
-            "ver": "fc209395a022242d64aa"
+            "ver": "a0e2ba375c6aaa78a363"
         },
         "wp-block-serialization-spec-parser": {
             "src": "/wp-includes/js/dist/block-serialization-spec-parser.min.js",
@@ -1123,7 +1135,7 @@
         },
         "wp-blocks": {
             "src": "/wp-includes/js/dist/blocks.min.js",
-            "ver": "c0e57a630a0b6f6c3bb5"
+            "ver": "55dc3c9eb46b7387460a"
         },
         "wp-codemirror": {
             "src": "/wp-includes/js/codemirror/codemirror.min.js",
@@ -1135,23 +1147,23 @@
         },
         "wp-commands": {
             "src": "/wp-includes/js/dist/commands.min.js",
-            "ver": "1a4910212c7ed2355300"
+            "ver": "bfadfc4e96de15d6f689"
         },
         "wp-components": {
             "src": "/wp-includes/js/dist/components.min.js",
-            "ver": "9b751f17060211272a5c"
+            "ver": "a7540af5f396aac493e5"
         },
         "wp-compose": {
             "src": "/wp-includes/js/dist/compose.min.js",
-            "ver": "0e8bde2a499ea6073b42"
+            "ver": "2c882cef80a075bd7c3d"
         },
         "wp-core-commands": {
             "src": "/wp-includes/js/dist/core-commands.min.js",
-            "ver": "426a33508599b7f31db3"
+            "ver": "35c126f444691289a155"
         },
         "wp-core-data": {
             "src": "/wp-includes/js/dist/core-data.min.js",
-            "ver": "6b3d0869cb245cd9b902"
+            "ver": "26d8066a55a711f6eed8"
         },
         "wp-custom-header": {
             "src": "/wp-includes/js/wp-custom-header.min.js",
@@ -1159,11 +1171,11 @@
         },
         "wp-customize-widgets": {
             "src": "/wp-includes/js/dist/customize-widgets.min.js",
-            "ver": "3bebbde9a9f5d2d35fb3"
+            "ver": "d3494925e0851ad5e180"
         },
         "wp-data": {
             "src": "/wp-includes/js/dist/data.min.js",
-            "ver": "14a216e0932d72c22976"
+            "ver": "005f6e82abe15d14167c"
         },
         "wp-data-controls": {
             "src": "/wp-includes/js/dist/data-controls.min.js",
@@ -1171,7 +1183,7 @@
         },
         "wp-date": {
             "src": "/wp-includes/js/dist/date.min.js",
-            "ver": "8173fc0fc12b7bb7eaf0"
+            "ver": "af0f72250d99230696c5"
         },
         "wp-deprecated": {
             "src": "/wp-includes/js/dist/deprecated.min.js",
@@ -1179,7 +1191,7 @@
         },
         "wp-dom": {
             "src": "/wp-includes/js/dist/dom.min.js",
-            "ver": "c95f94cbbc1ac3fde84f"
+            "ver": "7d3dc66e67257499cfc2"
         },
         "wp-dom-ready": {
             "src": "/wp-includes/js/dist/dom-ready.min.js",
@@ -1187,23 +1199,23 @@
         },
         "wp-edit-post": {
             "src": "/wp-includes/js/dist/edit-post.min.js",
-            "ver": "a6cb1641d13f718c01bd"
+            "ver": "245083963525a653bdd2"
         },
         "wp-edit-site": {
             "src": "/wp-includes/js/dist/edit-site.min.js",
-            "ver": "008f89f2cb2ad17a5947"
+            "ver": "2db6ad6e54d1104df588"
         },
         "wp-edit-widgets": {
             "src": "/wp-includes/js/dist/edit-widgets.min.js",
-            "ver": "e3dea93676b5aabfef8f"
+            "ver": "f665033a8ea6672cb756"
         },
         "wp-editor": {
             "src": "/wp-includes/js/dist/editor.min.js",
-            "ver": "d9589da3b5f5a8a6ae55"
+            "ver": "39bb7ca3909797ba4ab3"
         },
         "wp-element": {
             "src": "/wp-includes/js/dist/element.min.js",
-            "ver": "4a4370b2b349066fd440"
+            "ver": "5a4b1aa0e42aad8ef7db"
         },
         "wp-embed": {
             "src": "/wp-includes/js/wp-embed.min.js",
@@ -1215,7 +1227,7 @@
         },
         "wp-format-library": {
             "src": "/wp-includes/js/dist/format-library.min.js",
-            "ver": "d69ac704b4a81b89c946"
+            "ver": "ed2a811b6179e1947896"
         },
         "wp-hooks": {
             "src": "/wp-includes/js/dist/hooks.min.js",
@@ -1235,15 +1247,15 @@
         },
         "wp-keyboard-shortcuts": {
             "src": "/wp-includes/js/dist/keyboard-shortcuts.min.js",
-            "ver": "37da95806f2339bc80d0"
+            "ver": "2871b9b36c2a9aef74c4"
         },
         "wp-keycodes": {
             "src": "/wp-includes/js/dist/keycodes.min.js",
-            "ver": "d0b4204e4bbeb412df6e"
+            "ver": "73137a5f59fa0d89f095"
         },
         "wp-list-reusable-blocks": {
             "src": "/wp-includes/js/dist/list-reusable-blocks.min.js",
-            "ver": "68a57d388ce085b9691e"
+            "ver": "da035ad6b481354267f8"
         },
         "wp-lists": {
             "src": "/wp-includes/js/wp-lists.min.js",
@@ -1251,7 +1263,7 @@
         },
         "wp-media-utils": {
             "src": "/wp-includes/js/dist/media-utils.min.js",
-            "ver": "07c1c94f9b21baa97a96"
+            "ver": "ee222f66a36852c3f5ff"
         },
         "wp-mediaelement": {
             "src": "/wp-includes/js/mediaelement/wp-mediaelement.min.js",
@@ -1259,7 +1271,7 @@
         },
         "wp-notices": {
             "src": "/wp-includes/js/dist/notices.min.js",
-            "ver": "c09a068fdab0eb465e14"
+            "ver": "c4f2f330a4bec78fda71"
         },
         "wp-nux": {
             "src": "/wp-includes/js/dist/nux.min.js",
@@ -1267,7 +1279,7 @@
         },
         "wp-patterns": {
             "src": "/wp-includes/js/dist/patterns.min.js",
-            "ver": "be5af192f57cc14d340f"
+            "ver": "6353149476754aed8148"
         },
         "wp-playlist": {
             "src": "/wp-includes/js/mediaelement/wp-playlist.min.js",
@@ -1275,7 +1287,7 @@
         },
         "wp-plugins": {
             "src": "/wp-includes/js/dist/plugins.min.js",
-            "ver": "673d1e05ca49004ab160"
+            "ver": "ae6e4b4315cacac54240"
         },
         "wp-plupload": {
             "src": "/wp-includes/js/plupload/wp-plupload.min.js",
@@ -1323,11 +1335,11 @@
         },
         "wp-preferences": {
             "src": "/wp-includes/js/dist/preferences.min.js",
-            "ver": "5a169e3fc0e657f74172"
+            "ver": "1920d4b75ba0702395ac"
         },
         "wp-preferences-persistence": {
             "src": "/wp-includes/js/dist/preferences-persistence.min.js",
-            "ver": "a34abbdacd8f50f9acb1"
+            "ver": "63049460a74cb385aa0a"
         },
         "wp-primitives": {
             "src": "/wp-includes/js/dist/primitives.min.js",
@@ -1339,7 +1351,7 @@
         },
         "wp-private-apis": {
             "src": "/wp-includes/js/dist/private-apis.min.js",
-            "ver": "eb85f28c4c729bb4f002"
+            "ver": "0286c29a68e664667316"
         },
         "wp-react-i18n": {
             "src": "/wp-includes/js/dist/react-i18n.min.js",
@@ -1351,11 +1363,11 @@
         },
         "wp-reusable-blocks": {
             "src": "/wp-includes/js/dist/reusable-blocks.min.js",
-            "ver": "5161508c6662b8490ee8"
+            "ver": "fd62928dce12a860a327"
         },
         "wp-rich-text": {
             "src": "/wp-includes/js/dist/rich-text.min.js",
-            "ver": "3e5852e42cee1c239bae"
+            "ver": "5510dd3aa4c6acb55215"
         },
         "wp-router": {
             "src": "/wp-includes/js/dist/router.min.js",
@@ -1367,7 +1379,7 @@
         },
         "wp-server-side-render": {
             "src": "/wp-includes/js/dist/server-side-render.min.js",
-            "ver": "83e806a0634df6b93530"
+            "ver": "93e0b8da5b06ea5406ab"
         },
         "wp-shortcode": {
             "src": "/wp-includes/js/dist/shortcode.min.js",
@@ -1375,11 +1387,11 @@
         },
         "wp-style-engine": {
             "src": "/wp-includes/js/dist/style-engine.min.js",
-            "ver": "914befb08774033e6265"
+            "ver": "6500509f32193fe14392"
         },
         "wp-theme": {
             "src": "/wp-includes/js/dist/theme.min.js",
-            "ver": "56a75cc08ae66c1fcb7a"
+            "ver": "6751c71c2384cbf4a16c"
         },
         "wp-theme-plugin-editor": {
             "src": "/wp-admin/js/theme-plugin-editor.min.js",
@@ -1399,11 +1411,11 @@
         },
         "wp-upload-media": {
             "src": "/wp-includes/js/dist/upload-media.min.js",
-            "ver": "a2c026d433c295fd5145"
+            "ver": "f0c2fbb0e9aa6943e40c"
         },
         "wp-url": {
             "src": "/wp-includes/js/dist/url.min.js",
-            "ver": "7b0de086d4ae11d55704"
+            "ver": "3533885da07b0c3f7107"
         },
         "wp-util": {
             "src": "/wp-includes/js/wp-util.min.js",
@@ -1411,7 +1423,7 @@
         },
         "wp-viewport": {
             "src": "/wp-includes/js/dist/viewport.min.js",
-            "ver": "a56e3489ed4faeac7720"
+            "ver": "756cf72bd7ed0f096e87"
         },
         "wp-warning": {
             "src": "/wp-includes/js/dist/warning.min.js",
@@ -1419,7 +1431,7 @@
         },
         "wp-widgets": {
             "src": "/wp-includes/js/dist/widgets.min.js",
-            "ver": "087235ca647aa1a33227"
+            "ver": "4b51f514892c48f571c3"
         },
         "wp-wordcount": {
             "src": "/wp-includes/js/dist/wordcount.min.js",

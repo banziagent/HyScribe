@@ -346,8 +346,12 @@ pub fn permalink(site: &dyn SettingsSite, request: &Request) -> Answer {
 
 /// `settings_errors()` of one error for `page_for_privacy_policy`.
 fn privacy_error(message: &str) -> String {
-    format!(
-        "<div id='setting-error-page_for_privacy_policy' class='notice notice-error settings-error is-dismissible'> \n<p><strong>{message}</strong></p></div> \n"
+    crate::page::wp_admin_notice(
+        &format!("<strong>{message}</strong>"),
+        "setting-error-page_for_privacy_policy",
+        "notice-error is-dismissible settings-error",
+        true,
+        "",
     )
 }
 

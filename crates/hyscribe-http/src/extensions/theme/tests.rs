@@ -3239,11 +3239,11 @@ fn admin_asset_calls_are_replayed_on_the_screen_s_queues() {
     assert_eq!(theme.asset_call(&deregister), Ok(Value::Bool(true)));
     let is = AssetCall::Is(AssetKind::Script, "foot".into(), "queue".into());
     assert_eq!(theme.asset_call(&is), Err(UNSERVED.into()));
-    let mut styles = Assets::new(false);
+    let mut styles = Assets::new();
     theme.admin_assets(&mut styles, true);
     assert_eq!(styles.is(false, "plain", "registered"), Some(true));
     assert_eq!(styles.is(false, "plain", "enqueued"), Some(true));
-    let mut scripts = Assets::new(false);
+    let mut scripts = Assets::new();
     theme.admin_assets(&mut scripts, false);
     assert_eq!(scripts.is(true, "foot", "registered"), Some(true));
     assert_eq!(scripts.is(true, "foot", "enqueued"), Some(true));

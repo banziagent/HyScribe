@@ -19,6 +19,8 @@ enum Kind {
     UrlOrValue(&'static str),
     /// `get_individual_property_css_declarations` for one border side.
     BorderSide(&'static str),
+    /// `get_background_clip_css_declarations`.
+    BackgroundClip,
 }
 
 /// One entry of `BLOCK_STYLE_DEFINITIONS_METADATA`.
@@ -44,7 +46,7 @@ macro_rules! def {
     };
 }
 
-use Kind::{BorderSide, Plain, UrlOrValue};
+use Kind::{BackgroundClip, BorderSide, Plain, UrlOrValue};
 
 const COLOR_VAR: &[(&str, &str)] = &[("color", "--wp--preset--color--$slug")];
 const GRADIENT_VAR: &[(&str, &str)] = &[("gradient", "--wp--preset--gradient--$slug")];
@@ -92,6 +94,7 @@ const DEFINITIONS: &[(&str, &[Definition])] = &[
                 GRADIENT_VAR,
                 &[("has-background", None)],
             ),
+            def!(&["background", "backgroundClip"], BackgroundClip, &[], &[]),
         ],
     ),
     (
@@ -278,6 +281,12 @@ const DEFINITIONS: &[(&str, &[Definition])] = &[
                 &[],
             ),
             def!(
+                &["typography", "textShadow"],
+                Plain("text-shadow", None),
+                &[("text-shadow", "--wp--preset--text-shadow--$slug")],
+                &[("has-$slug-text-shadow", Some("text-shadow"))],
+            ),
+            def!(
                 &["typography", "textTransform"],
                 Plain("text-transform", None),
                 &[],
@@ -370,6 +379,11 @@ fn text(value: &Value) -> Option<&str> {
     }
 }
 
+/// A PHP string value.
+fn string(text: &str) -> Value {
+    Value::String(text.as_bytes().to_vec())
+}
+
 /// The kebab-cased slug of a `var:preset|<property_key>|<slug>` value.
 pub(crate) fn preset_value_slug(value: &Value, property_key: &str) -> Option<String> {
     let value = text(value).filter(|v| v.contains(&format!("var:preset|{property_key}|")))?;
@@ -421,16 +435,33 @@ fn declarations(value: &Value, definition: &Definition, skip_vars: bool) -> Vec<
     };
     match definition.kind {
         UrlOrValue(property) => {
-            let url = value.get_str("url").filter(|u| !u.is_empty());
+            let url = match value.get_str("url") {
+                Some(url @ Value::String(bytes)) if !url.is_empty() => Some(bytes),
+                _ => None,
+            };
             let css = match (url, value) {
-                (Some(url), _) => Some(Value::String(
-                    [b"url('".as_slice(), &url.to_php_string(), b"')"].concat(),
-                )),
+                (Some(url), _) => Some(Value::String([b"url('".as_slice(), url, b"')"].concat())),
                 (None, Value::String(s)) => Some(Value::String(s.clone())),
                 (None, _) => None,
             };
             css.map(|css| vec![(property.to_string(), css)])
                 .unwrap_or_default()
+        }
+        BackgroundClip => {
+            let Value::String(clip) = value else {
+                return Vec::new();
+            };
+            let fill = match clip.as_slice() {
+                b"text" => "transparent",
+                b"border-box" | b"padding-box" | b"content-box" => "currentColor",
+                _ => return Vec::new(),
+            };
+            let mut css = vec![("background-clip".to_string(), value.clone())];
+            if fill == "transparent" {
+                css.push(("-webkit-background-clip".to_string(), string("text")));
+            }
+            css.push(("-webkit-text-fill-color".to_string(), string(fill)));
+            css
         }
         BorderSide(side) => {
             let Value::Array(entries) = value else {
@@ -438,7 +469,7 @@ fn declarations(value: &Value, definition: &Definition, skip_vars: bool) -> Vec<
             };
             entries
                 .iter()
-                .filter(|(_, v)| !v.is_empty())
+                .filter(|(_, v)| matches!(v, Value::String(_)) && !v.is_empty())
                 .filter_map(|(key, v)| {
                     // Only named entries can match a border definition.
                     let Key::String(name) = key else { return None };
@@ -478,11 +509,13 @@ fn declarations(value: &Value, definition: &Definition, skip_vars: bool) -> Vec<
                                 Key::Int(n) => n.to_string(),
                             };
                             let css = preset(v).unwrap_or_else(|| v.clone());
-                            is_valid(&css).then(|| (pattern.replace("%s", &kebab_case(&name)), css))
+                            (matches!(css, Value::String(_)) && is_valid(&css))
+                                .then(|| (pattern.replace("%s", &kebab_case(&name)), css))
                         })
                         .collect()
                 }
-                _ => vec![(property.to_string(), value.clone())],
+                Value::String(_) => vec![(property.to_string(), value.clone())],
+                _ => Vec::new(),
             }
         }
     }

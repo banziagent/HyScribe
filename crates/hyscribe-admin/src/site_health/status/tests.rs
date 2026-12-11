@@ -234,9 +234,11 @@ fn the_version_check_names_both_versions() {
     let version = env!("CARGO_PKG_VERSION");
     assert_eq!(check.label, format!("Your version of HyScribe ({version})"));
     assert_eq!((level(&check), check.badge), ("good", "Performance"));
-    assert!(check.description.contains(&format!(
-        "HyScribe {version} on a database of version 7.1.5."
-    )));
+    assert!(
+        check
+            .description
+            .contains(&format!("HyScribe {version} on a database of version 7.2."))
+    );
     assert_eq!(check.test, "hyscribe_version");
 }
 

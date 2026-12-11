@@ -30,7 +30,7 @@ cleanup() {
 trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts screen-options-nonce inlineeditnonce bulk-posts
+actions="log-out heartbeat-nonce wp_rest screen-options-nonce inlineeditnonce bulk-posts
   add-tag taxinlineeditnonce bulk-tags bulk-comments replyto-comment fetch-list-WP_Comments_List_Table internal-linking
   bulk-destroy bulk-users bulk-media find-posts media-form media-send-to-editor set-attachment-thumbnail
   approve-comment_1 delete-comment_1 unapprove-comment_1 spam-comment_1 trash-comment_1 delete-tag_1 delete-tag_2

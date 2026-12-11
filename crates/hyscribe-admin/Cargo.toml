@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 hyscribe-assets.workspace = true
 hyscribe-auth.workspace = true
+hyscribe-html.workspace = true
 hyscribe-kses.workspace = true
 hyscribe-model.workspace = true
 hyscribe-phpser.workspace = true

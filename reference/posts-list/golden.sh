@@ -44,7 +44,7 @@ trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 [ "$TTD" = wordpress_ttd ] || "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/posts-list/variants.php"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts screen-options-nonce inlineeditnonce bulk-posts untrash-post_307 delete-post_307"
+actions="log-out heartbeat-nonce wp_rest screen-options-nonce inlineeditnonce bulk-posts untrash-post_307 delete-post_307"
 ids="1 2 3 301 302 303 304 305 306 308 309 310 311 312 313 314 315 316 317 318 319 320 321"
 if [ "$TTD" = wordpress_ttd ]; then
   ids=$("$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; echo implode( " ", get_posts( array( "post_type" => "any", "post_status" => "any", "numberposts" => -1, "fields" => "ids" ) ) );')

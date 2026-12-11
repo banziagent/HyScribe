@@ -312,8 +312,10 @@ pub fn fixture_path(relative: &str) -> PathBuf {
 }
 
 /// The version of the default install the test databases hold (`db.sh up`);
-/// later releases run over it as a site upgraded in place.
-pub const TEST_INSTALL: &str = "7.1.3";
+/// it is the 7.1.3 install after WordPress 7.2's database upgrade
+/// (`reference/upgrade/fixture.sh`), so the tests run over a site upgraded in
+/// place; `fixtures/default-install/7.1.3` is the same site before it.
+pub const TEST_INSTALL: &str = "7.1.3-upgraded-7.2";
 
 /// WordPress versions that have a default install fixture, sorted.
 pub fn default_install_versions() -> Vec<String> {

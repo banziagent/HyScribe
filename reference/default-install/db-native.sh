@@ -3,7 +3,7 @@
 #
 # The default install fixture in a MariaDB installed on this machine, for
 # machines without Docker (the macOS and Windows release jobs' smoke tests):
-#   reference/default-install/db-native.sh up [wordpress-version]   (default 7.1.3)
+#   reference/default-install/db-native.sh up [wordpress-version]   (default 7.2-twentytwentyfive)
 #   reference/default-install/db-native.sh down
 # Same address and login as db.sh gives: 127.0.0.1, HYSCRIBE_DB_PORT (default
 # 33061), database wordpress, user wordpress, password reference-only. Only
@@ -50,7 +50,7 @@ down() {
 
 case "${1:-}" in
   up)
-    version="${2:-7.1.3}"
+    version="${2:-7.2-twentytwentyfive}"
     dump="$ROOT/fixtures/default-install/$version/database.sql"
     test -f "$dump" || { echo "no fixture for $version" >&2; exit 1; }
     down

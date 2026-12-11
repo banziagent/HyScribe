@@ -3,18 +3,6 @@
 use super::*;
 
 #[test]
-fn slugs_truncate_as_php() {
-    assert_eq!(truncate(b"abc-", 10).unwrap(), b"abc");
-    assert_eq!(truncate(b"abcd", 4).unwrap(), b"abcd");
-    assert_eq!(truncate(b"abcdef", 3).unwrap(), b"abc");
-    assert_eq!(truncate(b"ab-cd", 3).unwrap(), b"ab");
-    assert!(matches!(
-        truncate(b"%c3%a9%c3%a9", 6),
-        Err(Error::Unported(_))
-    ));
-}
-
-#[test]
 fn page_numbers_are_reserved() {
     assert!(paged(b"page2"));
     assert!(paged(b"2"));
