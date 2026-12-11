@@ -21,6 +21,7 @@ if "$DOCKER" info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless
 "$DOCKER" run --rm ${AS_USER[@]+"${AS_USER[@]}"} -e HOME=/tmp -e WP_CLI_ALLOW_ROOT=1 -v "$ROOT:/repo" "$CLI_IMAGE" sh -euc "
   php -d memory_limit=1G /usr/local/bin/wp core download --version=$WP_VERSION --path=/tmp/wp --quiet
   php /repo/reference/blocks/golden.php json > /repo/crates/hyscribe-phpser/tests/golden/json-decode.tsv
+  php /repo/reference/blocks/golden.php json-substitute > /repo/crates/hyscribe-phpser/tests/golden/json-decode-substitute.tsv
   php /repo/reference/blocks/golden.php blocks /tmp/wp > /repo/crates/hyscribe-render/tests/golden/parse-blocks.tsv
 "
-wc -l "$ROOT/crates/hyscribe-phpser/tests/golden/json-decode.tsv" "$ROOT/crates/hyscribe-render/tests/golden/parse-blocks.tsv"
+wc -l "$ROOT/crates/hyscribe-phpser/tests/golden/json-decode.tsv" "$ROOT/crates/hyscribe-phpser/tests/golden/json-decode-substitute.tsv" "$ROOT/crates/hyscribe-render/tests/golden/parse-blocks.tsv"

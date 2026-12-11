@@ -4,11 +4,13 @@
 //! `WP_Interactivity_API::process_directives()`, which runs on the markup
 //! of each root interactive block.
 //!
-//! The `interactive`, `context`, `bind`, `class`, `style` and `text`
+//! The `interactive`, `context`, `bind`, `class`, `style`, `text` and `html`
 //! directives are processed, against the server state ported blocks
 //! register: the accordion's `isOpen`, derived from its item's context.
-//! `each` and `router-region` are not ported yet, so markup that mentions
-//! them is left as rendered.
+//! `data-wp-html` renders only the token `wp_interactivity_as_dangerous_html()`
+//! returns, which nothing in HyScribe creates, so it always empties its
+//! element. `each` and `router-region` are not ported yet, so markup that
+//! mentions them is left as rendered.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -41,15 +43,17 @@ enum Directive {
     Class,
     Style,
     Text,
+    Html,
 }
 
-const DIRECTIVES: [(&[u8], Directive); 6] = [
+const DIRECTIVES: [(&[u8], Directive); 7] = [
     (b"interactive", Directive::Interactive),
     (b"context", Directive::Context),
     (b"bind", Directive::Bind),
     (b"class", Directive::Class),
     (b"style", Directive::Style),
     (b"text", Directive::Text),
+    (b"html", Directive::Html),
 ];
 
 /// Elements the tag processor reads as text up to their closer, which it
@@ -155,21 +159,41 @@ impl Directives {
         tag_stack.is_empty().then(|| p.get_updated_html().to_vec())
     }
 
-    /// Each processor's work on entering a tag; the content a `text`
-    /// directive gives it, if any.
+    /// Each processor's work on entering a tag; the content a `text` or
+    /// `html` directive gives it, if any. A processor that consumes the
+    /// content leaves the cursor on the closer, where no other processor
+    /// enters.
     fn enter(&mut self, p: &mut TagProcessor, directives: &[Directive]) -> Option<Vec<u8>> {
-        let mut text = None;
         for directive in directives {
-            match directive {
-                Directive::Interactive => self.interactive(p),
-                Directive::Context => self.context(p),
-                Directive::Bind => self.bind(p),
-                Directive::Class => self.class(p),
-                Directive::Style => self.style(p),
-                Directive::Text => text = self.text(p),
+            let content = match directive {
+                Directive::Text => self.text(p),
+                Directive::Html => Self::html(p),
+                Directive::Interactive => {
+                    self.interactive(p);
+                    None
+                }
+                Directive::Context => {
+                    self.context(p);
+                    None
+                }
+                Directive::Bind => {
+                    self.bind(p);
+                    None
+                }
+                Directive::Class => {
+                    self.class(p);
+                    None
+                }
+                Directive::Style => {
+                    self.style(p);
+                    None
+                }
+            };
+            if content.is_some() {
+                return content;
             }
         }
-        text
+        None
     }
 
     /// The exit half of the processors that have one.
@@ -245,6 +269,12 @@ impl Directives {
     fn bind(&self, p: &mut TagProcessor) {
         let object = p.get_tag().as_deref() == Some(b"OBJECT");
         for entry in self.entries(p, b"bind") {
+            // Binding event handler attributes is not supported (7.2 removes
+            // the attribute with the directive, before the checks below).
+            if entry.attribute_name.starts_with(b"data-wp-bind--on") {
+                p.remove_attribute(&entry.attribute_name);
+                continue;
+            }
             let Some(suffix) = entry.suffix.as_ref().filter(|_| entry.unique_id.is_none()) else {
                 continue;
             };
@@ -253,9 +283,6 @@ impl Directives {
             }
             if object && !is_bindable_object_attribute(suffix) {
                 p.remove_attribute(&entry.attribute_name);
-                continue;
-            }
-            if suffix.starts_with(b"on") {
                 continue;
             }
             let result = match self.evaluate(&entry) {
@@ -347,6 +374,56 @@ impl Directives {
             }
             _ => Vec::new(),
         })
+    }
+
+    /// `data_wp_html_processor()`: the content of a host element is replaced
+    /// by the token `data-wp-html` resolves to, and nothing in HyScribe
+    /// creates one, so the content is removed. Ignored on an element that
+    /// also has a `text` directive (markup with `each` or `router-region`
+    /// never gets here), on a host that has no content to replace, or
+    /// without a plain entry.
+    fn html(p: &mut TagProcessor) -> Option<Vec<u8>> {
+        let mut has_html = false;
+        let mut host_entry = false;
+        let mut conflicting = false;
+        for name in p
+            .get_attribute_names_with_prefix(b"data-wp-")
+            .unwrap_or_default()
+        {
+            let Some((prefix, suffix, unique_id)) = parse_directive_name(&name) else {
+                continue;
+            };
+            let mut parts = vec![prefix.clone()];
+            if let Some(suffix) = &suffix {
+                parts.extend(split_on(suffix, b"--"));
+            }
+            parts.extend(unique_id.clone());
+            if parts
+                .iter()
+                .any(|part| is_reserved_word(&trim_dashes(part).to_ascii_lowercase()))
+            {
+                continue;
+            }
+            if let Some(Attribute::Value(value)) = p.get_attribute(&name)
+                && namespaced_value(&value)
+                    .is_some_and(|(namespace, _)| is_reserved_word(namespace))
+            {
+                continue;
+            }
+            match prefix.as_slice() {
+                b"html" => {
+                    has_html = true;
+                    host_entry |= suffix.is_none() && unique_id.is_none();
+                }
+                b"text" => conflicting = true,
+                _ => {}
+            }
+        }
+        if !has_html || conflicting || !host_entry {
+            return None;
+        }
+        let tag = p.get_tag().unwrap_or_default();
+        visits_closer(&tag).then(Vec::new)
     }
 
     /// `get_directive_entries()`: the tag's `data-wp-<prefix>` directives,
@@ -543,6 +620,45 @@ fn extract_directive_value(
         _ => Value::String(value),
     };
     (namespace, value)
+}
+
+/// `/^([\w\/-]+)::(.+)$/D`: the namespace and the rest of a value that names
+/// its namespace.
+fn namespaced_value(value: &[u8]) -> Option<(&[u8], &[u8])> {
+    let length = value.iter().take_while(|&&b| is_namespace_byte(b)).count();
+    let rest = value.get(length + 2..)?;
+    (length > 0
+        && value.get(length..length + 2) == Some(b"::")
+        && !rest.is_empty()
+        && !rest.contains(&b'\n'))
+    .then(|| (value.get(..length).unwrap_or_default(), rest))
+}
+
+/// `is_reserved_word()`: names that would reach an object's prototype.
+fn is_reserved_word(name: &[u8]) -> bool {
+    matches!(name, b"__proto__" | b"constructor" | b"prototype")
+}
+
+/// `trim( $part, '-' )`.
+fn trim_dashes(part: &[u8]) -> &[u8] {
+    let start = part.iter().take_while(|&&b| b == b'-').count();
+    let end = part
+        .iter()
+        .rposition(|&b| b != b'-')
+        .map_or(start, |i| i + 1);
+    part.get(start..end.max(start)).unwrap_or_default()
+}
+
+/// `explode( $separator, $text )`.
+fn split_on(text: &[u8], separator: &[u8]) -> Vec<Vec<u8>> {
+    let mut parts = Vec::new();
+    let mut from = 0;
+    while let Some(at) = find(text, from, separator) {
+        parts.push(text.get(from..at).unwrap_or_default().to_vec());
+        from = at + separator.len();
+    }
+    parts.push(text.get(from..).unwrap_or_default().to_vec());
+    parts
 }
 
 /// `[\w\-_\/]`.

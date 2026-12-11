@@ -342,6 +342,11 @@ pub struct TagProcessor {
     /// Where a newline right after a `<pre>` or `<listing>` is dropped.
     skip_newline_at: Option<usize>,
     text_class: TextClass,
+    /// `inserts_special_atomic_elements`: false where the tree builder ignores
+    /// the start tag of a special atomic element, whose contents then stay
+    /// markup. The frameset modes, which insert only `<noframes>`, bail
+    /// before a token is read, so there is no third state.
+    inserts_special_atomic_elements: bool,
 }
 
 impl TagProcessor {
@@ -370,7 +375,14 @@ impl TagProcessor {
             namespace: Namespace::Html,
             skip_newline_at: None,
             text_class: TextClass::Generic,
+            inserts_special_atomic_elements: true,
         }
+    }
+
+    /// Whether the tree builder inserts the special atomic elements the next
+    /// token starts, set by the HTML processor before each token.
+    pub(crate) fn set_inserts_special_atomic_elements(&mut self, inserts: bool) {
+        self.inserts_special_atomic_elements = inserts;
     }
 
     /// The current token's span, when there is one.
@@ -771,6 +783,10 @@ impl TagProcessor {
             }
             _ => return true,
         };
+        // The contents of an ignored special atomic element stay markup.
+        if !self.inserts_special_atomic_elements {
+            return true;
+        }
         // Skipping parses the closing tag's attributes; the opener keeps its
         // own.
         let attributes = mem::take(&mut self.attributes);

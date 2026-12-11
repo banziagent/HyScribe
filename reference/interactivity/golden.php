@@ -100,6 +100,28 @@ $cases[] = $ctx( array( 'u' => 'https://example.test/a.pdf', 'w' => 20 ), '<obje
 $cases[] = $ctx( array( 'u' => 'x' ), '<object data-wp-bind--aria-label="context.u" data-wp-bind--data-x="context.u" data-wp-bind--data-wp-bind--data="context.u" data-wp-bind--class="context.u" data-wp-bind--dir="context.u" data-wp-bind--hidden="context.u" data-wp-bind--id="context.u" data-wp-bind--lang="context.u" data-wp-bind--role="context.u" data-wp-bind--style="context.u" data-wp-bind--tabindex="context.u" data-wp-bind--title="context.u" data-wp-bind--onclick="context.u" data-wp-bind--form="context.u" data-wp-bind--data---u="context.u" data-wp-bind--="context.u">o</object>' );
 $cases[] = $ctx( array( 'u' => 'x' ), '<OBJECT DATA-WP-BIND--DATA="context.u" data-wp-bind--usemap="context.u"></OBJECT><embed data-wp-bind--src="context.u"><div data-wp-bind--data="context.u">d</div>' );
 $cases[] = $ctx( array( 'u' => 'x' ), '<object data-wp-bind--0="context.u">o</object><i data-wp-bind--0="context.u">i</i>' );
+// WordPress 7.2 removes a bound event handler attribute with its directive,
+// before any other check.
+$cases[] = $ctx( array( 'u' => 'x' ), '<i onclick="a" data-wp-bind--onclick="context.u" data-wp-bind--onclick---u="context.u" data-wp-bind--on="context.u" data-wp-bind--ONFOCUS="context.u" data-wp-bind--title="context.u">h</i>' );
+$cases[] = $ctx( array( 'u' => 'x' ), '<object data-wp-bind--onclick="context.u" data-wp-bind--data="context.u">h</object><img data-wp-bind--onerror="context.u" data-wp-bind--alt="context.u">' );
+$cases[] = $ctx( array( 'u' => 'x' ), '<i data-wp-bind--one="context.u" data-wp-bind--o="context.u" data-wp-bind---onclick="context.u" data-wp-bind--aria-onclick="context.u">h</i>' );
+// data-wp-html renders only the token wp_interactivity_as_dangerous_html()
+// returns; nothing in HyScribe creates one, so a valid host is emptied.
+$cases[] = $ctx( $context, '<i data-wp-html="context.text">old <b data-wp-bind--title="context.one">x</b></i><b data-wp-bind--title="context.one">after</b>' );
+$cases[] = $ctx( $context, '<i data-wp-html="state.missing">old</i><i data-wp-html>valueless</i><i data-wp-html="">empty</i><i data-wp-html="!context.no">negated</i>' );
+$cases[] = $ctx( $context, '<i data-wp-html--x="context.text" data-wp-html---u="context.text">only suffixes</i><i data-wp-html--x="context.text" data-wp-html="context.text">plain too</i>' );
+$cases[] = $ctx( $context, '<i data-wp-html="context.text" data-wp-text="context.text">text wins</i><i data-wp-html="context.text" data-wp-text--x="context.text">suffixed text</i><i data-wp-html="context.text" data-wp-text="">empty text</i>' );
+$cases[] = $ctx( $context, '<img data-wp-html="context.text"><br data-wp-html="context.text"><textarea data-wp-html="context.text">special</textarea><script data-wp-html="context.text">s</script><svg><g data-wp-html="context.text">v</g></svg><b data-wp-html="context.text">v</b>' );
+$cases[] = $ctx( $context, '<i data-wp-html="__proto__::x">p</i><i data-wp-html="constructor::x">c</i><i data-wp-html="prototype::x">r</i><i data-wp-html="Constructor::x">C</i><i data-wp-html="a::__proto__">m</i><i data-wp-html="test::context.text">n</i>' );
+$cases[] = $ctx( $context, '<i data-wp-html--constructor="context.text">a</i><i data-wp-html--x--__proto__="context.text">b</i><i data-wp-html---Prototype="context.text">c</i><i data-wp-html--_-constructor-="context.text">d</i><i data-wp-html="context.text" data-wp-class--constructor="context.yes">e</i>' );
+$cases[] = $ctx( $context, '<i data-wp-html="context.text" data-wp-text="__proto__::context.text">reserved text</i><i data-wp-html="context.text" data-wp-text--constructor="context.text">reserved suffix</i>' );
+$cases[] = $ctx( $context, '<i data-wp-html="context.text" data-wp-class--a="context.yes" data-wp-bind--title="context.one" data-wp-style--color="context.color">other directives</i>' );
+$cases[] = $ctx( $context, '<div data-wp-html="context.text"><p data-wp-html="context.text">nested</p></div><div data-wp-html="context.text"><div data-wp-context=\'{"one":2}\'>x</div></div><b data-wp-bind--title="context.one">after</b>' );
+$cases[] = '<div data-wp-interactive="a" data-wp-context=\'{"v":"A"}\'><div data-wp-interactive="b" data-wp-html="context.v">inner</div><i data-wp-bind--title="context.v">popped</i></div>';
+$cases[] = '<div data-wp-interactive="a"><div data-wp-interactive="b" data-wp-context=\'{"v":"B"}\' data-wp-html="context.v">inner</div></div>';
+$cases[] = '<div data-wp-interactive="test"><b data-wp-html="context.text">unclosed</div>';
+$cases[] = '<div data-wp-interactive="test"><b data-wp-html="context.text">x';
+$cases[] = $ctx( $context, '<i data-wp-html="context.text"> </i><i data-wp-html="context.text"></i>' );
 foreach ( $cases as $markup ) {
 	echo bin2hex( $markup ), "\t", bin2hex( wp_interactivity_process_directives( $markup ) ), "\n";
 }
