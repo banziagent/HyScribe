@@ -17,6 +17,7 @@ mod embed;
 mod entities;
 mod fields;
 mod hooks;
+mod icons;
 mod index;
 mod media;
 mod navigation;
@@ -36,8 +37,8 @@ mod templates;
 mod terms;
 mod types;
 mod url_details;
-mod view_config;
 mod users;
+mod view_config;
 mod widgets;
 
 /// What the fuzz targets reach.
@@ -443,6 +444,7 @@ fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
         .or_else(|| batch::endpoints(regex))
         .or_else(|| entities::endpoints(regex))
         .or_else(|| view_config::endpoints(regex))
+        .or_else(|| icons::endpoints(regex))
         .or_else(|| abilities::endpoints(regex))
 }
 

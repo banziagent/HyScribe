@@ -17,7 +17,7 @@ mod batch;
 pub(crate) mod content;
 mod embed;
 mod entities;
-mod view_config;
+mod icons;
 mod index;
 mod media;
 mod oembed;
@@ -28,6 +28,7 @@ mod posts;
 mod previews;
 mod search;
 pub(crate) mod site;
+mod view_config;
 mod widgets;
 mod writes;
 

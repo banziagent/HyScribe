@@ -69,11 +69,11 @@ fn registered(key: &str) -> &'static [(Key, Value)] {
         .unwrap_or_default()
 }
 
-fn field(item: &Value, key: &str) -> Value {
+pub(crate) fn field(item: &Value, key: &str) -> Value {
     item.get_str(key).cloned().unwrap_or_default()
 }
 
-fn field_text(item: &Value, key: &str) -> Vec<u8> {
+pub(crate) fn field_text(item: &Value, key: &str) -> Vec<u8> {
     item.get_str(key)
         .and_then(Value::as_bytes)
         .unwrap_or_default()
@@ -393,7 +393,7 @@ fn prepare_ability(context: &Context, params: &Params, ability: &Value) -> Respo
 
 /// The properties `wanted` asks for whole or by a nested field, as
 /// `rest_is_field_included()` has it.
-fn included(wanted: &[Vec<u8>], properties: &Properties) -> Vec<Vec<u8>> {
+pub(crate) fn included(wanted: &[Vec<u8>], properties: &Properties) -> Vec<Vec<u8>> {
     let named = |name: &str| is_field_included(name, wanted);
     properties
         .iter()

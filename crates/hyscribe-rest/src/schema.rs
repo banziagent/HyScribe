@@ -216,24 +216,50 @@ fn resolve(value: &Value, schema: &Value) -> Result<String, String> {
 const FORMATS: [&[u8]; 4] = [b"date-time", b"email", b"ip", b"uri"];
 
 /// A `pattern` the byte matcher reads as PCRE's `u` mode does: literals
-/// and classes of ASCII, with no anchor or Unicode-aware escape.
-fn pattern(schema: &Value) -> Option<Pattern> {
-    let pattern = schema.get_str("pattern").and_then(Value::as_bytes)?;
-    let simple = pattern.is_ascii()
-        && !pattern
+/// and classes of ASCII, with no Unicode-aware escape. A `^` only opens
+/// the whole pattern and a `$` only closes it, and an opening `^` takes
+/// no alternation, so that it holds the match at the text's start.
+struct Compiled {
+    pattern: Pattern,
+    anchored: bool,
+}
+
+fn pattern(schema: &Value) -> Option<Compiled> {
+    let source = schema.get_str("pattern").and_then(Value::as_bytes)?;
+    let anchored = source.first() == Some(&b'^');
+    let body = if anchored { source.get(1..)? } else { source };
+    let closed =
+        body.len() >= 2 && body.last() == Some(&b'$') && body.get(body.len() - 2) != Some(&b'\\');
+    let inner = if closed {
+        body.get(..body.len() - 1)?
+    } else {
+        body
+    };
+    let simple = source.is_ascii()
+        && !source
             .windows(2)
             .any(|w| matches!(w, [b'\\', c] if b"wWsSdDbB".contains(c)))
-        && !pattern.iter().any(|b| b".^$#".contains(b));
-    let pattern = std::str::from_utf8(pattern).ok().filter(|_| simple)?;
-    Pattern::new(pattern)
+        && !inner.iter().any(|b| b".^$#".contains(b))
+        && !(anchored && inner.contains(&b'|'));
+    let source = std::str::from_utf8(source).ok().filter(|_| simple)?;
+    Some(Compiled {
+        pattern: Pattern::new(source)?,
+        anchored,
+    })
 }
 
 /// `rest_validate_json_schema_pattern()`: `pattern` matches somewhere in
 /// `text`, which must be UTF-8.
-fn matches(pattern: &Pattern, text: &[u8]) -> bool {
+fn matches(compiled: &Compiled, text: &[u8]) -> bool {
+    let starts = if compiled.anchored {
+        0..=0
+    } else {
+        0..=text.len()
+    };
     std::str::from_utf8(text).is_ok()
-        && (0..=text.len()).any(|at| {
-            pattern
+        && starts.into_iter().any(|at| {
+            compiled
+                .pattern
                 .captures(text.get(at..).unwrap_or_default())
                 .is_some()
         })
