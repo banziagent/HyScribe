@@ -1771,7 +1771,7 @@ fn made(args: Vec<Value>) -> Answer {
 
 /// The queries of `/query/<case>`, as the plugin it stands in for runs
 /// them: the same query variables, as JSON.
-const QUERIES: [(&str, &str); 14] = [
+const QUERIES: [(&str, &str); 16] = [
     ("empty", "{}"),
     ("default", r#"{"post_type":"post"}"#),
     ("any-page", r#"{"post_type":"page","post_status":"any","posts_per_page":1,"offset":0,"orderby":"ID","order":"ASC"}"#),
@@ -1786,6 +1786,8 @@ const QUERIES: [(&str, &str); 14] = [
     ("trash", r#"{"post_type":"page","post_status":"trash"}"#),
     ("bogus", r#"{"post_status":"bogus","posts_per_page":"2"}"#),
     ("nopaging", r#"{"nopaging":true,"posts_per_page":1,"post_status":["publish","PRIVATE"]}"#),
+    ("cat", r#"{"cat":"1,x","post_status":"any","orderby":"ID","order":"ASC"}"#),
+    ("tag", r#"{"tag_id":"7"}"#),
 ];
 
 /// A post as the plugin answers it: its fields in `WP_Post`'s order.
@@ -2150,6 +2152,16 @@ fn reads_of(group: &str) -> Vec<(&'static str, Read)> {
                 "all_tags",
                 reads::get_terms(
                     r#"{"taxonomy":"post_tag","hide_empty":0,"number":1,"offset":1,"fields":"ids"}"#,
+                ),
+            ),
+            (
+                "children",
+                reads::get_terms(r#"{"taxonomy":"category","parent":811,"number":1,"fields":"ids"}"#),
+            ),
+            (
+                "top",
+                reads::get_terms(
+                    r#"{"taxonomy":"category","parent":0,"hide_empty":false,"number":10,"fields":"ids"}"#,
                 ),
             ),
         ],
@@ -2632,6 +2644,10 @@ fn meta_round(_: Vec<Value>) -> Answer {
         &meta::get(ObjectKind::User, 3, "_ext_title"),
         &meta::update(post, 2, "_ext_title", &"p".into(), None),
         &meta::get(post, 2, "_ext_title"),
+        &meta::get(ObjectKind::User, 1, "ext_title"),
+        &meta::get(ObjectKind::User, 1, "facebook"),
+        &meta::get(post, 1, "ext_title"),
+        &meta::update(ObjectKind::User, 1, "ext_title", &"u".into(), None),
     ])
 }
 

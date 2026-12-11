@@ -1226,6 +1226,8 @@ add_action(
 			'trash'       => '{"post_type":"page","post_status":"trash"}',
 			'bogus'       => '{"post_status":"bogus","posts_per_page":"2"}',
 			'nopaging'    => '{"nopaging":true,"posts_per_page":1,"post_status":["publish","PRIVATE"]}',
+			'cat'         => '{"cat":"1,x","post_status":"any","orderby":"ID","order":"ASC"}',
+			'tag'         => '{"tag_id":"7"}',
 		);
 		$post    = function ( $post ) {
 			return array( $post->ID, $post->post_type, $post->post_status, (int) $post->post_author, $post->post_parent, $post->menu_order, $post->post_name, $post->post_title, $post->post_content, $post->post_excerpt, $post->post_date_gmt, $post->post_modified_gmt );
@@ -1776,6 +1778,23 @@ function hyscribe_test_reads( $group ) {
 						'hide_empty' => 0,
 						'number'     => 1,
 						'offset'     => 1,
+						'fields'     => 'ids',
+					)
+				),
+				'children'   => $listed(
+					array(
+						'taxonomy' => 'category',
+						'parent'   => 811,
+						'number'   => 1,
+						'fields'   => 'ids',
+					)
+				),
+				'top'        => $listed(
+					array(
+						'taxonomy'   => 'category',
+						'parent'     => 0,
+						'hide_empty' => false,
+						'number'     => 10,
 						'fields'     => 'ids',
 					)
 				),

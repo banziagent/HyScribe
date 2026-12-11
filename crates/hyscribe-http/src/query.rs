@@ -457,7 +457,7 @@ impl TaxQuery {
 /// `ids`, each once as `array_unique()` leaves them, and after them their
 /// descendants in `tree`, as get_term_children() walks it, once each where
 /// a cycle would loop.
-fn with_children(tree: &Value, ids: Vec<u64>) -> Vec<u64> {
+pub(crate) fn with_children(tree: &Value, ids: Vec<u64>) -> Vec<u64> {
     let mut seen = HashSet::new();
     let mut ids: Vec<u64> = ids.into_iter().filter(|&id| seen.insert(id)).collect();
     let mut next = 0;

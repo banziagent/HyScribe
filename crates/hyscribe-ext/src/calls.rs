@@ -731,8 +731,10 @@ fn meta_grant(state: &State, kind: ObjectKind, key: &str, write: bool) -> Result
             return Err(denied(format!("{key} is WordPress's own user meta")));
         }
     }
+    // A user's meta reads under `[users] meta` too, as `get_user_meta()`.
     match write {
         true => state.grants.meta(key),
+        false if kind == ObjectKind::User && state.grants.user_meta(key).is_ok() => Ok(()),
         false => state.grants.meta_read(key),
     }
     .map_err(denied)

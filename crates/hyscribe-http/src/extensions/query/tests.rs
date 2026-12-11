@@ -17,7 +17,8 @@ const VISITOR: Asker = Asker {
 fn asked_by(asker: &Asker, args: &str, sticky: &str) -> Option<Asked> {
     let args = hyscribe_phpser::json_decode(args.as_bytes()).unwrap();
     let sticky = hyscribe_phpser::json_decode(sticky.as_bytes()).unwrap();
-    wp_query(&args, asker, (b"10", &sticky))
+    let tree = hyscribe_phpser::decode(b"a:2:{i:2;a:1:{i:0;i:5;}i:5;a:1:{i:0;i:7;}}").unwrap();
+    wp_query(&args, asker, (b"10", &sticky, &tree))
 }
 
 fn asked(args: &str) -> Option<Asked> {
@@ -372,4 +373,60 @@ fn sticky_posts_as_the_home_query_puts_them() {
     assert_eq!(sticky(&VISITOR, r#"{"post_type":"ext_item"}"#, "[]"), none);
     assert_eq!(sticky(&VISITOR, "{}", r#"["5"]"#), None);
     assert_eq!(sticky(&VISITOR, "{}", "[-5]"), None);
+}
+
+/// `cat`: its categories with their children, as `parse_tax_query()` reads
+/// a list cleaned of all but digits, commas and minus signs; a category
+/// left out, or an array, is not served.
+#[test]
+fn categories_with_their_children() {
+    let terms = |args: &str| query(args).terms;
+    let category = |terms: &[u64]| TermFilter {
+        taxonomy: "category".into(),
+        terms: terms.to_vec(),
+        exclude: false,
+    };
+    assert_eq!(terms(r#"{"cat":2}"#), [category(&[2, 5, 7])]);
+    assert_eq!(
+        terms(r#"{"cat":"3, 2x,0,,1-9"}"#),
+        [category(&[3, 2, 1, 5, 7])]
+    );
+    assert_eq!(terms(r#"{"cat":1.5}"#), [category(&[15])]);
+    assert_eq!(terms(r#"{"cat":true}"#), [category(&[1])]);
+    for none in [
+        r#"{"cat":"0"}"#,
+        r#"{"cat":","}"#,
+        r#"{"cat":""}"#,
+        r#"{"cat":null}"#,
+    ] {
+        assert_eq!(terms(none), Vec::<TermFilter>::new(), "{none}");
+    }
+    assert_eq!(asked(r#"{"cat":"1,-2"}"#), None);
+    assert_eq!(asked(r#"{"cat":[1]}"#), None);
+}
+
+/// `tag_id`, `absint()`ed: a tag by its ID; 0 asks for none; an array is
+/// not served.
+#[test]
+fn a_tag_by_its_id() {
+    let tag = |id| TermFilter {
+        taxonomy: "post_tag".into(),
+        terms: vec![id],
+        exclude: false,
+    };
+    assert_eq!(query(r#"{"tag_id":"-4"}"#).terms, [tag(4)]);
+    assert_eq!(query(r#"{"tag_id":4,"cat":"7"}"#).terms.len(), 2);
+    assert_eq!(query(r#"{"tag_id":"x"}"#).terms, Vec::<TermFilter>::new());
+    assert_eq!(query(r#"{"tag_id":""}"#).terms, Vec::<TermFilter>::new());
+    assert_eq!(asked(r#"{"tag_id":[4]}"#), None);
+}
+
+/// A category or a tag makes the query an archive, which puts no sticky
+/// post first.
+#[test]
+fn archives_put_no_sticky_post_first() {
+    let sticky = |args: &str| asked_by(&VISITOR, args, "[5]").unwrap().query.sticky;
+    assert_eq!(sticky(r#"{"cat":"0"}"#), [5]);
+    assert_eq!(sticky(r#"{"cat":2}"#), Vec::<u64>::new());
+    assert_eq!(sticky(r#"{"tag_id":3}"#), Vec::<u64>::new());
 }

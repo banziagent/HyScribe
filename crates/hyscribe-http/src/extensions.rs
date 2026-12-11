@@ -1033,8 +1033,9 @@ impl hyscribe_ext::Site for Live {
             Box::pin(async move {
                 let per_page = get_option(write, "posts_per_page").await?;
                 let sticky = get_option(write, "sticky_posts").await?;
+                let tree = get_option(write, "category_children").await?;
                 let per_page = per_page.to_php_string();
-                match query::wp_query(&args, &asker, (&per_page, &sticky)) {
+                match query::wp_query(&args, &asker, (&per_page, &sticky, &tree)) {
                     Some(asked) => found_posts(write, asked).await.map(Some),
                     None => Ok(None),
                 }

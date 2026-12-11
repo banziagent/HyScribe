@@ -119,6 +119,10 @@ async fn arguments_not_ported_are_not_served() {
             "get_terms",
             "[{\"taxonomy\":\"category\",\"number\":1,\"child_of\":1}]",
         ),
+        (
+            "get_terms",
+            "[{\"taxonomy\":\"category\",\"number\":1,\"parent\":\"811\"}]",
+        ),
     ];
     for (name, args) in cases {
         assert_eq!(told(&theme, name, args), unserved(), "{name} {args}");
@@ -165,6 +169,9 @@ async fn lists_are_bounded() {
     assert_eq!(told(&theme, "get_terms", most), Ok("[821,822]".into()));
     let one = "[{\"taxonomy\":\"post_tag\",\"number\":1,\"hide_empty\":false,\"fields\":\"ids\"}]";
     assert_eq!(told(&theme, "get_terms", one), Ok("[821]".into()));
+    // An empty `parent` sets none.
+    let unset = "[{\"taxonomy\":\"post_tag\",\"number\":1,\"hide_empty\":false,\"fields\":\"ids\",\"parent\":\"\"}]";
+    assert_eq!(told(&theme, "get_terms", unset), Ok("[821]".into()));
     let all = "[{\"taxonomy\":\"post_tag\",\"number\":1,\"offset\":1,\"hide_empty\":false,\"fields\":\"all\"}]";
     let all = told(&theme, "get_terms", all).unwrap();
     assert!(all.starts_with("[{\"term_id\":822,"), "{all}");

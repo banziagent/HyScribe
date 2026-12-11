@@ -8,6 +8,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - A shortcode or `the_content` callback of an extension reads the global post and `in_the_loop()` where the renderer is, in a block template's loop, a query loop, a feed and the REST API's content, as PHP's loops set them
 - `remove_action( 'wp_head', 'adjacent_posts_rel_link_wp_head' )` answers false, as WordPress 7.1 no longer adds the callback
 - A request logs each extension fault once, with the extension's id and the hook. An `activate` export that refuses with a reason answers PHP's `wp_die()` page with the reason escaped, status 500, as a plugin calling `wp_die()` in its activation hook
+- An extension's `WP_Query` serves `cat` (categories by ID with their children) and `tag_id`, as a category or tag archive queries them, and `get_terms()` takes `parent`, so a plugin's head on a category or tag page reads its term and posts; `meta::get` of a user's meta reads under the manifest's `[users] meta` too, and a profile's key under `profiles`, as `get_user_meta()` does. Checked against PHP in `reference/rest/extension.list` (`/ext/v1/query/cat` and `tag`) and `reference/reads/golden.sh` (`children`, `top`)
 - Each checked against PHP through the plugin the test extension stands in for: new `ext_ctx` requests in `reference/front-routes/requests.list`, `[ext ctx]` on page views, a feed and REST answers in `reference/plugins/content-golden.sh`, and `activate-refuses` in `reference/plugins/actions.list`
 
 ## 2026-12-11: Operator test fixes

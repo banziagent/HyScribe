@@ -1199,6 +1199,11 @@ fn meta_is_checked_against_its_grant() -> Result<(), Fault> {
         r#"Ok(true) Ok([Text("u")]) Ok(true) Ok([])"#,
         failed,
         r#"Ok(true) Ok([Text("p")])"#,
+        // A user's meta reads under `[users] meta` and a profile's under
+        // `profiles`; a post's and every write keep to `[meta]`.
+        "Ok([]) Ok([])",
+        r#"Err(SdkError::Denied("meta key ext_title is not in the manifest"))"#,
+        r#"Err(SdkError::Denied("meta key ext_title is not in the manifest"))"#,
     ];
     assert_eq!(round(&request, "ext_meta"), expected.join(" "));
     Ok(())
