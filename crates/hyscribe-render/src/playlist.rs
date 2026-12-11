@@ -34,7 +34,7 @@ impl Renderer<'_> {
                     track.attrs.as_deref().unwrap_or_default(),
                 )
             })
-            .filter(|track| track.get_str("id").is_some_and(|id| !id.is_empty()))
+            .filter(has_source)
             .enumerate()
             .map(|(index, track)| {
                 let id = format!("track-{index}").into_bytes();
@@ -122,7 +122,7 @@ impl Renderer<'_> {
     pub(crate) fn playlist_track(&mut self, block: &Block) -> Vec<u8> {
         let parsed = block.attrs.as_deref().unwrap_or_default();
         let attributes = prepared("core/playlist-track", parsed);
-        if attributes.get_str("id").is_none_or(Value::is_empty) {
+        if !has_source(&attributes) {
             return Vec::new();
         }
         let wrapper = get_block_wrapper_attributes(
@@ -182,6 +182,12 @@ impl Renderer<'_> {
         html.push_str("<span class=\"screen-reader-text\" data-wp-text=\"state.trackButtonActionLabel\">Play</span></button></li>");
         html.into_bytes()
     }
+}
+
+/// `! empty( $attributes['src'] )`: a track needs a source URL to be
+/// playable.
+fn has_source(track: &Value) -> bool {
+    track.get_str("src").is_some_and(|src| !src.is_empty())
 }
 
 /// A track's data in the playlist's state: its metadata without tags, its

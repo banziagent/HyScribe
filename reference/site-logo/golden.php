@@ -35,7 +35,8 @@ foreach ( $ids as $case ) {
 		'pre_option_site_logo' => static fn() => 'none' === $id || 'mod' === $kind ? false : (string) $id,
 	);
 	if ( 'mod' === $kind ) {
-		$filters['option_theme_mods_twentytwentyfive'] = static fn( $mods ) => array_merge( (array) $mods, array( 'custom_logo' => (int) $id ) );
+		// Before the lookup: the option is missing from a fresh database.
+		$filters['pre_option_theme_mods_twentytwentyfive'] = static fn() => array( 'custom_logo' => (int) $id );
 	}
 	if ( 'noalt' === $kind ) {
 		$filters['get_post_metadata']    = static fn( $value, $object, $key ) => '_wp_attachment_image_alt' === $key ? array( '' ) : $value;

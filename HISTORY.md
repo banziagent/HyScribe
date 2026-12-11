@@ -124,6 +124,14 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The admin menu prints inline SVG icons as `menu-header.php` does and the collapse button's chevron, with Add Theme in the Appearance submenu at position 6 and Customize before Fonts
 - The admin bar prints each node's icon (`_wp_admin_bar_icon()`), drops the greeting from the account item (the display name, the login for an empty name, the people icon without an avatar) and keeps HyScribe's own mark where WordPress's logo was
 - The dashboard's At a Glance shows icons and `comments-count-text`, an empty Quick Draft says "There are no recent drafts.", the Events and News widget and Site Health drop their no-script notice and `hide-if-no-js`, and Screen Options offers meta box reordering; the colour scheme picker carries a `menu_icon_styles` field (empty for every scheme HyScribe offers, as for core's own)
+## 2026-12-11: WordPress 7.2, core block renders
+
+- Tabs take a `wp_unique_prefixed_id( 'tabs_' )` id, number their tabs from one and print the hash and `beforematch` directives of 7.2
+- Navigation skips an inner block that renders nothing (a hidden link), resets its submenu flag per render, and gives its lists the block's state class, a viewport layout class with its media query rules and drops the custom CSS class, as `block_core_navigation_add_support_classes_to_container()` does; a submenu adds its shadow style
+- The post navigation link prints its support styles (border, background, dimensions, shadow, spacing) only when a link exists; the post excerpt leaves no space before an empty more link
+- The term name and description blocks go through the term display filters, the playlist renders only tracks that have a source, the categories block of an unregistered taxonomy renders nothing, the calendar starts its week at `absint( start_of_week ) % 7`, and the navigation fallback post is titled `Main`
+- Matched against the goldens of the tabs, navigation, term, breadcrumbs, calendar, playlist, categories, small blocks, core blocks and script module data oracles recorded on 7.2
+
 ## 2026-12-11: WordPress 7.2, the HTML API, interactivity and the block parser
 
 - The tag processor skips the contents of special atomic elements in a column group only while the current node is `COLGROUP`, as 7.2's HTML processor does (`get_inserted_special_atomic_elements`)

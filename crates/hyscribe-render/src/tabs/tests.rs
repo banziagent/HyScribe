@@ -21,8 +21,7 @@ fn matches_php() {
     let mut failures = Vec::new();
     for line in golden.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
-        renderer.unique_id = fields[0].parse().unwrap();
-        let (markup, php) = (unhex(fields[1]), unhex(fields[2]));
+        let (markup, php) = (unhex(fields[0]), unhex(fields[1]));
         let ours = renderer.render(&markup);
         if ours != php {
             failures.push(format!(

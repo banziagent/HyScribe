@@ -84,6 +84,19 @@ fn labels(taxonomy: &str) -> Option<Labels> {
     })
 }
 
+/// The taxonomies core registers: a name outside them is not a taxonomy
+/// (`get_taxonomy()` is false).
+const REGISTERED: [&str; 8] = [
+    "category",
+    "post_tag",
+    "nav_menu",
+    "link_category",
+    "post_format",
+    "wp_theme",
+    "wp_template_part_area",
+    "wp_pattern_category",
+];
+
 /// The terms `get_terms()` finds for the block, by name.
 pub(crate) struct Listing {
     terms: Vec<Term>,
@@ -105,6 +118,10 @@ impl Renderer<'_> {
             .map(Value::to_php_string)
             .unwrap_or_default();
         let taxonomy = String::from_utf8_lossy(&taxonomy).into_owned();
+        // A block of a taxonomy there is not renders nothing.
+        if !REGISTERED.contains(&taxonomy.as_str()) {
+            return Vec::new();
+        }
         let site = self.context.site;
         let show_count = on("showPostCounts");
         let listed = labels(&taxonomy).map(|labels| {
