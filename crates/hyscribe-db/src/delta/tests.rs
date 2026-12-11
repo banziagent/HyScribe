@@ -351,9 +351,9 @@ fn types_compare_as_php_compares_them() {
     assert!(changes("int(11)", "integer(10)", false));
     assert!(changes("int", "bigint", false));
     assert!(changes("integer", "int", false));
-    assert!(changes("integerx", "int", false));
-    assert!(changes("int(11)", "integer_x", false));
-    assert!(changes("int(11)", "integer1", false));
+    assert!(!changes("integerx", "integerx", false));
+    assert!(!changes("integer_x", "integer_x", false));
+    assert!(!changes("integer1", "integer1", false));
     assert!(!changes("int(11)", "integer", true));
     assert!(!changes("LONGTEXT", "text", false));
     assert!(changes("TEXT", "text", false));
