@@ -767,6 +767,24 @@ fn comments(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     block.content.to_vec()
 }
 
+/// Whether `WP_Block::render()` leaves the inner blocks of this comments
+/// block unrendered: the block type has `skip_inner_blocks`, so its callback
+/// alone decides, and it returns early or runs `comments_template()`.
+pub(crate) fn comments_skip_inner_blocks(
+    context: &Context<'_>,
+    name: &str,
+    parsed: &[(Key, Value)],
+) -> bool {
+    if !matches!(name, "core/post-comments" | "core/comments") {
+        return false;
+    }
+    let Some(post) = context.post() else {
+        return true;
+    };
+    (!comments_open(context, &post) && post.comment_count == 0)
+        || is_legacy_comments(name, &prepared(name, parsed))
+}
+
 /// The comments block that runs `comments_template()`: the old
 /// `core/post-comments`, or `core/comments` with `legacy` set.
 fn is_legacy_comments(name: &str, attributes: &Value) -> bool {

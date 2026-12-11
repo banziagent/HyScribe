@@ -13,7 +13,6 @@ use hyscribe_mail::admin_email_changed;
 use hyscribe_phpser::{
     Key, Value, add_query_arg, addslashes, hash_equals, lookup, md5, php_trim, stripslashes,
 };
-use hyscribe_render::permalinks::home_path;
 use hyscribe_write::Error;
 use hyscribe_write::options::{
     Autoload, INVALID_ZONE, delete_option, get_option, is_zone, sanitize_option, set_transient,
@@ -25,7 +24,6 @@ use super::dashboard::context;
 use super::{Acting, Saving, text};
 use crate::mail::{MailSite, Queued};
 use crate::redirect::wp_validate_redirect;
-use crate::rewrite::{Settings, rules};
 
 /// `WP_Privacy_Policy_Content::get_default_content()`, `%s` the home URL.
 const POLICY: &str = include_str!("privacy-policy.html");
@@ -321,40 +319,7 @@ async fn https_migration(write: &mut Write<'_>, old: &Value, new: &Value) -> Res
     Ok(())
 }
 
-/// `flush_rewrite_rules()`'s `rewrite_rules` option. The `.htaccess` it
-/// also writes on Apache is not written.
-pub(in crate::admin) async fn flush_rewrite_rules(write: &mut Write<'_>) -> Result<(), Error> {
-    let mut option = async |name| -> Result<String, Error> {
-        Ok(text(&get_option(write, name).await?.to_php_string()))
-    };
-    let structure = option("permalink_structure").await?;
-    let category_base = option("category_base").await?;
-    let tag_base = option("tag_base").await?;
-    let page_on_front = option("page_on_front").await?;
-    let home = option("home").await?;
-    let settings = Settings {
-        structure: &structure,
-        category_base: &category_base,
-        tag_base: &tag_base,
-        page_on_front: &page_on_front,
-        home_path: home_path(&home),
-        added: &[],
-    };
-    let rules = rules(&settings).into_iter().map(|(regex, query)| {
-        (
-            Key::String(regex.into_bytes()),
-            Value::String(query.into_bytes()),
-        )
-    });
-    let rules: Vec<(Key, Value)> = rules.collect();
-    let value = if structure.is_empty() {
-        Value::String(Vec::new())
-    } else {
-        Value::Array(rules)
-    };
-    update_option(write, "rewrite_rules", &value, None).await?;
-    Ok(())
-}
+pub(in crate::admin) use hyscribe_write::rewrite::flush_rewrite_rules;
 
 /// `$_POST[ $option ]` as `options.php` saves it: trimmed before it is
 /// unslashed, unless an array; `null` when not sent.
@@ -547,6 +512,11 @@ pub(super) fn permalinks<'a>(
             if let Some(value) = field(base) {
                 changes.push((base, permalink_field(value)?));
             }
+        }
+        // The random base, when random content redirects are on and it is text.
+        let random = field("wp_random_base").filter(|value| value.as_bytes().is_some());
+        if let Some(value) = random.filter(|_| crate::random_enabled()) {
+            changes.push(("wp_random_base", permalink_field(value)?));
         }
         for (option, value) in changes {
             if get_option(write, option).await? != value {

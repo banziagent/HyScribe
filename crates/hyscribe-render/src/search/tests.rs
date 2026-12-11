@@ -49,3 +49,39 @@ fn matches_php() {
     );
     assert!(golden.lines().count() > 80);
 }
+
+/// Every case of `reference/ipsum/golden.sh`'s search: the Search block with
+/// and without an ARIA label, under Ipsum, whose `block_type_metadata` filter
+/// turns the support on, and under Twenty Twenty-Five, which has none.
+#[test]
+fn the_aria_label_follows_the_theme() {
+    let site = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let golden = include_str!("../../tests/golden/ipsum-search.tsv");
+    let mut failures = Vec::new();
+    for line in golden.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let (slug, counter, markup, php) = (fields[0], fields[1], unhex(fields[2]), unhex(fields[3]));
+        let theme = crate::theme::load(slug, None);
+        let request = Request::default();
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        renderer.unique_id = counter.parse().unwrap();
+        let ours = renderer.render(&markup);
+        if ours != php {
+            failures.push(format!(
+                "{slug} {}\n  php:  {}\n  ours: {}",
+                String::from_utf8_lossy(&markup),
+                String::from_utf8_lossy(&php),
+                String::from_utf8_lossy(&ours)
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(golden.lines().count(), 16);
+}

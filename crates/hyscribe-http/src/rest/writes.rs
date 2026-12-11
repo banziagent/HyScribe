@@ -20,7 +20,8 @@ use hyscribe_rest::{
 use hyscribe_write::Error;
 use hyscribe_write::comments::{
     CommentEdit, Commenter, NewComment, Refused, allow_and_insert_comment, delete_comment,
-    insert_note, restore_comment, set_comment_status, spam_comment, trash_comment, update_comment,
+    insert_note, restore_comment, set_comment_status, spam_comment, trash_comment, untrash_comment,
+    update_comment,
 };
 use hyscribe_write::options::{
     add_option, delete_metadata, delete_option, get_option, sanitize_option, update_metadata,
@@ -450,7 +451,8 @@ async fn status_changed(
         b"hold" | b"0" => set_comment_status(write, id, "hold").await,
         b"spam" => spam_comment(write, context, id).await,
         b"trash" => trash_comment(write, context, id).await,
-        b"unspam" | b"untrash" => restore_comment(write, id).await,
+        b"unspam" => restore_comment(write, id).await,
+        b"untrash" => untrash_comment(write, id).await,
         _ => Ok(false),
     };
     changed.map(|_| ()).map_err(Error::Db)

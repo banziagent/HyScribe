@@ -268,6 +268,39 @@ fn actions(context: &Context, params: &Params) -> Result<Response, RestError> {
     Ok(Response::new(body, 200))
 }
 
+/// The script modules of the actions and then the fields core registers
+/// for every entity, each once, as `_wp_add_entity_modules_to_editor_script()`
+/// lists them for the editors' script: the post types shown in REST in
+/// registration order (the attachment last, which core registers again
+/// after it takes its default fields away), then the site.
+pub(crate) fn script_modules(context: &Context) -> Vec<String> {
+    let names = post_type_names();
+    let mut found: Vec<String> = Vec::new();
+    let mut add = |module: String| {
+        if !found.contains(&module) {
+            found.push(module);
+        }
+    };
+    for name in &names {
+        for (key, _) in core_actions(context, name) {
+            let module = key.split_once('/').map_or(key, |(module, _)| module);
+            add(format!("@wordpress/core-actions/{module}"));
+        }
+    }
+    let attachment = names.iter().filter(|name| *name == "attachment");
+    for name in names
+        .iter()
+        .filter(|name| *name != "attachment")
+        .chain(attachment)
+    {
+        for field in &post_type_registry(context, name).0 {
+            add(format!("@wordpress/core-fields/{}", field.module));
+        }
+    }
+    add("@wordpress/core-fields/root_site".into());
+    found
+}
+
 fn field_definitions(collection: &str) -> &'static [(Key, Value)] {
     data()
         .get_path(&["fields", collection])

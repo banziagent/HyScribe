@@ -317,7 +317,8 @@ impl Role {
     }
 
     /// The active theme: Twenty Twenty-Four in the `tt4` variant (`e5tt4`
-    /// of the block editor), Twenty Twenty-Three in `tt3` (`e5tt3`), and
+    /// of the block editor), Twenty Twenty-Three in `tt3` (`e5tt3`), Ipsum in
+    /// `ip7`, and
     /// the fixture child of Twenty Twenty-Five in `kid5`, and else Twenty
     /// Twenty-Five.
     pub fn theme_slug(&self) -> &'static str {
@@ -325,6 +326,7 @@ impl Role {
             "kid5" => "hyscribe-fixture-child",
             "tt4" | "e5tt4" => "twentytwentyfour",
             "tt3" | "e5tt3" => "twentytwentythree",
+            "ip7" => "ipsum",
             _ => "twentytwentyfive",
         }
     }
@@ -473,6 +475,9 @@ impl Role {
             (variant, "_transient_timeout_settings_errors") if variant.starts_with("o5") => {
                 b"4102444800"
             }
+            ("o5random" | "o5randomempty" | "o5randompage", "permalink_structure") => b"/%postname%/",
+            ("o5random", "wp_random_base") => b"/any/base",
+            ("o5randompage", "wp_random_base") => b"sample-page",
             ("s1static" | "s1same" | "s1privacy" | "s1unset" | "s1hidden", "show_on_front") => {
                 b"page"
             }
@@ -482,6 +487,8 @@ impl Role {
             ("h9iconpdf", "site_icon") => b"953",
             ("h9iconnone", "site_icon") => b"954",
             ("h9iconbig", "site_icon") => b"955",
+            ("c1on", "active_plugins") => b"a:1:{i:0;s:19:\"akismet/akismet.php\";}",
+            ("c1on", "wordpress_api_key") => b"abc123",
             ("o36bad", "active_plugins") => b"s:3:\"abc\";",
             ("x13active" | "x24active", "active_plugins") => {
                 b"a:1:{i:0;s:31:\"hyscribe-test/hyscribe-test.php\";}"
@@ -501,7 +508,7 @@ impl Role {
             ("o36drive", "active_plugins") => b"a:1:{i:0;s:8:\"c:/x.php\";}",
             ("o36escape", "active_plugins") => b"a:1:{i:0;s:12:\"a b/<i>&.php\";}",
             ("o36dup", "active_plugins") => b"a:2:{i:0;s:7:\"x/x.php\";i:1;s:7:\"x/x.php\";}",
-            ("tt4" | "tt3" | "e5tt4" | "e5tt3", "stylesheet" | "template") => {
+            ("tt4" | "tt3" | "ip7" | "e5tt4" | "e5tt3", "stylesheet" | "template") => {
                 self.theme_slug().as_bytes()
             }
             ("kid5", "stylesheet") => self.theme_slug().as_bytes(),
@@ -600,6 +607,7 @@ impl Role {
             ("s2custom", "permalink_structure") => b"/%category%/<%postname%>/",
             ("s2custom", "category_base") => b"topics",
             ("s2custom", "tag_base") => b"labels\"<",
+            ("x72random", "wp_random_base") => b"any\"<",
             ("s2published", "wp_page_for_privacy_policy") => b"2",
             ("s2unset", "wp_page_for_privacy_policy") => b"0",
             ("s2missing", "wp_page_for_privacy_policy") => b"99",
@@ -1051,6 +1059,39 @@ impl Urls for Role {
 }
 
 impl PageSite for Role {
+    /// The oracle's install has Akismet in its plugins folder.
+    fn plugin_files(&self) -> Vec<String> {
+        vec!["akismet/akismet.php".into()]
+    }
+    /// What 7.2's registries give an administrator (an editor lacks the
+    /// pages' and the template parts' actions: it may neither set the front
+    /// page nor create template parts).
+    fn entity_modules(&self) -> Vec<String> {
+        let admin = self.role() == "administrator";
+        let actions = [
+            ("post_type_supports", true),
+            ("page", admin),
+            ("wp_block", true),
+            ("wp_template_part", admin),
+        ];
+        let fields = [
+            "post_type_supports",
+            "page",
+            "wp_block",
+            "wp_template",
+            "wp_template_part",
+            "attachment",
+            "root_site",
+        ];
+        let actions = actions
+            .into_iter()
+            .filter(|(_, on)| *on)
+            .map(|(name, _)| format!("@wordpress/core-actions/{name}"));
+        let fields = fields
+            .into_iter()
+            .map(|name| format!("@wordpress/core-fields/{name}"));
+        actions.chain(fields).collect()
+    }
     fn user_option(&self, name: &str) -> Option<Vec<u8>> {
         let edit: &[u8] = match (self.variant(), name) {
             ("a8locklayout" | "a8ttdlocklayout", "screen_layout_attachment") => b"1",
@@ -1076,6 +1117,7 @@ impl PageSite for Role {
         }
         match (self.variant(), name) {
             ("o35zone", "locale") => return Some(b"fr_FR".to_vec()),
+            ("noreorder", "meta_box_reordering") => return Some(b"disabled".to_vec()),
             ("m4list" | "m4ttdlist", "media_library_mode") => return Some(b"list".to_vec()),
             ("m4ttdpaged", "upload_per_page") => return Some(b"5".to_vec()),
             ("psslhidden", "manageapplication-passwords-usercolumnshidden") => {
@@ -1210,7 +1252,8 @@ impl PageSite for Role {
         String::from_utf8(stylesheet).unwrap()
     }
     fn active_theme(&self) -> &hyscribe_render::theme::Theme {
-        static THEMES: [OnceLock<hyscribe_render::theme::Theme>; 4] = [
+        static THEMES: [OnceLock<hyscribe_render::theme::Theme>; 5] = [
+            OnceLock::new(),
             OnceLock::new(),
             OnceLock::new(),
             OnceLock::new(),
@@ -1222,6 +1265,7 @@ impl PageSite for Role {
             "twentytwentyfour",
             "twentytwentythree",
             "hyscribe-fixture-child",
+            "ipsum",
         ]
         .iter()
         .position(|known| *known == slug)

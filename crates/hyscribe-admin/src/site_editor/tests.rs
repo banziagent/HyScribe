@@ -107,10 +107,10 @@ fn golden_cases() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
 }
 
 /// The site of a case: another embedded theme active for a case ending in
-/// `-tt4` or `-tt3`.
+/// `-tt4`, `-tt3` or `-ip7`.
 fn site_of(case: &str) -> crate::tests::Role {
     let variant = match case.rsplit_once('-') {
-        Some((_, variant @ ("tt4" | "tt3"))) => variant,
+        Some((_, variant @ ("tt4" | "tt3" | "ip7"))) => variant,
         _ => "default",
     };
     crate::tests::Role(Box::leak(
@@ -123,6 +123,7 @@ fn query_of(case: &str, theme: &str) -> String {
     let case = case
         .strip_suffix("-tt4")
         .or(case.strip_suffix("-tt3"))
+        .or(case.strip_suffix("-ip7"))
         .unwrap_or(case);
     match case {
         "se-page" => "p=%2Fpage".into(),
@@ -171,7 +172,7 @@ fn the_pages_are_php_s() {
         );
         // The values the page prints, each masked as `parts.php` masks it.
         let mut custom = Settings::default();
-        for (key, value) in custom_settings(crate::tests::SITE, b"10".to_vec()) {
+        for (key, value) in custom_settings(crate::tests::SITE, b"10".to_vec(), site.active_theme()) {
             custom.set(key, value);
         }
         let settings = get_block_editor_settings(&site, custom, Editor::Site(post.as_ref()));
@@ -212,12 +213,7 @@ fn the_pages_are_php_s() {
             .nth(1)
             .and_then(|rest| rest.split(['?', ' ']).next()?.parse().ok());
         let paths = preload_paths(post.as_ref(), styles.unwrap(), site.theme_slug(), query);
-        // The goldens predate 7.2's entity paths (`entity_paths_follow_php_7_2`).
-        let paths: Vec<String> = paths
-            .iter()
-            .filter(|(_, p)| !crate::editor::pieces_tests::is_entity_path(p))
-            .map(|(m, p)| format!("{m} {p}"))
-            .collect();
+        let paths: Vec<String> = paths.iter().map(|(m, p)| format!("{m} {p}")).collect();
         let mut sorted: Vec<String> = paths.clone();
         // PHP's memo lists the `OPTIONS` paths first, at the first's place.
         sorted.sort_by_key(|path| !path.starts_with("OPTIONS"));
@@ -263,7 +259,11 @@ fn the_pages_are_php_s() {
 #[test]
 fn custom_settings_are_php_s() {
     let golden = include_str!("../../tests/golden/site-editor.tsv");
-    let settings = custom_settings("http://127.0.0.1:8081", b"10".to_vec());
+    let settings = custom_settings(
+        "http://127.0.0.1:8081",
+        b"10".to_vec(),
+        &hyscribe_render::theme::twentytwentyfive(),
+    );
     for (key, value) in settings.iter().filter(|(key, _)| *key != "styles") {
         let prefix = format!("se-first\tsettings.{key}\t");
         let php = golden.lines().find_map(|line| line.strip_prefix(&prefix));

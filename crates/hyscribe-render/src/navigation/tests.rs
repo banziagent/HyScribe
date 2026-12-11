@@ -311,3 +311,84 @@ fn a_submenu_shadow_styles_its_menu_item() {
     assert!(!render("").contains("box-shadow"));
     assert!(!render(r#","style":{"shadow":""}"#).contains("box-shadow"));
 }
+
+/// A navigation block's `overlay` names a template part of the active theme
+/// (as `slug` or `theme//slug`): its blocks fill the overlay container, its
+/// close button takes the close directive and its images `fetchpriority="low"`;
+/// any other value leaves the default overlay.
+#[test]
+fn a_custom_overlay_is_a_template_part() {
+    let theme = crate::theme::default_theme();
+    let site = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let request = Request::default();
+    let render = |overlay: &str| {
+        let markup = format!(
+            "<!-- wp:navigation {{\"overlayMenu\":\"always\",\"overlayTextColor\":\"base\",\"overlay\":{overlay}}} /-->"
+        );
+        let html = Renderer::new(&theme, &site, &request).render(markup.as_bytes());
+        String::from_utf8(html).unwrap()
+    };
+    let custom = render("\"navigation-overlay\"");
+    assert!(custom.contains("wp-block-navigation__responsive-container hidden-by-default disable-default-overlay"));
+    assert!(custom.contains("data-wp-context='{\"hasCustomOverlay\":true}'"));
+    assert!(custom.contains("<div class=\"wp-block-navigation__overlay-container\">"));
+    assert!(custom.contains("data-wp-on--click=\"actions.closeMenuOnClick\""));
+    assert!(custom.contains("wp-block-navigation-overlay-close"));
+    assert!(!custom.contains("wp-block-navigation__responsive-container-close"));
+    assert!(custom.contains("disable-default-overlay\" "));
+    // The same part by its full id.
+    let by_id = render("\"ipsum//navigation-overlay\"");
+    assert!(by_id.contains("wp-block-navigation__overlay-container"));
+    for other in [
+        "\"twentytwentyfive//navigation-overlay\"",
+        "\"gone\"",
+        "\"\"",
+        "\"0\"",
+        "7",
+    ] {
+        let plain = render(other);
+        assert!(!plain.contains("overlay-container"), "{other}");
+        assert!(plain.contains("wp-block-navigation__responsive-container-close"));
+        assert!(plain.contains("has-base-color"));
+        assert!(!plain.contains("hasCustomOverlay"));
+    }
+}
+
+/// A navigation block inside an overlay loses its own overlay and knows it
+/// is inside one, at any depth, with attributes set or not.
+#[test]
+fn nested_navigation_blocks_lose_their_overlays() {
+    let blocks = &mut parse_blocks(
+        br#"<!-- wp:group --><div><!-- wp:navigation {"overlayMenu":"always","x":1} /--><!-- wp:navigation /--></div><!-- /wp:group -->"#,
+    );
+    blocks.push(Block {
+        name: Some("core/navigation".to_string()),
+        attrs: None,
+        inner_blocks: Vec::new(),
+        inner_html: Vec::new(),
+        inner_content: Vec::new(),
+    });
+    disable_nested_overlays(blocks);
+    let flags = |block: &Block| {
+        let attrs = Value::Array(block.attrs.clone().unwrap_or_default());
+        (
+            attrs.get_str("overlayMenu").cloned(),
+            attrs.get_str("_isWithinOverlayTemplatePart").cloned(),
+        )
+    };
+    let want = (
+        Some(Value::String(b"never".to_vec())),
+        Some(Value::Bool(true)),
+    );
+    let inner: Vec<&Block> = blocks[0]
+        .inner_blocks
+        .iter()
+        .filter(|b| b.name.is_some())
+        .collect();
+    assert_eq!(inner.len(), 2);
+    assert!(inner.iter().all(|b| flags(b) == want));
+    assert_eq!(flags(&blocks[1]), want);
+    assert_eq!(flags(&blocks[0]), (None, None));
+}

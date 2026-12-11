@@ -3,6 +3,7 @@
 //! WordPress's default block template types and template part areas.
 
 use crate::post::POST_FORMATS;
+use crate::theme::Theme;
 
 /// `get_default_block_template_types()` but the post formats': each slug,
 /// title and description.
@@ -107,6 +108,17 @@ pub fn default_type(slug: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
             format!("Displays the {name} post format archive.").into_bytes(),
         ))
     })
+}
+
+/// [`default_type`] with the theme's `default_template_types` filter: the
+/// types it adds or retitles come first.
+pub fn theme_default_type(theme: &Theme, slug: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let filtered = theme
+        .default_template_types()
+        .into_iter()
+        .find(|(name, _, _)| name == slug)
+        .map(|(_, title, description)| (title, description));
+    filtered.or_else(|| default_type(slug))
 }
 
 /// A template part area of `get_allowed_block_template_part_areas()`.

@@ -7,7 +7,7 @@ use super::*;
 use axum::body::Body;
 use axum::http::Request;
 use hyscribe_config::Database;
-use hyscribe_model::Term;
+use hyscribe_model::{PostQuery, Term};
 use hyscribe_phpser::{Key, Value};
 use tower::ServiceExt;
 
@@ -1692,6 +1692,7 @@ async fn theme_files_match_php() {
     let site = fixture_site(None).await;
     let goldens = [
         (include_str!("../tests/golden/theme-files.tsv"), 138),
+        (include_str!("../tests/golden/theme-files-ipsum.tsv"), 81),
         (
             include_str!("../tests/golden/theme-files-twentytwentyfour.tsv"),
             50,
@@ -3160,7 +3161,200 @@ async fn pretty_pages_match_php() {
     );
     assert_eq!(redirects.len(), 0, "{}", redirects.join("\n"));
     assert_eq!(attachments, 1);
-    assert_eq!(golden.lines().count(), 727);
+    assert_eq!(golden.lines().count(), 797);
+}
+
+/// A dispatcher turning `wp_enable_random_content_redirect` off.
+struct RandomOff;
+
+impl hyscribe_model::hooks::Dispatch for RandomOff {
+    fn attached(&self, hook: &str) -> bool {
+        hook == "wp_enable_random_content_redirect"
+    }
+    fn filter(&self, _hook: &str, _value: Value, _args: &[Value]) -> Value {
+        Value::Bool(false)
+    }
+    fn action(&self, _hook: &str, _args: &[Value]) {}
+}
+
+/// Every request of `reference/random/golden.sh`: the random content
+/// redirects, their 404s and the searches sent on without `random`, under
+/// the bases and settings of its setups.
+#[tokio::test]
+async fn random_content_matches_php() {
+    use hyscribe_model::hooks::{Dispatch, scoped, within};
+    let golden = include_str!("../tests/golden/random.tsv");
+    let off: Arc<dyn Dispatch> = Arc::new(RandomOff);
+    let mut failures = Vec::new();
+    let mut sites: HashMap<&str, Arc<Site>> = HashMap::new();
+    let mut redirects = 0;
+    for line in golden.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let turned_off = fields[0].ends_with("|off");
+        if !sites.contains_key(fields[0]) {
+            let mut site = Arc::into_inner(oracle_site().await)
+                .unwrap()
+                .with_author_archives(true);
+            let setup: Vec<&str> = fields[0].split('|').collect();
+            let mut options = vec![
+                ("permalink_structure", setup[0]),
+                ("category_base", setup[1]),
+                ("tag_base", setup[2]),
+            ];
+            if !setup[3].is_empty() || !setup[4].is_empty() {
+                options.extend([
+                    ("page_on_front", setup[3]),
+                    ("page_for_posts", setup[4]),
+                    ("show_on_front", "page"),
+                ]);
+            }
+            options.push(("wp_random_base", setup.get(5).copied().unwrap_or_default()));
+            for (name, value) in options {
+                Arc::make_mut(&mut site.options).insert(name.into(), value.as_bytes().to_vec());
+            }
+            if turned_off {
+                scoped(&off, || site.build_rewriter());
+            } else {
+                site.build_rewriter();
+            }
+            sites.insert(fields[0], Arc::new(site));
+        }
+        let site = &sites[fields[0]];
+        let path = String::from_utf8(hyscribe_testkit::unhex(fields[1])).unwrap();
+        let reply = if turned_off {
+            within(Some(off.clone()), request(site, "GET", &path)).await
+        } else {
+            request(site, "GET", &path).await
+        };
+        let header = |name: &str| reply.headers.get(name).map_or("", |v| v.to_str().unwrap());
+        let sent = (
+            reply.status.as_str(),
+            header("location"),
+            header("x-robots-tag"),
+        );
+        if sent != (fields[2], fields[3], fields[4]) {
+            failures.push(format!(
+                "{} {path} php {:?} ours {sent:?}",
+                fields[0],
+                (fields[2], fields[3], fields[4])
+            ));
+        }
+        redirects += usize::from(reply.status.is_redirection());
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(redirects > 200);
+    assert_eq!(golden.lines().count(), 840);
+}
+
+/// A random content request never leaves the site: whatever the search or
+/// the path holds, the redirect goes to a URL of the site's own.
+#[tokio::test]
+async fn random_redirects_stay_on_the_site() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), b"/%postname%/".to_vec());
+    site.build_rewriter();
+    let site = Arc::new(site);
+    let home = site.home.clone();
+    let hostile = [
+        "/?random=1&s=http://evil.test/",
+        "/?random=1&s=//evil.test/",
+        "/?random=1&s=a%0d%0aLocation:%20http://evil.test/",
+        "/random/?s=%5c%5cevil.test",
+        "/random/?s=x&redirect_to=http://evil.test/",
+        "/?random=1&s=x&p[]=http://evil.test/",
+        "//evil.test/random/",
+        "/random//evil.test/",
+        "/random/category/http://evil.test/",
+    ];
+    for path in hostile {
+        let reply = request(&site, "GET", path).await;
+        let location = reply
+            .headers
+            .get("location")
+            .map_or("", |v| v.to_str().unwrap());
+        assert!(
+            location.is_empty() || location.starts_with(&format!("{home}/")),
+            "{path}: {location}"
+        );
+        assert!(!location.contains('\n'), "{path}: {location}");
+    }
+    // A post's own permalink is where a random request goes, and a visitor
+    // is told nothing of how it was chosen.
+    let reply = request(&site, "GET", "/random/").await;
+    assert_eq!(reply.status, StatusCode::FOUND);
+    assert_eq!(reply.headers["location"], format!("{home}/hello-world/"));
+    assert_eq!(reply.headers["x-robots-tag"], "noindex, follow");
+    assert_eq!(reply.headers["x-redirect-by"], "WordPress");
+    assert!(
+        reply.headers["cache-control"]
+            .to_str()
+            .unwrap()
+            .contains("no-store")
+    );
+    // Only reads redirect: a POST is no random content request.
+    let posted = request(&site, "POST", "/random/").await;
+    assert_ne!(posted.status, StatusCode::FOUND);
+}
+
+/// Where the lookup finds nothing among the IDs it draws, it reads the
+/// posts in random order, and with no post there is none.
+#[tokio::test]
+async fn random_choices_fall_back_to_reading_all_posts() {
+    let site = oracle_site().await;
+    let query = || PostQuery::default();
+    let sparse = crate::random::choose(&site.db, query(), 10_000_000_000)
+        .await
+        .unwrap();
+    assert_eq!(sparse.map(|post| post.id), Some(1));
+    let dense = crate::random::choose(&site.db, query(), 3).await.unwrap();
+    assert_eq!(dense.map(|post| post.id), Some(1));
+    // An archive that allows no ID has no post to go to.
+    let none = PostQuery {
+        include: Some(vec![9_999_999]),
+        ..query()
+    };
+    assert!(
+        crate::random::choose(&site.db, none, 3)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // Few more IDs than the sample holds: a draw met again is made anew.
+    let mut close = crate::random::sample_ids(51).unwrap();
+    close.sort_unstable();
+    close.dedup();
+    assert_eq!(close.len(), 50);
+    let ids = crate::random::sample_ids(1000).unwrap();
+    assert_eq!(ids.len(), 50);
+    let mut sorted = ids.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), 50);
+    assert!(ids.iter().all(|id| (1..=1000).contains(id)));
+    assert_eq!(crate::random::sample_ids(3).unwrap(), [1, 2, 3]);
+    assert_eq!(crate::random::sample_ids(0).unwrap(), [1]);
+    assert!(crate::random::pick(Vec::new()).is_none());
+}
+
+/// Without author archives a random author request is a 404, and a
+/// request for random content of another kind is the page it would be.
+#[tokio::test]
+async fn random_requests_of_other_kinds_are_what_they_are() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), b"/%postname%/".to_vec());
+    site.build_rewriter();
+    let site = Arc::new(site);
+    let author = request(&site, "GET", "/random/author/admin/").await;
+    assert_eq!(author.status, StatusCode::NOT_FOUND);
+    let page = request(&site, "GET", "/sample-page/?random=1").await;
+    assert_eq!(page.status, StatusCode::OK);
+    let head = request(&site, "HEAD", "/random/").await;
+    assert_eq!(head.status, StatusCode::FOUND);
 }
 
 tokio::task_local! {
@@ -3405,7 +3599,7 @@ async fn assert_ttd_pages(list: &str, golden: &str, clock: i64, known: &str) {
 /// Theme Test Data's, both by hash, with the theme's own known differences
 /// (`pages-default-<short>-known.tsv`), none left.
 macro_rules! theme_pages {
-    ($default:ident, $ttd:ident, $short:literal) => {
+    ($default:ident, $ttd:ident, $short:literal, $count:literal) => {
         #[tokio::test]
         async fn $default() {
             let list = concat!("default-", $short);
@@ -3422,7 +3616,7 @@ macro_rules! theme_pages {
             )));
             let hashed = Some((list, clock));
             assert_listed_pages("wordpress", golden, hashed, known).await;
-            assert_eq!(golden.lines().count(), 101);
+            assert_eq!(golden.lines().count(), $count);
         }
 
         #[tokio::test(flavor = "multi_thread")]
@@ -3439,26 +3633,37 @@ macro_rules! theme_pages {
     };
 }
 
+// Ipsum, WordPress 7.2's default theme.
+theme_pages!(
+    ipsum_default_pages_match_php,
+    ipsum_theme_test_data_pages_match_php,
+    "ipsum",
+    141
+);
 theme_pages!(
     twenty_twenty_four_default_pages_match_php,
     twenty_twenty_four_theme_test_data_pages_match_php,
-    "tt4"
+    "tt4",
+    101
 );
 theme_pages!(
     twenty_twenty_three_default_pages_match_php,
     twenty_twenty_three_theme_test_data_pages_match_php,
-    "tt3"
+    "tt3",
+    101
 );
 theme_pages!(
     twenty_twenty_two_default_pages_match_php,
     twenty_twenty_two_theme_test_data_pages_match_php,
-    "tt2"
+    "tt2",
+    101
 );
 // The fixture child of Twenty Twenty-Five (10.3), built into the tests only.
 theme_pages!(
     child_default_pages_match_php,
     child_theme_test_data_pages_match_php,
-    "child"
+    "child",
+    101
 );
 
 /// A visitor's page view over the Theme Test Data, which has classic menus

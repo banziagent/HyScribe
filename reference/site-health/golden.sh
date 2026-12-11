@@ -55,7 +55,7 @@ for role in administrator editor; do
   record 'site-health.php?tab=debug' "$role"
   record 'site-health.php' "$role"
 done
-for variant in tt4 tt3; do
+for variant in tt4 tt3 ip7; do
   record 'site-health.php?tab=debug' "$variant:administrator"
   record 'site-health.php' "$variant:administrator"
 done

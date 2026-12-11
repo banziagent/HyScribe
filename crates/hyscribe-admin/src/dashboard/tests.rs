@@ -328,6 +328,22 @@ fn other_states() {
     )
     .unwrap();
     assert!(page.contains("jquery-touch-punch"));
+    assert!(
+        page.contains("value=\"enabled\" checked='checked' /><label for=\"meta-box-reordering\">")
+    );
+    let still = Role("noreorder:administrator");
+    let moved = dashboard(
+        &still,
+        &Request {
+            canonical: "http://h/",
+            origin: "http://h",
+            uri: "/",
+            browser: &phone,
+        },
+    )
+    .unwrap();
+    assert!(moved.contains("value=\"enabled\" /><label for=\"meta-box-reordering\">"));
+    assert!(moved.contains(" meta-box-reordering-disabled "));
     assert!(!page.contains("list_args") && !page.contains("tinyMCEPreInit"));
     let dates = recent_posts(
         &Role("dates:administrator"),
