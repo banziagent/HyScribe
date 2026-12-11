@@ -358,7 +358,7 @@ fn item(context: &Context, params: &Params) -> Result<Response, RestError> {
 
 /// `check_edit_permission()`.
 fn can_edit(context: &Context, comment: &Comment) -> bool {
-    // A note needs edit access to its post, as WordPress 7.1.5 has it.
+    // A note needs edit access to its post, as WordPress 7.2 has it.
     let note = comment.comment_type.eq_ignore_ascii_case(b"note");
     context.user != 0
         && ((!note && context.can("moderate_comments"))

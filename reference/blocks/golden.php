@@ -139,6 +139,11 @@ if ( 'json' === $argv[1] ) {
 	}
 } else {
 	define( 'ABSPATH', rtrim( $argv[2], '/' ) . '/' );
+	// 7.2's parser walks the document with WP_Block_Processor and its
+	// WP_HTML_Span, which wp-settings.php loads first; the parsers of 7.0
+	// and 7.1 do without them.
+	require ABSPATH . 'wp-includes/html-api/class-wp-html-span.php';
+	require ABSPATH . 'wp-includes/class-wp-block-processor.php';
 	require ABSPATH . 'wp-includes/class-wp-block-parser.php';
 	foreach ( block_cases( $argv[2] ) as $case ) {
 		emit( $case, ( new WP_Block_Parser() )->parse( $case ) );

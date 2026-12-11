@@ -60,7 +60,6 @@ use crate::login::{
 use crate::redirect::wp_sanitize_redirect;
 use crate::{Site, now};
 
-mod compression;
 mod install;
 mod media;
 pub(crate) mod saves;
@@ -584,9 +583,6 @@ impl Urls for Admin<'_> {
     fn fill(&self, text: &str) -> String {
         self.reads.fill(text)
     }
-    fn can_compress_scripts(&self) -> bool {
-        self.reads.can_compress_scripts()
-    }
 }
 
 impl PageSite for Admin<'_> {
@@ -613,9 +609,6 @@ impl PageSite for Admin<'_> {
     fn preferences(&self) -> Option<Vec<u8>> {
         let key = format!("{}persisted_preferences", self.site.db.prefix());
         self.reads.user_meta(self.user.id, &key)
-    }
-    fn compression_tested(&self) -> bool {
-        self.reads.reads.option("can_compress_scripts").is_some()
     }
     fn login_url(&self) -> String {
         LoginSite::login_url(self.reads, "")
@@ -2016,7 +2009,7 @@ fn action_request<'a>(
 }
 
 /// `admin-ajax.php`'s own actions, which a plugin's hooks never answer.
-const CORE_AJAX: &str = "fetch-list ajax-tag-search wp-compression-test imgedit-preview oembed-cache \
+const CORE_AJAX: &str = "fetch-list ajax-tag-search imgedit-preview oembed-cache \
     autocomplete-user dashboard-widgets logged-in rest-nonce oembed-cache delete-comment delete-tag \
     delete-link delete-meta delete-post trash-post untrash-post delete-page dim-comment add-link-category \
     add-tag get-tagcloud get-comments replyto-comment edit-comment add-menu-item add-meta add-user \
@@ -2107,9 +2100,6 @@ fn ajax_answer(
             }
             let action = hyscribe_admin::actions::action("admin-ajax", &asked);
             match admin_ajax(Some(&admin), &asked) {
-                Ok(()) if action == b"wp-compression-test" => {
-                    return compression::test(&admin, &asked, asking.headers);
-                }
                 Ok(()) if action == b"destroy-sessions" => {
                     let name = |id| {
                         PostsSite::userdata(&admin, id)

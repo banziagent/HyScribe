@@ -764,10 +764,38 @@ fn written_default(line: &str) -> Option<&str> {
     after.split_once('\'').map(|(value, _)| value)
 }
 
+/// The display width a server stores for an integer type written without
+/// one: MariaDB always, MySQL before 8.0.17 (WordPress 7.2). `bigint` is the
+/// last of its base types.
+fn default_width(base: &str, unsigned: bool) -> u8 {
+    let (signed, unsigned_width) = match base {
+        "tinyint" => (4, 3),
+        "smallint" => (6, 5),
+        "mediumint" => (9, 8),
+        "int" => (11, 10),
+        _ => (20, 20),
+    };
+    if unsigned { unsigned_width } else { signed }
+}
+
+/// `preg_replace( '/^integer\b/', 'int', $type )`: `INTEGER` is the server's
+/// alias of `INT`, which it reports.
+fn unalias(kind: &str) -> String {
+    match kind.strip_prefix("integer") {
+        Some(rest) if !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_') => {
+            format!("int{rest}")
+        }
+        _ => kind.into(),
+    }
+}
+
 /// Whether `dbDelta()` changes a column of type `table` to `query`: not to
 /// a smaller text or blob type, nor for a display width alone on MySQL
-/// 8.0.17 or later (`widthless`).
+/// 8.0.17 or later (`widthless`), nor on another server when `query` has no
+/// width and `table` has the one the server stores for it (WordPress 7.2).
 fn changes(table: &str, query: &str, widthless: bool) -> bool {
+    let query = unalias(query);
+    let query = query.as_str();
     if table == query {
         return false;
     }
@@ -782,7 +810,16 @@ fn changes(table: &str, query: &str, widthless: bool) -> bool {
     }
     // Equal without their widths, both types are of the same base.
     let (q, t) = (without_width(query), without_width(&lowered));
-    !(widthless && q == t && INTS.contains(&base(&q).as_str()))
+    if q != t || !INTS.contains(&base(&q).as_str()) {
+        return true;
+    }
+    if widthless {
+        return false;
+    }
+    let kind = base(&q);
+    let width = default_width(&kind, query.contains("unsigned"));
+    let rest = query.get(kind.len()..).unwrap_or_default();
+    query.contains('(') || lowered != format!("{kind}({width}){rest}")
 }
 
 /// The DDL `dbDelta()` runs for `creates` over the tables as `described`
