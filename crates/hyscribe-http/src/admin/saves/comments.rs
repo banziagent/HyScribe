@@ -13,7 +13,7 @@ use hyscribe_render::number_format;
 use hyscribe_write::Error;
 use hyscribe_write::comments::{
     Commenter, Context, NewComment, delete_comment, new_comment, restore_comment,
-    set_comment_status, spam_comment, trash_comment,
+    set_comment_status, spam_comment, trash_comment, untrash_comment,
 };
 
 use super::super::Admin;
@@ -80,7 +80,8 @@ impl Moderation {
             Approve => set_comment_status(write, id, "approve").await,
             Unapprove => set_comment_status(write, id, "hold").await,
             Spam => spam_comment(write, context, id).await,
-            Unspam | Untrash => restore_comment(write, id).await,
+            Unspam => restore_comment(write, id).await,
+            Untrash => untrash_comment(write, id).await,
             Trash => trash_comment(write, context, id).await,
             Delete => delete_comment(write, context, id, false).await,
         }

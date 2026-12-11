@@ -1,0 +1,19 @@
+GET	/?rest_route=/wp/v2/templates/ipsum//archive-sidebar&context=edit
+GET	/?rest_route=/wp/v2/templates/ipsum//index-sidebar&context=edit
+GET	/?rest_route=/wp/v2/templates/ipsum//page-sidebar&context=edit
+GET	/?rest_route=/wp/v2/templates/ipsum//single-sidebar&context=edit
+GET	/?rest_route=/wp/v2/templates/ipsum//page-no-title&_fields=id,title,is_custom,post_types
+GET	/?rest_route=/wp/v2/templates/ipsum//404&context=edit
+GET	/?rest_route=/wp/v2/templates/ipsum//search&context=edit
+GET	/?rest_route=/wp/v2/templates&post_type=page&_fields=id,is_custom
+GET	/?rest_route=/wp/v2/templates&_fields=id,slug,title,description,is_custom
+GET	/?rest_route=/wp/v2/template-parts/ipsum//sidebar&context=edit
+GET	/?rest_route=/wp/v2/template-parts/ipsum//header-collapsed&context=edit
+GET	/?rest_route=/wp/v2/template-parts/ipsum//header-sticky&context=edit
+GET	/?rest_route=/wp/v2/template-parts/ipsum//footer-wide&context=edit
+GET	/?rest_route=/wp/v2/template-parts/ipsum//navigation-overlay&context=edit
+GET	/?rest_route=/wp/v2/template-parts/ipsum//search-bar&context=edit
+GET	/?rest_route=/wp/v2/template-parts&area=header&context=edit
+GET	/?rest_route=/wp/v2/template-parts&area=uncategorized&context=edit
+GET	/?rest_route=/wp/v2/block-types/core/search&context=edit&_fields=name,supports,attributes
+GET	/?rest_route=/wp/v2/block-types&context=edit&_fields=name,supports,attributes	hash

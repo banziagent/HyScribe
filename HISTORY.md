@@ -2,6 +2,16 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: Ipsum, WordPress 7.2's default theme
+
+- A site without a theme of its own is served with Ipsum (`theme::default_theme()`, `DEFAULT`); Twenty Twenty-Five stays embedded for the sites upgraded from 7.0 and 7.1, which keep it
+- What Ipsum's `functions.php` does in code is ported: its block bindings source `ipsum/comments-cta` (the comments link, "Join the conversation" or "Be the first to comment" with the post title for screen readers, nothing when comments are closed), the Search block's ARIA label support from its `block_type_metadata` filter, and its sidebar template types from `default_template_types`; the source and the types exist only while the theme registering them is active
+- The theme export now carries the block types a theme's filter changes and the `html5` types its support lists (`navigation-widgets` for Ipsum), so `current_theme_supports( 'html5', 'navigation-widgets' )` answers as PHP does; the four bundled themes and the fixture child were exported again, which also corrects the site address in the patterns of Twenty Twenty-Five and Twenty Twenty-Four
+- The navigation block renders a custom overlay (`overlay` names a template part of the theme, as `slug` or `theme//slug`): its blocks fill the overlay container, close buttons take the close directive, images get `fetchpriority="low"`, and the container loses the default overlay's colours; navigation blocks inside it are plain lists
+- The `fitText` typography support adds `has-fit-text`, its directives and the script module; a comments block whose callback decides alone (no post, closed without comments, legacy) renders none of its inner blocks, as `skip_inner_blocks` does
+- Admin variants over Ipsum (`ip7`) join the Themes screen, Dashboard, site editor and Site Health goldens
+- Recorded from PHP 7.2 with Ipsum active: its pages over the default install and the Theme Test Data, its theme, template, template part and block type routes, its files, the theme supports, the Search block, the comments source, and its variant of the Themes screen, the Dashboard, the site editor and Site Health
+
 ## 2026-12-11: The extension host on WordPress 7.2
 
 - `wp_kses_force_legacy_parser`, the 7.2 filter that picks the sanitizer, is a sensitive hook (ADR 0022 amended): an extension needs the sensitive grant to attach to it; `wp_upgrade`, `after_db_upgrade` and `wp_inline_script_attributes` reach extensions under their WordPress names
@@ -41,6 +51,10 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed
 - A query block with enhanced pagination now enqueues its view module, marks its pagination links and numbers for the client router, and its first router region adds the router's state, loading bar styles, footer markup and messages, with the `@wordpress/a11y` live regions that module loads
 - Checked against PHP 7.2 on 93 new cases of `reference/interactivity/golden.php` and four pages of `reference/router-region/page-golden.sh`
+## 2026-12-11: Notes in the trash follow WordPress 7.2
+
+- Trashing a note takes its approved reactions with it at any depth, and a top level note records the replying notes it took as `_wp_trash_meta_children`; restoring the note (`wp_untrash_comment()`) brings back each recorded reply that is still a note replying to it in the trash, while `wp_unspam_comment()` stays as it was; deleting a note deletes its reactions of every status, and the comment count of a post leaves notes and reactions out
+- The scratch database of the writing tests (`wordpress_saves`) is the 7.2 install `db.sh up` loads, the fixture the goldens are recorded on, in place of the upgraded 7.1.3 install; the write goldens of the posts, cron, comments and save hooks tests are re-recorded over it by `reference/writes/golden.sh` and `reference/save-hooks/golden.sh`
 
 ## 2026-12-11: The database upgrade to WordPress 7.2
 

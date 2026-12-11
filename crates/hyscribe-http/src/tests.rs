@@ -1692,6 +1692,7 @@ async fn theme_files_match_php() {
     let site = fixture_site(None).await;
     let goldens = [
         (include_str!("../tests/golden/theme-files.tsv"), 138),
+        (include_str!("../tests/golden/theme-files-ipsum.tsv"), 81),
         (
             include_str!("../tests/golden/theme-files-twentytwentyfour.tsv"),
             50,
@@ -3598,7 +3599,7 @@ async fn assert_ttd_pages(list: &str, golden: &str, clock: i64, known: &str) {
 /// Theme Test Data's, both by hash, with the theme's own known differences
 /// (`pages-default-<short>-known.tsv`), none left.
 macro_rules! theme_pages {
-    ($default:ident, $ttd:ident, $short:literal) => {
+    ($default:ident, $ttd:ident, $short:literal, $count:literal) => {
         #[tokio::test]
         async fn $default() {
             let list = concat!("default-", $short);
@@ -3615,7 +3616,7 @@ macro_rules! theme_pages {
             )));
             let hashed = Some((list, clock));
             assert_listed_pages("wordpress", golden, hashed, known).await;
-            assert_eq!(golden.lines().count(), 101);
+            assert_eq!(golden.lines().count(), $count);
         }
 
         #[tokio::test(flavor = "multi_thread")]
@@ -3632,26 +3633,37 @@ macro_rules! theme_pages {
     };
 }
 
+// Ipsum, WordPress 7.2's default theme.
+theme_pages!(
+    ipsum_default_pages_match_php,
+    ipsum_theme_test_data_pages_match_php,
+    "ipsum",
+    141
+);
 theme_pages!(
     twenty_twenty_four_default_pages_match_php,
     twenty_twenty_four_theme_test_data_pages_match_php,
-    "tt4"
+    "tt4",
+    101
 );
 theme_pages!(
     twenty_twenty_three_default_pages_match_php,
     twenty_twenty_three_theme_test_data_pages_match_php,
-    "tt3"
+    "tt3",
+    101
 );
 theme_pages!(
     twenty_twenty_two_default_pages_match_php,
     twenty_twenty_two_theme_test_data_pages_match_php,
-    "tt2"
+    "tt2",
+    101
 );
 // The fixture child of Twenty Twenty-Five (10.3), built into the tests only.
 theme_pages!(
     child_default_pages_match_php,
     child_theme_test_data_pages_match_php,
-    "child"
+    "child",
+    101
 );
 
 /// A visitor's page view over the Theme Test Data, which has classic menus

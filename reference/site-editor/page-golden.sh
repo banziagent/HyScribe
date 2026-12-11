@@ -15,8 +15,8 @@
 # also masked. The navigation menu and theme mods php.sh's first page view
 # wrote are taken out first, so the first view writes the theme's
 # global styles post as on the fixture: start from a fresh db.sh up and
-# php.sh up, and take both down after. A case ending in -tt4 or -tt3 is
-# recorded with Twenty Twenty-Four or Twenty Twenty-Three active
+# php.sh up, and take both down after. A case ending in -tt4, -tt3 or -ip7 is
+# recorded with Twenty Twenty-Four, Twenty Twenty-Three or Ipsum active
 # (reference/admin-menu/as-role.php); its first view writes that theme's
 # global styles post.
 set -euo pipefail
@@ -62,8 +62,8 @@ record se-draft '?p=/&postId=3'
 record se-post '?p=/&postId=1&postType=post'
 record se-styles '?p=/styles&postType=wp_global_styles'
 record se-template '?p=/wp_template/twentytwentyfive//index&canvas=edit'
-for variant in tt4 tt3; do
-  theme=twentytwentyfour; [ "$variant" != tt3 ] || theme=twentytwentythree
+for variant in tt4 tt3 ip7; do
+  theme=twentytwentyfour; [ "$variant" != tt3 ] || theme=twentytwentythree; [ "$variant" != ip7 ] || theme=ipsum
   record "se-first-$variant" '' "$variant"
   record "se-page-2-$variant" '?p=/page/2&canvas=edit' "$variant"
   record "se-template-$variant" "?p=/wp_template/$theme//index&canvas=edit" "$variant"

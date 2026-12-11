@@ -249,7 +249,7 @@ impl Site {
         home: Option<String>,
         siteurl: Option<String>,
     ) -> Result<Site, DbError> {
-        let theme = Arc::new(theme::twentytwentyfive());
+        let theme = Arc::new(theme::default_theme());
         let mut site = Site {
             db,
             options: Arc::default(),

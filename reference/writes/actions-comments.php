@@ -454,4 +454,88 @@ return array(
 			wp_trash_comment( $note );
 		},
 	),
+	// 7.2: a note's approved reactions go to the trash with it, at any depth.
+	'trash-note-reactions'      => array(
+		'setup'  => function () use ( $comment ) {
+			$note  = $comment( 1, array( 'comment_type' => 'note' ) );
+			$reply = $comment(
+				1,
+				array(
+					'comment_type'     => 'note',
+					'comment_parent'   => $note,
+					'comment_date'     => '2026-01-01 00:00:01',
+					'comment_date_gmt' => '2026-01-01 00:00:01',
+				)
+			);
+			foreach ( array( array( $note, 1, '02' ), array( $note, 0, '03' ), array( $reply, 1, '04' ), array( $note, 1, '05' ) ) as list( $parent, $approved, $second ) ) {
+				$comment(
+					$approved,
+					array(
+						'comment_type'     => 'reaction',
+						'comment_parent'   => $parent,
+						'comment_date'     => "2026-01-01 00:00:$second",
+						'comment_date_gmt' => "2026-01-01 00:00:$second",
+					)
+				);
+			}
+			return $note;
+		},
+		'action' => function ( $note ) {
+			wp_trash_comment( $note );
+		},
+	),
+	// 7.2: deleting a note deletes its reactions, of every status, rather than
+	// moving them up a level; the note's replies still move up.
+	'delete-note-reactions'     => array(
+		'setup'  => function () use ( $comment ) {
+			$note = $comment( 1, array( 'comment_type' => 'note' ) );
+			$comment(
+				1,
+				array(
+					'comment_type'   => 'note',
+					'comment_parent' => $note,
+				)
+			);
+			foreach ( array( 1, 0, 'spam', 'trash' ) as $n => $approved ) {
+				$comment(
+					$approved,
+					array(
+						'comment_type'     => 'reaction',
+						'comment_parent'   => $note,
+						'comment_date'     => '2026-01-01 00:00:0' . $n,
+						'comment_date_gmt' => '2026-01-01 00:00:0' . $n,
+					)
+				);
+			}
+			return $note;
+		},
+		'action' => function ( $note ) {
+			wp_delete_comment( $note, true );
+		},
+	),
+	// 7.2: the replies trashed with a top level note come back with it, one
+	// restored since stays as it is.
+	'untrash-note'              => array(
+		'setup'  => function () use ( $comment ) {
+			$note = $comment( 1, array( 'comment_type' => 'note' ) );
+			$ids  = array();
+			foreach ( array( '01', '02', '03' ) as $second ) {
+				$ids[] = $comment(
+					1,
+					array(
+						'comment_type'     => 'note',
+						'comment_parent'   => $note,
+						'comment_date'     => "2026-01-01 00:00:$second",
+						'comment_date_gmt' => "2026-01-01 00:00:$second",
+					)
+				);
+			}
+			wp_trash_comment( $note );
+			wp_untrash_comment( $ids[0] );
+			return $note;
+		},
+		'action' => function ( $note ) {
+			wp_untrash_comment( $note );
+		},
+	),
 );

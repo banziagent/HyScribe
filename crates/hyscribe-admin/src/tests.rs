@@ -317,7 +317,8 @@ impl Role {
     }
 
     /// The active theme: Twenty Twenty-Four in the `tt4` variant (`e5tt4`
-    /// of the block editor), Twenty Twenty-Three in `tt3` (`e5tt3`), and
+    /// of the block editor), Twenty Twenty-Three in `tt3` (`e5tt3`), Ipsum in
+    /// `ip7`, and
     /// the fixture child of Twenty Twenty-Five in `kid5`, and else Twenty
     /// Twenty-Five.
     pub fn theme_slug(&self) -> &'static str {
@@ -325,6 +326,7 @@ impl Role {
             "kid5" => "hyscribe-fixture-child",
             "tt4" | "e5tt4" => "twentytwentyfour",
             "tt3" | "e5tt3" => "twentytwentythree",
+            "ip7" => "ipsum",
             _ => "twentytwentyfive",
         }
     }
@@ -504,7 +506,7 @@ impl Role {
             ("o36drive", "active_plugins") => b"a:1:{i:0;s:8:\"c:/x.php\";}",
             ("o36escape", "active_plugins") => b"a:1:{i:0;s:12:\"a b/<i>&.php\";}",
             ("o36dup", "active_plugins") => b"a:2:{i:0;s:7:\"x/x.php\";i:1;s:7:\"x/x.php\";}",
-            ("tt4" | "tt3" | "e5tt4" | "e5tt3", "stylesheet" | "template") => {
+            ("tt4" | "tt3" | "ip7" | "e5tt4" | "e5tt3", "stylesheet" | "template") => {
                 self.theme_slug().as_bytes()
             }
             ("kid5", "stylesheet") => self.theme_slug().as_bytes(),
@@ -1214,7 +1216,8 @@ impl PageSite for Role {
         String::from_utf8(stylesheet).unwrap()
     }
     fn active_theme(&self) -> &hyscribe_render::theme::Theme {
-        static THEMES: [OnceLock<hyscribe_render::theme::Theme>; 4] = [
+        static THEMES: [OnceLock<hyscribe_render::theme::Theme>; 5] = [
+            OnceLock::new(),
             OnceLock::new(),
             OnceLock::new(),
             OnceLock::new(),
@@ -1226,6 +1229,7 @@ impl PageSite for Role {
             "twentytwentyfour",
             "twentytwentythree",
             "hyscribe-fixture-child",
+            "ipsum",
         ]
         .iter()
         .position(|known| *known == slug)
