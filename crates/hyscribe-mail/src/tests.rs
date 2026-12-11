@@ -151,6 +151,51 @@ fn ours(name: &str, site: &Site<'_>) -> Vec<Mail> {
             &admin,
             0,
         ),
+        "postauthor-hostile" => postauthor(
+            comment(|c| {
+                c.author = b"  Evil\r\nBcc: victim@example.test\n\n";
+                c.author_email = b"reader@example.test\r\nBcc: victim@example.test";
+                c.author_url = b"https://reader.example.test/\r\nX-Injected: 1";
+            }),
+            &admin,
+            0,
+        ),
+        "postauthor-hostile-anonymous" => postauthor(
+            comment(|c| {
+                c.author = b" \r\n ";
+                c.author_email = b"  reader@example.test\r\n";
+            }),
+            &admin,
+            0,
+        ),
+        "postauthor-invalid-email" => postauthor(comment(|c| c.author_email = b"reader at example"), &admin, 0),
+        "postauthor-invalid-email-anonymous" => postauthor(
+            comment(|c| {
+                c.author = b"";
+                c.author_email = b"reader@@example.test";
+            }),
+            &admin,
+            0,
+        ),
+        "postauthor-hostile-trackback" => postauthor(
+            comment(|c| {
+                c.kind = b"trackback";
+                c.author = b"Site\r\nBcc: victim@example.test";
+                c.author_url = b"https://site.example.test/\r\nX-Injected: 1";
+            }),
+            &admin,
+            0,
+        ),
+        "postauthor-hostile-note" => postauthor(
+            comment(|c| {
+                c.kind = b"note";
+                c.user_id = 1;
+                c.author = b"N\r\note";
+                c.author_email = b"n@example.test\r\nBcc: victim@example.test";
+            }),
+            &editor,
+            1,
+        ),
         "postauthor-trackback" => postauthor(comment(|c| c.kind = b"trackback"), &admin, 0),
         "postauthor-pingback" => postauthor(comment(|c| c.kind = b"pingback"), &admin, 0),
         "postauthor-note" => postauthor(
@@ -174,6 +219,24 @@ fn ours(name: &str, site: &Site<'_>) -> Vec<Mail> {
         "postauthor-own-moderation" => postauthor(comment(|_| {}), &admin, 1),
         "moderator-comment" | "moderator-comment-no-trash" => moderator(comment(|_| {}), &admin, 1),
         "moderator-reply" => moderator(comment(|c| c.parent = 1), &admin, 1),
+        "moderator-hostile" => moderator(
+            comment(|c| {
+                c.author = b"Evil\r\n\r\nApprove it: http://evil.example.test/";
+                c.author_email = b"reader@example.test\r\nBcc: victim@example.test";
+                c.author_url = b"https://reader.example.test/\r\nURL: x";
+            }),
+            &admin,
+            1,
+        ),
+        "moderator-hostile-trackback" => moderator(
+            comment(|c| {
+                c.kind = b"pingback";
+                c.author = b"Site\r\nWebsite: x";
+                c.author_url = b"\r\nhttps://site.example.test/\r\n";
+            }),
+            &admin,
+            1,
+        ),
         "moderator-trackback" => moderator(comment(|c| c.kind = b"trackback"), &admin, 1),
         "moderator-pingback" => moderator(
             comment(|c| {
@@ -257,7 +320,7 @@ fn messages_match_php() {
         assert_eq!(ours, theirs);
     }
     assert_eq!(ours_lines.len(), theirs.len());
-    assert_eq!((labels.len(), theirs.len()), (85, 91));
+    assert_eq!((labels.len(), theirs.len()), (101, 107));
 }
 
 #[test]
