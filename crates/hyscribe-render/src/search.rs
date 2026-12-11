@@ -12,7 +12,7 @@ use crate::core_blocks::prepared;
 use crate::formatting::contains;
 use crate::kses::wp_kses_post;
 use crate::style::{get_styles, preset_value_slug};
-use crate::supports::get_block_wrapper_attributes;
+use crate::supports::get_block_wrapper_attributes_in;
 use crate::template::Renderer;
 
 /// The magnifying glass of an icon button, as the block prints it.
@@ -214,7 +214,7 @@ impl Renderer<'_> {
         .concat();
         let extra = [("class", Value::String(classnames.into_bytes()))];
         let wrapper =
-            get_block_wrapper_attributes("core/search", parsed, &extra, &self.context.theme.global);
+            get_block_wrapper_attributes_in(self.context.theme, "core/search", parsed, &extra);
         let directives = if expandable {
             let context = Value::Array(vec![
                 (

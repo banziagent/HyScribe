@@ -1040,5 +1040,18 @@
             }
         ]
     },
-    "binding_sources": []
+    "binding_sources": [],
+    "block_types": [],
+    "html5": [
+        "comment-form",
+        "comment-list",
+        "search-form",
+        "gallery",
+        "caption",
+        "style",
+        "script"
+    ],
+    "editor_styles": [
+        "style.css"
+    ]
 }

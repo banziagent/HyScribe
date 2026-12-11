@@ -4,11 +4,12 @@
 //! meta or a synced pattern's overrides, written into its markup.
 
 use hyscribe_html::{HtmlProcessor, TagProcessor};
-use hyscribe_kses::{esc_html, esc_url};
-use hyscribe_phpser::{Key, Value, lookup};
+use hyscribe_kses::{esc_html, esc_url, wp_strip_all_tags};
+use hyscribe_phpser::{Key, Value, is_empty_string, lookup};
 
 use crate::blocks::Block;
-use crate::core_blocks::{Context, merged, post_data, prepared, public};
+use crate::core_blocks::{Context, comments_open, merged, post_data, prepared, public};
+use crate::post::the_title;
 use crate::kses::wp_kses_post;
 use crate::permalinks::term_link;
 use crate::registry::block_type;
@@ -115,8 +116,59 @@ fn source_value(
         b"core/post-data" => post_data_value(context, name, attributes, args),
         b"core/post-meta" => post_meta(context, args),
         b"core/term-data" => term_data(context, name, attributes, args),
+        b"ipsum/comments-cta" if registers(context, source) => comments_cta(context),
         _ => None,
     }
+}
+
+/// Whether the active theme registers the bindings source `source` on
+/// `init`, as `reference/rest/registered.php` exports it.
+fn registers(context: &Context<'_>, source: &[u8]) -> bool {
+    context
+        .theme
+        .registered("binding_sources")
+        .iter()
+        .any(|(_, own)| own.get_str("name").and_then(Value::as_bytes) == Some(source))
+}
+
+/// Ipsum's `ipsum_comments_cta_binding()`: a link to the post's comments,
+/// "Join the conversation" when it has some and "Be the first to comment"
+/// when it has none, each with the post title for screen readers; an empty
+/// string when comments are closed, and `null` (the block's own content)
+/// without a post.
+fn comments_cta(context: &Context<'_>) -> Option<Value> {
+    let post = context.post().or_else(|| context.global_post())?;
+    if !comments_open(context, &post) {
+        return Some(Value::String(Vec::new()));
+    }
+    let title = wp_strip_all_tags(&the_title(&post), false);
+    let label = if post.comment_count > 0 {
+        "Join the conversation"
+    } else {
+        "Be the first to comment"
+    };
+    let mut text = label.as_bytes().to_vec();
+    if !is_empty_string(&title) {
+        text.extend_from_slice(b"<span class=\"screen-reader-text\"> on ");
+        text.extend_from_slice(esc_html(&title).as_bytes());
+        text.extend_from_slice(b"</span>");
+    }
+    // `get_comments_link()`
+    let anchor: &[u8] = if post.comment_count > 0 {
+        b"#comments"
+    } else {
+        b"#respond"
+    };
+    let link = [&context.permalink(&post)[..], anchor].concat();
+    let out = [
+        &b"<a href=\""[..],
+        &esc_url(&link),
+        b"\">",
+        &wp_kses_post(&text, &context.upload_host()),
+        b"</a>",
+    ]
+    .concat();
+    Some(Value::String(out))
 }
 
 /// `_block_bindings_pattern_overrides_get_value()`: the synced pattern's

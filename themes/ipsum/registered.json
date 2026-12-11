@@ -1328,5 +1328,176 @@
                 "postId"
             ]
         }
+    ],
+    "block_types": {
+        "core/search": {
+            "supports": {
+                "anchor": true,
+                "align": [
+                    "left",
+                    "center",
+                    "right"
+                ],
+                "background": {
+                    "gradient": true,
+                    "__experimentalSkipSerialization": true
+                },
+                "color": {
+                    "gradients": true,
+                    "__experimentalSkipSerialization": true,
+                    "__experimentalDefaultControls": {
+                        "background": true,
+                        "text": true
+                    }
+                },
+                "interactivity": true,
+                "typography": {
+                    "__experimentalSkipSerialization": true,
+                    "__experimentalSelector": ".wp-block-search__label, .wp-block-search__input, .wp-block-search__button",
+                    "fontSize": true,
+                    "lineHeight": true,
+                    "__experimentalFontFamily": true,
+                    "__experimentalFontWeight": true,
+                    "__experimentalFontStyle": true,
+                    "__experimentalTextTransform": true,
+                    "__experimentalTextDecoration": true,
+                    "__experimentalLetterSpacing": true,
+                    "__experimentalDefaultControls": {
+                        "fontSize": true
+                    }
+                },
+                "__experimentalBorder": {
+                    "color": true,
+                    "radius": true,
+                    "style": true,
+                    "width": true,
+                    "__experimentalSkipSerialization": true,
+                    "__experimentalDefaultControls": {
+                        "color": true,
+                        "radius": true,
+                        "width": true
+                    }
+                },
+                "shadow": {
+                    "__experimentalSkipSerialization": true
+                },
+                "dimensions": {
+                    "minHeight": true,
+                    "minWidth": true,
+                    "__experimentalSkipSerialization": true
+                },
+                "spacing": {
+                    "margin": true,
+                    "padding": true
+                },
+                "html": false,
+                "ariaLabel": true
+            },
+            "attributes": {
+                "label": {
+                    "type": "string",
+                    "role": "content"
+                },
+                "showLabel": {
+                    "type": "boolean",
+                    "default": true
+                },
+                "placeholder": {
+                    "type": "string",
+                    "default": "",
+                    "role": "content"
+                },
+                "width": {
+                    "type": "number"
+                },
+                "widthUnit": {
+                    "type": "string"
+                },
+                "buttonText": {
+                    "type": "string",
+                    "role": "content"
+                },
+                "buttonPosition": {
+                    "type": "string",
+                    "default": "button-outside"
+                },
+                "buttonUseIcon": {
+                    "type": "boolean",
+                    "default": false
+                },
+                "query": {
+                    "type": "object",
+                    "default": []
+                },
+                "tagName": {
+                    "type": "string",
+                    "default": ""
+                },
+                "lock": {
+                    "type": "object"
+                },
+                "metadata": {
+                    "type": "object"
+                },
+                "align": {
+                    "type": "string",
+                    "enum": [
+                        "left",
+                        "center",
+                        "right",
+                        "wide",
+                        "full",
+                        ""
+                    ]
+                },
+                "className": {
+                    "type": "string"
+                },
+                "style": {
+                    "type": "object"
+                },
+                "backgroundColor": {
+                    "type": "string"
+                },
+                "textColor": {
+                    "type": "string"
+                },
+                "gradient": {
+                    "type": "string"
+                },
+                "fontSize": {
+                    "type": "string"
+                },
+                "fontFamily": {
+                    "type": "string"
+                },
+                "borderColor": {
+                    "type": "string"
+                },
+                "shadow": {
+                    "type": "string"
+                },
+                "ariaLabel": {
+                    "type": "string"
+                },
+                "anchor": {
+                    "type": "string"
+                }
+            }
+        }
+    },
+    "html5": [
+        "comment-form",
+        "comment-list",
+        "search-form",
+        "gallery",
+        "caption",
+        "style",
+        "script",
+        "navigation-widgets"
+    ],
+    "editor_styles": [
+        "style.css",
+        "assets/css/editor-style.css"
     ]
 }

@@ -466,7 +466,12 @@ impl Renderer<'_> {
                 let parsed = block.attrs.as_deref().unwrap_or_default();
                 let overrides = self.pattern_overrides.as_ref();
                 let computed = computed_attributes(&self.context, block, overrides);
-                let (mut content, mut inner_blocks) = self.saved_markup_at(block);
+                let (mut content, mut inner_blocks) =
+                    if core_blocks::comments_skip_inner_blocks(&self.context, name, parsed) {
+                        (Vec::new(), Vec::new())
+                    } else {
+                        self.saved_markup_at(block)
+                    };
                 if !content.is_empty() {
                     for (attribute, value) in &computed {
                         let replaced = replace_html(
@@ -580,6 +585,7 @@ impl Renderer<'_> {
         let html = self.position(block, html);
         let html = crate::dimensions::dimensions(html, block);
         let html = self.duotone(block, html);
+        let html = self.fit_text(block, html);
         // The block visibility support hides a block set not to show.
         let types = block.name.as_deref().and_then(block_type);
         let hidden = types.is_some() && !visible(block);
@@ -587,6 +593,51 @@ impl Renderer<'_> {
         let html = variation_class(html, block);
         let html = self.custom_css_class(block, html);
         self.states(block, html)
+    }
+
+    /// The fit text of `wp_render_typography_support()`: the block's first
+    /// tag gets the class and the directives that size its text, and the
+    /// script module that does it is enqueued.
+    fn fit_text(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
+        let fits = block
+            .attrs
+            .as_deref()
+            .and_then(|attrs| lookup(attrs, "fitText"))
+            .is_some_and(|fit| !fit.is_empty());
+        if !fits {
+            return html;
+        }
+        self.assets
+            .enqueue_module("@wordpress/block-editor/utils/fit-text-frontend");
+        if is_empty_string(&html) {
+            return html;
+        }
+        let mut tags = TagProcessor::new(&html);
+        if !tags.next_tag(None, None) {
+            return html;
+        }
+        tags.add_class(b"has-fit-text");
+        let interactive = match tags.get_attribute(b"data-wp-interactive") {
+            None => false,
+            Some(Attribute::True) => true,
+            Some(Attribute::Value(value)) => !is_empty_string(&value),
+        };
+        if !interactive {
+            tags.set_boolean_attribute(b"data-wp-interactive");
+        }
+        tags.set_attribute(
+            b"data-wp-context---core-fit-text",
+            br#"core/fit-text::{"fontSize":""}"#,
+        );
+        tags.set_attribute(
+            b"data-wp-init---core-fit-text",
+            b"core/fit-text::callbacks.init",
+        );
+        tags.set_attribute(
+            b"data-wp-style--font-size",
+            b"core/fit-text::context.fontSize",
+        );
+        tags.get_updated_html().to_vec()
     }
 
     /// Core's `render_block_{$name}` callbacks.

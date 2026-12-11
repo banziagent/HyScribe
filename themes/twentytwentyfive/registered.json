@@ -1806,5 +1806,18 @@
             "label": "Post format name",
             "uses_context": null
         }
+    ],
+    "block_types": [],
+    "html5": [
+        "comment-form",
+        "comment-list",
+        "search-form",
+        "gallery",
+        "caption",
+        "style",
+        "script"
+    ],
+    "editor_styles": [
+        "assets/css/editor-style.css"
     ]
 }

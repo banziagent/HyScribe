@@ -114,6 +114,7 @@ fn the_info_tab_is_php_s() {
 fn the_info_tab_of_another_theme_is_php_s() {
     info_tab_is_php_s("tt4:administrator");
     info_tab_is_php_s("tt3:administrator");
+    info_tab_is_php_s("ip7:administrator");
 }
 
 fn info_tab_is_php_s(role: &'static str) {
@@ -311,6 +312,7 @@ fn the_status_tab_is_php_s() {
     status_tab_is_php_s("administrator");
     status_tab_is_php_s("tt4:administrator");
     status_tab_is_php_s("tt3:administrator");
+    status_tab_is_php_s("ip7:administrator");
 }
 
 fn status_tab_is_php_s(role: &'static str) {
