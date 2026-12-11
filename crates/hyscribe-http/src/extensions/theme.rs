@@ -660,8 +660,13 @@ impl Theme {
         let failed = reads.finish().err();
         let mut progress = lock(&page.progress);
         progress.classic = classic;
-        if let Some(failed) = failed {
-            progress.error.get_or_insert(failed);
+        match failed {
+            // The request's own page fails nothing: the call fails instead.
+            Some(failed) if page.request_only => return Err(failed.to_string()),
+            Some(failed) => {
+                progress.error.get_or_insert(failed);
+            }
+            None => {}
         }
         answer.map_err(|Unserved| UNSERVED.to_string())
     }
@@ -1158,8 +1163,9 @@ impl Theme {
 
     /// Starts the request's own page, before a page renders, as `viewer`:
     /// the extensions' calls on `template_redirect` or in a REST request
-    /// answer over `request` until [`Theme::finish`], as PHP's main query
-    /// and globals answer there. Nothing enqueues on it.
+    /// answer over `request` until [`Theme::end_request`], as PHP's main
+    /// query and globals answer there. Nothing enqueues on it, and a read
+    /// that fails fails its call.
     pub(crate) fn begin_request(
         &self,
         (site, request): (&Arc<Site>, &Request),
@@ -1216,8 +1222,13 @@ impl Theme {
         }
     }
 
-    /// Ends a block theme's page or the request's own: the first database
-    /// error the extensions' calls met, which fails the request.
+    /// Ends the request's own page.
+    pub(crate) fn end_request(&self) {
+        lock(&self.0).page = None;
+    }
+
+    /// Ends a block theme's page: the first database error the extensions'
+    /// calls met, which fails the page.
     pub(crate) fn finish(&self) -> Result<(), DbError> {
         let page = lock(&self.0).page.take();
         let failed = page.and_then(|page| lock(&page.progress).error.take());

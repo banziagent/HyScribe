@@ -309,8 +309,7 @@ impl hyscribe_rest::Site for Rest<'_> {
 }
 
 /// [`reply`], the extensions' `context` calls answering over the
-/// request alone, whose main query PHP never runs for the REST API; a
-/// database error of theirs fails it.
+/// request alone, whose main query PHP never runs for the REST API.
 fn answer(shared: &Arc<Site>, asked: &Asked, now: i64, handle: Handle) -> Response {
     let Some(running) = &shared.running else {
         return reply(shared, asked, now, handle);
@@ -322,10 +321,8 @@ fn answer(shared: &Arc<Site>, asked: &Asked, now: i64, handle: Handle) -> Respon
     };
     running.theme.begin_request((shared, &request), None);
     let response = reply(shared, asked, now, handle);
-    match running.theme.finish() {
-        Ok(()) => response,
-        Err(err) => crate::html(crate::database_error(shared, &err)),
-    }
+    running.theme.end_request();
+    response
 }
 
 fn reply(shared: &Arc<Site>, asked: &Asked, now: i64, handle: Handle) -> Response {

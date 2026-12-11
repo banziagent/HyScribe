@@ -1074,7 +1074,14 @@ async fn a_page_fails_with_its_first_database_error() {
         // The logo reads `site_logo`, which the site has not loaded.
         let printed = theme.answer(&ThemeCall::Print("the_custom_logo".into(), Vec::new()));
         let unserved = theme.answer(&ThemeCall::Get("bytes".into(), Vec::new()));
-        (printed, unserved, theme.end(Ok(Vec::new())))
+        let ended = theme.end(Ok(Vec::new()));
+        // On the request's own page the call fails, and nothing else.
+        theme.begin_request((&broken, &request), None);
+        let logo = ThemeCall::Conditional("has_custom_logo".into(), Vec::new());
+        let read = theme.answer(&logo);
+        assert!(read.is_err_and(|why| why.contains("missing_")));
+        theme.end_request();
+        (printed, unserved, ended)
     })
     .await
     .unwrap();
@@ -2969,7 +2976,8 @@ async fn the_request_s_page_answers_before_a_page_renders() {
         answers.push(shown(theme.answer(&printed)));
         let part = ThemeCall::Part(Part::Header, "header".into(), None, Vec::new());
         answers.push(shown(theme.answer(&part)));
-        answers.push(format!("{:?}", theme.finish()));
+        theme.end_request();
+        answers.push(ask("ended"));
         theme.begin_blocks((&site, &request));
         answers.push(publishing(none, || ask("blocks, published")));
         theme.rendered();
@@ -2988,7 +2996,7 @@ async fn the_request_s_page_answers_before_a_page_renders() {
         format!("{:?}", Err::<(), String>(NO_PAGE.into())),
         no_page.clone(),
         no_page.clone(),
-        "Ok(())".into(),
+        format!("ended: {no_page} {no_page}"),
         "blocks, published: false false".into(),
         "rendered, published: false 1".into(),
     ];

@@ -1639,7 +1639,7 @@ async fn outcome(
         query,
         viewer,
     };
-    let outcome = match redirected(site, outcome, (i32::MIN, 9), (sent(), &asked))? {
+    let outcome = match redirected(site, outcome, (i32::MIN, 9), (sent(), &asked)) {
         ControlFlow::Break(answered) => return Ok((answered, Vec::new())),
         ControlFlow::Continue(outcome) => outcome,
     };
@@ -1670,7 +1670,7 @@ async fn outcome(
     let outcome = if moved {
         outcome
     } else {
-        match redirected(site, outcome, (10, i32::MAX), (sent(), &asked))? {
+        match redirected(site, outcome, (10, i32::MAX), (sent(), &asked)) {
             ControlFlow::Break(answered) => return Ok((answered, Vec::new())),
             ControlFlow::Continue(outcome) => outcome,
         }
@@ -1700,10 +1700,10 @@ fn redirected(
     outcome: Outcome,
     priorities: (i32, i32),
     (sent, asked): (Vec<(HeaderName, String)>, &Asked<'_>),
-) -> Result<ControlFlow<Outcome, Outcome>, DbError> {
+) -> ControlFlow<Outcome, Outcome> {
     let attached = site.running.as_ref();
     let Some(running) = attached.filter(|r| r.request.attached("template_redirect")) else {
-        return Ok(ControlFlow::Continue(outcome));
+        return ControlFlow::Continue(outcome);
     };
     let (feed, page) = match &outcome {
         Outcome::Page(page) => (false, Some(page)),
@@ -1724,14 +1724,14 @@ fn redirected(
         running.theme.begin_request((site, &request), viewer);
     }
     let answer = front::fire(site, "template_redirect", priorities);
-    running.theme.finish()?;
+    running.theme.end_request();
     let Some(answer) = answer else {
-        return Ok(ControlFlow::Continue(outcome));
+        return ControlFlow::Continue(outcome);
     };
-    Ok(match front::response(site, answer, sent) {
+    match front::response(site, answer, sent) {
         Some(response) => ControlFlow::Break(Outcome::Answered(response)),
         None => ControlFlow::Continue(Outcome::Page(Box::new(not_found(site, false)))),
-    })
+    }
 }
 
 /// `rest_output_link_header()` and `wp_shortlink_header()`: the REST API
