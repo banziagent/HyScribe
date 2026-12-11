@@ -969,6 +969,44 @@ async fn the_site_editor_s_redirects_and_refusals() {
     assert_eq!(golden.lines().count(), 44);
 }
 
+/// The About screens, the Font Library and Connectors as the administrator
+/// gets them over HTTP, and the refusals and the redirect of `freedoms.php`.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_about_and_boot_screens_are_php_s() {
+    let dir = tempfile::tempdir().unwrap();
+    let (site, cookies) = logged_in("wordpress", dir.path()).await;
+    let golden = include_str!("../../../hyscribe-admin/tests/golden/about.tsv");
+    let mut checked = 0;
+    for line in golden.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if f[0] != "administrator" || f[1] == "update-core.php" {
+            continue;
+        }
+        let path = hyscribe_testkit::hs_admin_page(&format!("/wp-admin/{}", f[1]));
+        let response = get(&site, &path, "127.0.0.1:8081", &cookies).await;
+        assert_eq!(response.status().as_str(), f[2], "{path}");
+        let php = String::from_utf8(hyscribe_testkit::unhex(f[4])).unwrap();
+        if f[2] == "301" {
+            assert_eq!(location(&response), hs(f[3]), "{path}");
+            continue;
+        }
+        let page = page_of(response).await;
+        // The oracle's plugins folder has Akismet, which no extension stands in for here.
+        let php = hyscribe_testkit::hs_admin_page(&php).replace(
+            "akismet.php\",\"isInstalled\":true",
+            "akismet.php\",\"isInstalled\":false",
+        );
+        assert_eq!(with_values(&php, &page), page, "{path}");
+        checked += 1;
+    }
+    assert_eq!(checked, 6);
+    // Core's refusal of the update screen, which file changes are off for.
+    let response = get(&site, "/hs-admin/update-core", "127.0.0.1:8081", &cookies).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let page = page_of(response).await;
+    assert!(page.contains("Sorry, you are not allowed to access this page."));
+}
+
 /// A user without the screen's capability gets `wp_die()`'s refusal.
 /// Who may not view Site Health is refused as PHP refuses, whatever the
 /// theme: the refusal comes before the theme the screens need.

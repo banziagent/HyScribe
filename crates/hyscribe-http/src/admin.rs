@@ -64,8 +64,8 @@ mod install;
 mod media;
 pub(crate) mod saves;
 pub(crate) mod toolbar;
-mod uploads;
 mod upgrade;
+mod uploads;
 mod views;
 
 pub(crate) use install::takes_package;
@@ -174,12 +174,21 @@ fn not_ported() -> Response {
 
 /// A `302` to `location`, as `wp_redirect()` sends it, naming hs-admin's
 /// screens without `.php` (ADR 0008).
-fn redirect(mut headers: Vec<(header::HeaderName, String)>, location: &[u8]) -> Response {
+fn redirect(headers: Vec<(header::HeaderName, String)>, location: &[u8]) -> Response {
+    redirect_with(StatusCode::FOUND, headers, location)
+}
+
+/// [`redirect`] with the `status` `wp_redirect( $location, $status )` is given.
+fn redirect_with(
+    status: StatusCode,
+    mut headers: Vec<(header::HeaderName, String)>,
+    location: &[u8],
+) -> Response {
     let location = wp_sanitize_redirect(location);
     let location = hyscribe_admin::menu::clean_links(&String::from_utf8_lossy(&location));
     headers.push(crate::redirect_by());
     headers.push((header::LOCATION, location));
-    response(StatusCode::FOUND, headers, Vec::new())
+    response(status, headers, Vec::new())
 }
 
 /// A logged in user's answer: over HTTPS if their `use_ssl` asks for it.
@@ -586,6 +595,13 @@ impl Urls for Admin<'_> {
 }
 
 impl PageSite for Admin<'_> {
+    fn plugin_files(&self) -> Vec<String> {
+        let (installed, _) = self.site.installed_plugins(self.reads.now);
+        installed.into_iter().map(|plugin| plugin.file).collect()
+    }
+    fn entity_modules(&self) -> Vec<String> {
+        crate::rest::entity_modules(self.reads, self.user.id)
+    }
     fn extension_assets(&self, assets: &mut hyscribe_admin::assets::Assets, styles: bool) {
         if let Some(running) = &self.site.running {
             running.theme.admin_assets(assets, styles);
@@ -1696,6 +1712,37 @@ fn screen(
                 _ => settings_more::privacy,
             };
             screen(admin, &request)
+        }
+        "/hs-admin/about"
+        | "/hs-admin/credits"
+        | "/hs-admin/freedoms"
+        | "/hs-admin/privacy"
+        | "/hs-admin/contribute" => {
+            let tab = hyscribe_admin::about::Tab::of(screen)?;
+            // `freedoms.php` sends the old privacy notice link to its screen.
+            if tab == hyscribe_admin::about::Tab::Freedoms
+                && lookup(
+                    parse_str(query.as_bytes()).as_array().unwrap_or_default(),
+                    "privacy-notice",
+                )
+                .is_some()
+            {
+                let to = BarSite::admin_url(admin, "privacy.php");
+                return Some(redirect_with(
+                    StatusCode::MOVED_PERMANENTLY,
+                    screen_headers(),
+                    to.as_bytes(),
+                ));
+            }
+            Answer::from_page(hyscribe_admin::about::about(admin, tab, &request))
+        }
+        "/hs-admin/font-library" | "/hs-admin/options-connectors" => {
+            let boot = hyscribe_admin::boot::Boot::of(screen)?;
+            let paths = hyscribe_admin::boot::preload_paths();
+            let preloads = rest_preloads(admin, &request)(&paths)?;
+            Answer::from_page(hyscribe_admin::boot::boot_page(
+                admin, boot, &preloads, &request,
+            ))
         }
         "/hs-admin/tools" => Answer::from_page(tools::tools(admin, &request)),
         // Their actions are not ported.

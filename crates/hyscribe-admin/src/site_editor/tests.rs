@@ -212,12 +212,7 @@ fn the_pages_are_php_s() {
             .nth(1)
             .and_then(|rest| rest.split(['?', ' ']).next()?.parse().ok());
         let paths = preload_paths(post.as_ref(), styles.unwrap(), site.theme_slug(), query);
-        // The goldens predate 7.2's entity paths (`entity_paths_follow_php_7_2`).
-        let paths: Vec<String> = paths
-            .iter()
-            .filter(|(_, p)| !crate::editor::pieces_tests::is_entity_path(p))
-            .map(|(m, p)| format!("{m} {p}"))
-            .collect();
+        let paths: Vec<String> = paths.iter().map(|(m, p)| format!("{m} {p}")).collect();
         let mut sorted: Vec<String> = paths.clone();
         // PHP's memo lists the `OPTIONS` paths first, at the first's place.
         sorted.sort_by_key(|path| !path.starts_with("OPTIONS"));

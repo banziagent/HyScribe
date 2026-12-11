@@ -1094,7 +1094,7 @@ const AJAX_GET: [&str; 8] = [
     "rest-nonce",
 ];
 
-const AJAX_POST: [&str; 87] = [
+const AJAX_POST: [&str; 88] = [
     "oembed-cache",
     "image-editor",
     "delete-comment",
@@ -1117,6 +1117,7 @@ const AJAX_POST: [&str; 87] = [
     "add-user",
     "closed-postboxes",
     "hidden-columns",
+    "meta-box-reordering",
     "update-welcome-panel",
     "menu-get-metabox",
     "wp-link-ajax",
@@ -1364,6 +1365,12 @@ fn ajax_action(site: &dyn ActionSite, asked: &Asked, action: &str) -> Checked {
             ajax_referer(site, asked, "meta-box-order", None)?;
             screen_page(asked)
         }
+        "meta-box-reordering" => ajax_referer(
+            site,
+            asked,
+            "screen-options-nonce",
+            Some("screenoptionnonce"),
+        ),
         "update-welcome-panel" => {
             ajax_referer(
                 site,

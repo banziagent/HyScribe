@@ -441,3 +441,44 @@ fn the_prefetch_filter_decides_the_links() {
     );
     assert!(out.is_empty());
 }
+
+/// `_wp_add_entity_modules_to_editor_script()`: each module is added once,
+/// dynamically, to what the script declares already.
+#[test]
+fn entity_modules_join_a_script_s_module_dependencies() {
+    let mut assets = Assets::new();
+    let modules = [
+        "@wordpress/core-actions/page".to_string(),
+        "@wordpress/route".into(),
+    ];
+    assets.add_module_dependencies("wp-editor", &modules);
+    let declared = |assets: &Assets| -> Vec<String> {
+        assets
+            .scripts
+            .data("wp-editor", "module_dependencies")
+            .and_then(Value::as_array)
+            .unwrap_or_default()
+            .iter()
+            .map(|(_, module)| {
+                let id = module.get_str("id").unwrap().to_php_string();
+                let import = module.get_str("import").unwrap().to_php_string();
+                format!(
+                    "{}:{}",
+                    String::from_utf8_lossy(&id),
+                    String::from_utf8_lossy(&import)
+                )
+            })
+            .collect()
+    };
+    // `@wordpress/route` is the editor's own, static, import.
+    assert_eq!(
+        declared(&assets),
+        [
+            "@wordpress/route:static",
+            "@wordpress/core-actions/page:dynamic"
+        ]
+    );
+    // Added again, nothing changes.
+    assets.add_module_dependencies("wp-editor", &modules);
+    assert_eq!(declared(&assets).len(), 2);
+}

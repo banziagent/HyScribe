@@ -852,6 +852,11 @@ fn ajax_actions() {
             "action=meta-box-order&_ajax_nonce=%nonce:meta-box-order%",
             501,
         ),
+        (
+            "action=meta-box-reordering&enabled=0&screenoptionnonce=%nonce:screen-options-nonce%",
+            501,
+        ),
+        ("action=meta-box-reordering&enabled=0", 403),
         ("action=delete-comment&id=9", 501),
         ("action=delete-comment&id=-1", 501),
         ("action=dim-comment&id=1&new=approved", 501),

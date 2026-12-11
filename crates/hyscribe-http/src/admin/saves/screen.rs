@@ -259,6 +259,28 @@ pub(super) fn hidden_columns<'a>(
     })
 }
 
+/// `wp_ajax_meta_box_reordering()`: whether the meta boxes can be moved.
+pub(super) fn meta_box_reordering<'a>(
+    write: &'a mut Write<'_>,
+    asked: &'a Asked<'a>,
+    _: &'a dyn Acting,
+) -> Saving<'a, Ajax> {
+    Box::pin(async move {
+        let enabled = lookup(asked.post, "enabled").is_some_and(|v| v.to_php_string() == b"1");
+        let value = Value::String(
+            if enabled {
+                &b"enabled"[..]
+            } else {
+                b"disabled"
+            }
+            .to_vec(),
+        );
+        update_user_option(write, asked.user, "meta_box_reordering", &value).await?;
+        // `wp_die( 1 )`.
+        Ok(Ajax::Text("1".into()))
+    })
+}
+
 /// `wp_ajax_meta_box_order()`: the meta boxes' order and the screen's columns.
 pub(super) fn meta_box_order<'a>(
     write: &'a mut Write<'_>,

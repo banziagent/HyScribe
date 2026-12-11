@@ -291,6 +291,14 @@ impl Assets {
         self.styles.added.insert(handle.to_string(), item);
     }
 
+    /// `wp_register_style( $handle, false, $deps, $ver )`: a style that is
+    /// only the group of the styles `deps`.
+    pub fn register_style_group(&mut self, handle: &str, deps: &[String], ver: &str) {
+        self.styles
+            .added
+            .insert(handle.to_string(), made("", deps, ver));
+    }
+
     /// `wp_register_script( $handle, $src, $deps, $ver )` of a theme's or
     /// extension's script, an empty `src` an alias: none for a handle
     /// registered already, as in PHP, or one that [`Assets::needs_itself`].
@@ -299,6 +307,16 @@ impl Assets {
             let item = made(src, deps, ver);
             self.scripts.added.insert(handle.to_string(), item);
         }
+    }
+
+    /// `wp_register_script( $handle, '', $deps, $ver, true )`: a script of no
+    /// file, printed in the footer, for the code added to it.
+    pub fn register_footer_script(&mut self, handle: &str, deps: &[String], ver: &str) {
+        let item = Arc::new(Item {
+            footer: true,
+            ..(*made("", deps, ver)).clone()
+        });
+        self.scripts.added.insert(handle.to_string(), item);
     }
 
     /// Whether the script `handle` would need itself through `deps`, where
@@ -385,6 +403,34 @@ impl Assets {
             Value::String(script.as_bytes().to_vec()),
         ));
         self.set_script_data(handle, position, Value::Array(list));
+    }
+
+    /// `_wp_add_entity_modules_to_editor_script()`'s addition to the
+    /// `module_dependencies` of `handle`: each of `modules` as a dynamic
+    /// import, unless it is declared already.
+    pub fn add_module_dependencies(&mut self, handle: &str, modules: &[String]) {
+        let mut list = self
+            .scripts
+            .data(handle, "module_dependencies")
+            .and_then(Value::as_array)
+            .unwrap_or_default()
+            .to_vec();
+        let declared = |list: &[(Key, Value)], id: &str| {
+            list.iter().any(|(_, module)| {
+                module.get_str("id").unwrap_or(module).to_php_string() == id.as_bytes()
+            })
+        };
+        let before = list.len();
+        for id in modules {
+            if !declared(&list, id) {
+                let entry = [("id", id.as_str()), ("import", "dynamic")]
+                    .map(|(key, value)| (Key::String(key.into()), Value::String(value.into())));
+                list.push((Key::Int(list.len() as i64), Value::Array(entry.to_vec())));
+            }
+        }
+        if list.len() > before {
+            self.set_script_data(handle, "module_dependencies", Value::Array(list));
+        }
     }
 
     /// `wp_enqueue_script()` of a registered handle.
@@ -487,7 +533,13 @@ impl Assets {
     /// order `WP_Script_Modules::get_import_map()` finds them.
     pub fn module_dependencies(&self) -> Vec<String> {
         let scripts = &self.scripts;
-        let mut handles: Vec<String> = scripts.queue.iter().chain(&scripts.done).cloned().collect();
+        let mut handles: Vec<String> = scripts
+            .queue
+            .iter()
+            .chain(scripts.to_do.iter().map(|(handle, _)| handle))
+            .chain(&scripts.done)
+            .cloned()
+            .collect();
         let mut processed: Vec<String> = Vec::new();
         let mut found = Vec::new();
         while let Some(handle) = handles.pop() {
