@@ -51,7 +51,7 @@ pub(crate) fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
 
 /// `get_required_capability()`: the capability reading an entity needs, or
 /// `None` for an entity not registered or not shown in REST.
-fn capability(kind: &[u8], name: &[u8]) -> Option<String> {
+pub(crate) fn capability(kind: &[u8], name: &[u8]) -> Option<String> {
     let name = String::from_utf8_lossy(name);
     let cap = |fields: Option<&Value>, key: &str| {
         let fields = fields?;
@@ -115,6 +115,44 @@ fn supports(post_type: &str, feature: &str) -> bool {
         crate::types::supports(post_type, feature),
         Some(value) if *value != Value::Bool(false)
     )
+}
+
+/// `current_theme_supports( $feature )` of what the theme adds.
+fn theme_supports(context: &Context, feature: &str) -> bool {
+    let mut features = context.site.theme().registered("theme_features").iter();
+    features.any(|(_, known)| known.as_bytes() == Some(feature.as_bytes()))
+}
+
+/// `get_post_format_strings()`.
+const FORMATS: [(&str, &str); 10] = [
+    ("standard", "Standard"),
+    ("aside", "Aside"),
+    ("chat", "Chat"),
+    ("gallery", "Gallery"),
+    ("link", "Link"),
+    ("image", "Image"),
+    ("quote", "Quote"),
+    ("status", "Status"),
+    ("video", "Video"),
+    ("audio", "Audio"),
+];
+
+/// The `elements` of the `format` field: the formats the theme declares and
+/// `standard`, by label.
+fn format_elements(context: &Context) -> Value {
+    let declared = context.site.theme().post_formats();
+    let mut formats: Vec<(&str, &str)> = Vec::new();
+    for name in std::iter::once("standard").chain(declared.iter().copied()) {
+        let known = FORMATS.iter().find(|(format, _)| *format == name);
+        if let Some(known) = known.filter(|known| !formats.contains(known)) {
+            formats.push(*known);
+        }
+    }
+    formats.sort_by_key(|(_, label)| label.to_lowercase());
+    let element = |(value, label): (&str, &str)| {
+        object([("value", text(value)), ("label", text(label))])
+    };
+    crate::response::list(formats.into_iter().map(element).collect())
 }
 
 /// `wp_is_block_theme()`, which only the embedded block themes answer.
@@ -263,14 +301,14 @@ fn default_fields(context: &Context, name: &str) -> Vec<String> {
     let hierarchical = crate::types::post_type(name)
         .and_then(|fields| fields.get_str("hierarchical"))
         == Some(&Value::Bool(true));
-    let formats = !context.site.theme().post_formats().is_empty();
+    let formats = theme_supports(context, "post-formats");
     let applies = [
         ("author", supports(name, "author")),
         ("comment_status", supports(name, "comments")),
         ("date", true),
         ("discussion", supports(name, "comments") || supports(name, "trackbacks")),
         ("excerpt", supports(name, "excerpt")),
-        ("featured_media", supports(name, "thumbnail")),
+        ("featured_media", supports(name, "thumbnail") && theme_supports(context, "post-thumbnails")),
         ("format", supports(name, "post-formats") && formats),
         ("last_edited_date", true),
         ("notesCount", notes),
@@ -330,6 +368,15 @@ fn post_type_registry(context: &Context, name: &str) -> Registry {
             registry.unregister(Some(&drop));
         }
         _ => {}
+    }
+    for field in registry.0.iter_mut().filter(|field| id_of(&field.definition) == "format") {
+        let mut entries = list(&field.definition).to_vec();
+        for (key, value) in &mut entries {
+            if key.to_php_string() == b"elements" {
+                *value = format_elements(context);
+            }
+        }
+        field.definition = Value::Array(entries);
     }
     registry
 }

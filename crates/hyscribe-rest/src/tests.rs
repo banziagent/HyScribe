@@ -16,6 +16,7 @@ mod batch;
 pub(crate) mod content;
 mod embed;
 mod entities;
+mod view_config;
 mod index;
 mod media;
 mod oembed;

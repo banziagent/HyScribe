@@ -8,6 +8,7 @@
 //! ported write is answered in two steps: [`answer`] checks it and gives
 //! the [`Plan`] to write, and [`written`] answers once it is written.
 
+mod abilities;
 mod batch;
 mod block_renderer;
 mod comments;
@@ -35,6 +36,7 @@ mod templates;
 mod terms;
 mod types;
 mod url_details;
+mod view_config;
 mod users;
 mod widgets;
 
@@ -440,6 +442,8 @@ fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
         .or_else(|| widgets::endpoints(regex))
         .or_else(|| batch::endpoints(regex))
         .or_else(|| entities::endpoints(regex))
+        .or_else(|| view_config::endpoints(regex))
+        .or_else(|| abilities::endpoints(regex))
 }
 
 /// The ported write of the route `regex`'s endpoint `index`, if any.
@@ -933,9 +937,10 @@ pub(crate) fn self_link_with(
 fn dispatch(
     context: &Context,
     (method, route): (&str, &[u8]),
-    (params, refused): (Params, Option<Option<JsonError>>),
+    (mut params, refused): (Params, Option<Option<JsonError>>),
     resumed: Option<(Pending, Outcome)>,
 ) -> Result<Response, Halt> {
+    params.method = method.to_string();
     if method == "OPTIONS" {
         // `rest_handle_options_request()`: the description of the first
         // route matched, with its URL parameters unchecked.

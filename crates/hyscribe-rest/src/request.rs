@@ -15,6 +15,8 @@ use crate::schema::{Checked, Refusal, sanitize_value_from_schema, validate_value
 /// The parameters by where they come from.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Params {
+    /// The request's method.
+    pub(crate) method: String,
     /// The regex of the route matched.
     pub(crate) route: &'static str,
     /// The JSON body's, for a JSON content type.

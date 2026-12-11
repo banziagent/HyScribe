@@ -301,7 +301,7 @@ fn rfc3339(date: Option<&String>) -> Value {
 
 /// `get_wp_templates_original_source_field()` of a template no plugin
 /// added.
-fn original_source(template: &Template) -> &'static str {
+pub(crate) fn original_source(template: &Template) -> &'static str {
     let origin = template.origin.as_deref();
     // Every template's source is `theme` or `custom`.
     let theme = origin.is_none_or(|origin| origin == b"theme");
@@ -315,7 +315,7 @@ fn original_source(template: &Template) -> &'static str {
 }
 
 /// `get_wp_templates_author_text_field()`.
-fn author_text(context: &Context, template: &Template) -> Vec<u8> {
+pub(crate) fn author_text(context: &Context, template: &Template) -> Vec<u8> {
     match original_source(template) {
         "theme" => context.site.theme().name().into_bytes(),
         "site" => context.option("blogname").unwrap_or_default(),
