@@ -38,7 +38,7 @@ pub use encode::encode;
 pub use error::{Error, ErrorKind};
 pub use float::Float;
 pub use json::{
-    JSON_MAX_DEPTH, JsonError, json_decode, json_decode_checked, json_decode_substitute,
+    JSON_MAX_DEPTH, JsonError, json_decode, json_decode_checked, json_decode_substituting,
     json_encode, json_encode_hex_amp, json_encode_localized, json_encode_pretty,
     json_encode_script_data, json_encode_unescaped,
 };

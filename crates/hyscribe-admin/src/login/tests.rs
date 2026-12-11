@@ -268,9 +268,6 @@ impl Urls for AnyEmail {
     fn fill(&self, text: &str) -> String {
         self.0.fill(text)
     }
-    fn can_compress_scripts(&self) -> bool {
-        self.0.can_compress_scripts()
-    }
 }
 
 impl Site for AnyEmail {
@@ -291,6 +288,9 @@ impl Site for AnyEmail {
     }
     fn login_url(&self, query: &str) -> String {
         self.0.login_url(query)
+    }
+    fn validate_redirect(&self, location: &[u8], fallback: &[u8]) -> Vec<u8> {
+        self.0.validate_redirect(location, fallback)
     }
     fn user_by_login(&self, _: &[u8]) -> Option<User> {
         None
@@ -354,7 +354,7 @@ fn shadow_mode_logs_nobody_in() {
         panic!("logged in read only");
     };
     let page = String::from_utf8(page).unwrap();
-    assert!(page.contains("<div id=\"login-message\" class=\"notice notice-info message\"><p>This site is read only: logging in needs HyScribe&#8217;s primary mode.</p></div>"));
+    assert!(page.contains("<div class=\"notice notice-info message\" id=\"login-message\"><p>This site is read only: logging in needs HyScribe&#8217;s primary mode.</p></div>"));
     assert!(page.contains("aria-describedby=\"login-message\""));
 }
 
@@ -365,4 +365,74 @@ fn a_logout_link_leaves_out_an_array() {
     let page = logout_confirmation(&Oracle::default(), &request(&query, None, Session::None));
     let page = String::from_utf8(page).unwrap();
     assert!(page.contains("wp-login.php?action=logout&amp;_wpnonce=%nonce:log-out%"));
+}
+
+/// What the login screen prefetches for a `redirect_to`, as a page.
+fn prefetched(redirect: &str) -> String {
+    let query = parse_str(format!("redirect_to={redirect}").as_bytes());
+    let Login::Page(page) = login(&Oracle::default(), &request(&query, None, Session::None)) else {
+        panic!("no page");
+    };
+    String::from_utf8(page).unwrap()
+}
+
+/// `wp_prefetch_admin_assets()` on the login screen: the admin's assets for
+/// a login that lands in this site's admin, the editor's too for the block
+/// editor's screens, and nothing for any other destination.
+#[test]
+fn the_login_prefetches_where_it_leads() {
+    let admin = "http%3A%2F%2F127.0.0.1%3A8081%2Fwp-admin%2F";
+    let plain = prefetched("");
+    assert!(
+        plain.contains(
+            "<link rel='prefetch' href='http://127.0.0.1:8081/wp-includes/js/utils.min.js"
+        )
+    );
+    assert!(plain.contains("as='script' />"));
+    assert!(!plain.contains("edit-post"));
+    assert!(prefetched(admin).contains("rel='prefetch'"));
+    // The admin without its slash, and a screen of it.
+    assert!(prefetched("http%3A%2F%2F127.0.0.1%3A8081%2Fwp-admin").contains("rel='prefetch'"));
+    assert!(prefetched("%2Fwp-admin%2Findex.php").contains("rel='prefetch'"));
+    // The block editor's screens add its styles.
+    for editor in [
+        "%2Fwp-admin%2Fpost-new.php",
+        "%2Fwp-admin%2Fpost-new.php%3Fpost_type%3Dpage",
+        "%2Fwp-admin%2Fpost.php%3Fpost%3D1%26action%3Dedit",
+    ] {
+        assert!(prefetched(editor).contains("edit-post"), "{editor}");
+    }
+    // Not the block editor: another action, a type without it, an array.
+    for other in [
+        "%2Fwp-admin%2Fpost.php%3Faction%3Dtrash",
+        "%2Fwp-admin%2Fpost-new.php%3Fpost_type%3Dproduct",
+        "%2Fwp-admin%2Fpost-new.php%3Fpost_type%5B%5D%3Dpost",
+        "%2Fwp-admin%2Fusers.php",
+    ] {
+        let page = prefetched(other);
+        assert!(page.contains("rel='prefetch'"), "{other}");
+        assert!(!page.contains("edit-post"), "{other}");
+    }
+    // Elsewhere on the site, on another scheme, port or host: nothing.
+    for away in [
+        "%2Foutside",
+        "%2F",
+        "https%3A%2F%2F127.0.0.1%3A8081%2Fwp-admin%2F",
+        "http%3A%2F%2F127.0.0.1%3A9999%2Fwp-admin%2F",
+        "http%3A%2F%2F127.0.0.1%2Fwp-admin%2F",
+    ] {
+        assert!(!prefetched(away).contains("rel='prefetch'"), "{away}");
+    }
+    // Another host falls back to the admin, as `wp_validate_redirect()` does.
+    assert!(prefetched("http%3A%2F%2Fother.test%2Fwp-admin%2F").contains("rel='prefetch'"));
+}
+
+#[test]
+fn a_port_is_the_scheme_s_own_when_a_url_names_none() {
+    let port = |url: &str| port_of(&parse_url(url.as_bytes()).unwrap());
+    assert_eq!(port("http://a.test/"), Some(80));
+    assert_eq!(port("HTTPS://a.test/"), Some(443));
+    assert_eq!(port("https://a.test:8443/"), Some(8443));
+    assert_eq!(port("ftp://a.test/"), None);
+    assert_eq!(port("//a.test/"), None);
 }

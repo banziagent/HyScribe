@@ -21,13 +21,22 @@ mod cron;
 mod meta;
 mod posts;
 mod terms;
+mod upgrade;
 
 pub use meta::Meta;
 pub use terms::TermRow;
 
+/// The `db_version` of WordPress 7.0 and 7.1, which a site keeps until its
+/// database is upgraded (`upgrade_all()`, hs-admin's Database Update screen
+/// or `hyscribe upgrade`).
+pub const DB_VERSION_BEFORE: u64 = 61833;
+
+/// The `db_version` of WordPress 7.2, which this release's upgrade writes.
+pub const DB_VERSION: u64 = 64486;
+
 /// The `db_version`s this release supports and writes to: WordPress 7.0
-/// and 7.1.
-pub const DB_VERSIONS: std::ops::RangeInclusive<u64> = 61833..=61833;
+/// and 7.1 (not yet upgraded) and 7.2.
+pub const DB_VERSIONS: [u64; 2] = [DB_VERSION_BEFORE, DB_VERSION];
 
 type Query = sqlx::query::Query<'static, Backend, <Backend as sqlx::Database>::Arguments>;
 
@@ -251,11 +260,11 @@ impl<'w> Write<'w> {
                 posts: std::collections::BTreeMap::new(),
             }),
             _ => Err(DbError(format!(
-                "the database's db_version ({}) is not one this release writes to ({} to {}), \
+                "the database's db_version ({}) is not one this release writes to ({} or {}), \
                  so HyScribe writes nothing to it",
                 version.as_deref().unwrap_or("missing"),
-                DB_VERSIONS.start(),
-                DB_VERSIONS.end()
+                DB_VERSION_BEFORE,
+                DB_VERSION
             ))),
         }
     }

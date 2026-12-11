@@ -36,7 +36,7 @@ trap cleanup EXIT
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/dashboard/variants.php"
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 1 ); foreach ( array_slice( $argv, 1 ) as $action ) { echo wp_create_nonce( $action ), "\t", $action, "\n"; }' \
-  log-out heartbeat-nonce wp_rest update_can_compress_scripts welcome-panel-nonce screen-options-nonce replyto-comment \
+  log-out heartbeat-nonce wp_rest welcome-panel-nonce screen-options-nonce replyto-comment \
   add-post closedpostboxes meta-box-order internal-linking community_events health-check-site-status \
   health-check-site-status-result approve-comment_1 delete-comment_1 approve-comment_10 delete-comment_10 \
   approve-comment_11 delete-comment_11 approve-comment_14 delete-comment_14 > "$NONCES"

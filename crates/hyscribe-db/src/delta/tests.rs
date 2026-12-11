@@ -321,11 +321,40 @@ fn types_compare_as_php_compares_them() {
     assert_eq!(base(" int unsigned"), "int");
     assert_eq!(base(""), "");
     assert!(!changes("int(11)", "int(11)", false));
-    assert!(changes("int(11)", "int", false));
+    assert!(!changes("int(11)", "int", false));
+    assert!(changes("int(11)", "int(10)", false));
     assert!(!changes("int(11)", "int", true));
     assert!(changes("int(11)", "bigint", true));
     assert!(changes("varchar(1)", "varchar(2)", true));
     assert!(changes("tinyint(1)", "int", true));
+    // WordPress 7.2: the width a server stores for a bare integer type.
+    for (stored, written) in [
+        ("tinyint(4)", "tinyint"),
+        ("tinyint(3) unsigned", "tinyint unsigned"),
+        ("smallint(6)", "smallint"),
+        ("smallint(5) unsigned", "smallint unsigned"),
+        ("mediumint(9)", "mediumint"),
+        ("mediumint(8) unsigned", "mediumint unsigned"),
+        ("int(11)", "int"),
+        ("int(10) unsigned", "int unsigned"),
+        ("bigint(20)", "bigint"),
+        ("bigint(20) unsigned", "bigint unsigned"),
+        ("int(11)", "integer"),
+        ("int(10) unsigned", "integer unsigned"),
+    ] {
+        assert!(!changes(stored, written, false), "{stored} {written}");
+    }
+    assert!(changes("int(10)", "int", false));
+    assert!(changes("int(11)", "int unsigned", false));
+    assert!(changes("bigint(20)", "int", false));
+    assert!(changes("int(11)", "int(10)", false));
+    assert!(changes("int(11)", "integer(10)", false));
+    assert!(changes("int", "bigint", false));
+    assert!(changes("integer", "int", false));
+    assert!(!changes("integerx", "integerx", false));
+    assert!(!changes("integer_x", "integer_x", false));
+    assert!(!changes("integer1", "integer1", false));
+    assert!(!changes("int(11)", "integer", true));
     assert!(!changes("LONGTEXT", "text", false));
     assert!(changes("TEXT", "text", false));
     assert!(changes("decimal(4)", "decimal", true));
@@ -422,10 +451,7 @@ fn an_existing_table_is_changed_as_php_changes_it() {
 fn display_widths_alone_change_nothing_on_newer_mysql() {
     let sql = table("a int NOT NULL,\nb int unsigned");
     let described = Described {
-        fields: vec![
-            field("a", "int", None),
-            field("b", "int(10) unsigned", None),
-        ],
+        fields: vec![field("a", "int", None), field("b", "int(9) unsigned", None)],
         indexes: Vec::new(),
     };
     let (statements, answer) = planned(&sql, described.clone(), true);
@@ -433,7 +459,7 @@ fn display_widths_alone_change_nothing_on_newer_mysql() {
     let (_, answer) = planned(&sql, described, false);
     assert_eq!(
         answer,
-        ["Changed type of wp_t.b from int(10) unsigned to int unsigned"]
+        ["Changed type of wp_t.b from int(9) unsigned to int unsigned"]
     );
 }
 
@@ -506,6 +532,7 @@ async fn the_port_does_what_php_does() {
         "hsd_events",
         "hsd_log",
         "hsd_log_meta",
+        "hsd_widths",
         "ext_log",
     ]);
     for name in &names {

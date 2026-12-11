@@ -25,14 +25,13 @@ use hyscribe_html::{
     read_character_reference, replace_nulls,
 };
 use hyscribe_kses::{ALLOWED_PROTOCOLS, safecss_filter_attr, wp_kses_bad_protocol};
-use hyscribe_phpser::{Key, Value, json_decode_substitute, php_trim};
+use hyscribe_phpser::{Key, Value, json_decode_substituting, php_trim};
 
 use super::{
     AllowedHtml, MAX_DEPTH, Rules, URI_ATTRIBUTES, binds_restricted_value, check_attr_val,
     filter_block_kses_array,
 };
-use crate::blocks::serialize_block_attributes;
-use crate::formatting::find;
+use crate::blocks::{Delimiter, Kind, next_delimiter, serialize_block_attributes};
 
 /// The special atomic elements: the HTML API reads their contents as text.
 const SPECIAL_ATOMIC: [&[u8]; 8] = [
@@ -488,11 +487,11 @@ impl Sanitizer<'_> {
         if comment.len() >= 2 && comment.get(comment.len() - 2) == Some(&b'!') {
             return;
         }
-        if let Some(delimiter) = find_delimiter(comment).filter(|d| d.opening_at == 0) {
-            let block_type = delimiter.block_type(comment);
+        if let Some(delimiter) = next_delimiter(comment, 0).filter(|d| d.start == 0) {
+            let block_type = delimiter.name.as_bytes();
             let implicit = block_type
                 .strip_prefix(b"core/")
-                .unwrap_or(&block_type)
+                .unwrap_or(block_type)
                 .to_vec();
             match delimiter.kind {
                 Kind::Opener => out.open_blocks.push((implicit.clone(), out.output.len())),
@@ -510,9 +509,8 @@ impl Sanitizer<'_> {
                 Kind::Closer => [&b" /wp:"[..], &implicit, b" "].concat(),
                 kind => {
                     let voider: &[u8] = if kind == Kind::Void { b"/" } else { b"" };
-                    let attributes = delimiter
-                        .attributes(comment)
-                        .map(|attributes| self.filter_block_attributes(&attributes, &block_type));
+                    let attributes = delimiter_attributes(&delimiter, comment)
+                        .map(|attributes| self.filter_block_attributes(&attributes, block_type));
                     match attributes {
                         Some(attributes) if !attributes.is_empty() => [
                             &b" wp:"[..],
@@ -765,7 +763,7 @@ impl Sanitizer<'_> {
                 }
                 out
             }
-            _ if find_delimiter(&text).is_some() => Vec::new(),
+            _ if next_delimiter(&text, 0).is_some() => Vec::new(),
             b"SCRIPT" => script_text(text, written),
             _ => style_text(&text),
         }
@@ -1121,215 +1119,14 @@ fn style_text(text: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A block delimiter's kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Opener,
-    Closer,
-    Void,
-}
-
-/// A block comment delimiter `WP_Block_Processor` matched.
-#[derive(Debug)]
-struct Delimiter {
-    opening_at: usize,
-    namespace_at: usize,
-    name_end: usize,
-    json_at: usize,
-    json_length: usize,
-    kind: Kind,
-}
-
-impl Delimiter {
-    /// `get_block_type()`: the name, `core/` added when it has no namespace.
-    fn block_type(&self, text: &[u8]) -> Vec<u8> {
-        let name = text
-            .get(self.namespace_at..self.name_end)
-            .unwrap_or_default();
-        if name.contains(&b'/') {
-            name.to_vec()
-        } else {
-            [&b"core/"[..], name].concat()
-        }
-    }
-
-    /// `allocate_and_return_parsed_attributes()`.
-    fn attributes(&self, text: &[u8]) -> Option<Vec<(Key, Value)>> {
-        if self.kind == Kind::Closer || self.json_length == 0 {
-            return None;
-        }
-        let json = text
-            .get(self.json_at..self.json_at + self.json_length)
-            .unwrap_or_default();
-        json_decode_substitute(json)?.as_array().map(<[_]>::to_vec)
-    }
-}
-
-const BLOCK_NAME: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789-_";
-
-fn is_block_space(b: &u8) -> bool {
-    matches!(b, b' ' | b'\t' | b'\x0c' | b'\r' | b'\n')
-}
-
-fn span_of(text: &[u8], at: usize, accept: impl Fn(&u8) -> bool) -> usize {
-    text.get(at..)
-        .unwrap_or_default()
-        .iter()
-        .take_while(|b| accept(b))
-        .count()
-}
-
-/// `WP_Block_Processor::find_html_comment_end()`.
-fn html_comment_end(text: &[u8], start: usize, end: usize) -> usize {
-    let dashes = span_of(text, start + 2, |&b| b == b'-');
-    if start + 2 + dashes < end && text.get(start + 2 + dashes) == Some(&b'>') {
-        return start + 2 + dashes + 1;
-    }
-    let mut now_at = start + 4;
-    while now_at < end {
-        let Some(dashes_at) = find(text, now_at, b"--") else {
-            return end;
-        };
-        let mut closer_at = dashes_at + 2 + span_of(text, dashes_at + 2, |&b| b == b'-');
-        if closer_at < end && text.get(closer_at) == Some(&b'!') {
-            closer_at += 1;
-        }
-        if closer_at < end && text.get(closer_at) == Some(&b'>') {
-            return closer_at + 1;
-        }
-        now_at = closer_at;
-    }
-    end
-}
-
-/// The first block delimiter `WP_Block_Processor` finds in `text`, or
-/// `None` when there is none before the end or before input it cannot
-/// finish reading.
-fn find_delimiter(text: &[u8]) -> Option<Delimiter> {
-    let end = text.len();
-    let at_byte = |i: usize| text.get(i).copied();
-    let mut at = 0;
-    while at < end {
-        let opening_at = find(text, at, b"<!--")?;
-        let whitespace_at = opening_at + 4;
-        if whitespace_at >= end {
-            return None;
-        }
-        let whitespace = span_of(text, whitespace_at, is_block_space);
-        let mut prefix_at = whitespace_at + whitespace;
-        if prefix_at >= end {
-            return None;
-        }
-        if whitespace == 0 {
-            at = html_comment_end(text, opening_at, end);
-            continue;
-        }
-        let has_closer = at_byte(prefix_at) == Some(b'/');
-        prefix_at += usize::from(has_closer);
-        if prefix_at < end && text.get(prefix_at..prefix_at + 3) != Some(b"wp:") {
-            if prefix_at + 2 >= end && text.ends_with(b"wp")
-                || prefix_at + 1 >= end && text.ends_with(b"w")
-            {
-                return None;
-            }
-            at = html_comment_end(text, opening_at, end);
-            continue;
-        }
-        let namespace_at = prefix_at + 3;
-        if namespace_at >= end {
-            return None;
-        }
-        if !at_byte(namespace_at).is_some_and(|b| b.is_ascii_lowercase()) {
-            at = html_comment_end(text, opening_at, end);
-            continue;
-        }
-        let namespace_length = 1 + span_of(text, namespace_at + 1, |b| BLOCK_NAME.contains(b));
-        let separator_at = namespace_at + namespace_length;
-        if separator_at >= end {
-            return None;
-        }
-        let name_end = if at_byte(separator_at) == Some(b'/') {
-            let name_at = separator_at + 1;
-            if name_at >= end {
-                return None;
-            }
-            if !at_byte(name_at).is_some_and(|b| b.is_ascii_lowercase()) {
-                at = html_comment_end(text, opening_at, end);
-                continue;
-            }
-            name_at + 1 + span_of(text, name_at + 1, |b| BLOCK_NAME.contains(b))
-        } else {
-            separator_at
-        };
-        if name_end >= end {
-            return None;
-        }
-        let after_name_whitespace = span_of(text, name_end, is_block_space);
-        let json_at = name_end + after_name_whitespace;
-        if json_at >= end {
-            return None;
-        }
-        if after_name_whitespace == 0 {
-            at = html_comment_end(text, opening_at, end);
-            continue;
-        }
-        let has_json = at_byte(json_at) == Some(b'{');
-        let after_comment_end = html_comment_end(text, opening_at, end);
-        if after_comment_end >= end && !text.ends_with(b"-->") && !text.ends_with(b"--!>") {
-            return None;
-        }
-        // Only `-->` closes a delimiter.
-        if at_byte(after_comment_end - 2) == Some(b'!') {
-            at = after_comment_end;
-            continue;
-        }
-        let closing_at = after_comment_end - 3;
-        let void = at_byte(closing_at - 1) == Some(b'/');
-        let kind = if void {
-            Kind::Void
-        } else if has_closer {
-            Kind::Closer
-        } else {
-            Kind::Opener
-        };
-        let delimiter = |json_length| Delimiter {
-            opening_at,
-            namespace_at,
-            name_end,
-            json_at,
-            json_length,
-            kind,
-        };
-        let before_flag = closing_at - usize::from(void);
-        if !has_json {
-            if json_at == before_flag {
-                return Some(delimiter(0));
-            }
-            at = after_comment_end;
-            continue;
-        }
-        // Back from the closer: whitespace, then the JSON's last `}`.
-        let mut json_length = 0;
-        let mut after_json_whitespace = 0;
-        let mut char_at = before_flag;
-        while char_at > json_at + 1 {
-            char_at -= 1;
-            match at_byte(char_at) {
-                Some(b) if is_block_space(&b) => after_json_whitespace += 1,
-                Some(b'}') => {
-                    json_length = char_at - json_at + 1;
-                    break;
-                }
-                _ => break,
-            }
-        }
-        if json_length == 0 || after_json_whitespace == 0 {
-            at = after_comment_end;
-            continue;
-        }
-        return Some(delimiter(json_length));
-    }
-    None
+/// An opener's attributes: `None` for none, or for JSON that is not an
+/// object.
+fn delimiter_attributes(delimiter: &Delimiter, text: &[u8]) -> Option<Vec<(Key, Value)>> {
+    let (at, length) = delimiter.json?;
+    json_decode_substituting(text.get(at..at + length).unwrap_or_default())
+        .ok()?
+        .as_array()
+        .map(<[_]>::to_vec)
 }
 
 #[cfg(test)]

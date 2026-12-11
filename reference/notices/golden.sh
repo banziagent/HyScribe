@@ -36,7 +36,7 @@ trap cleanup EXIT
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/user-edit/variants.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-notices.php" < "$ROOT/reference/notices/variants.php"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts screen-options-nonce inlineeditnonce bulk-posts
+actions="log-out heartbeat-nonce wp_rest screen-options-nonce inlineeditnonce bulk-posts
   add-tag taxinlineeditnonce bulk-tags delete-tag_1 bulk-comments replyto-comment fetch-list-WP_Comments_List_Table
   internal-linking bulk-destroy approve-comment_1 delete-comment_1 bulk-users save-color-scheme create-user
   dismiss-1_new_email general-options writing-options reading-options discussion-options media-options

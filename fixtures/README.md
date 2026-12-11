@@ -18,6 +18,7 @@ The first test target ([docs/TESTING.md](../docs/TESTING.md#first-test-target-de
 - Built by `reference/default-install/build.sh [version ...]` (needs Docker or Podman and network access)
 - Install answers: site title `HyScribe Default Install`, URL `http://default-install.test`, user `admin`, email `admin@default-install.test`, password `reference-only-password`
 - The password is published on purpose so login tests can use it; it protects nothing
+- Dates: a build moves the dates it writes so the install reads as made at 2026-10-27 08:08:15 UTC, the 7.1.3 install's time (`reference/default-install/pin-time.php`, `INSTALL_AT`), so tests set around that clock hold on each fixture; the 7.1.5 dump predates this and keeps its own dates
 - Salts live in `wp-config.php`, not in the database, so the dumps hold no secrets
 
 | WordPress | `db_version` |

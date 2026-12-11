@@ -54,6 +54,15 @@ pub(crate) fn is_safe(name: &str, value: &str) -> bool {
     !trim(&esc_html(&filtered)).is_empty()
 }
 
+/// `process_blocks_custom_css()` of a value that may be no string: nothing
+/// is output for one.
+pub(crate) fn nest_custom_value(css: &Value, selector: &str) -> String {
+    match css {
+        Value::String(_) => nest_custom(&php::php_string(css), selector),
+        _ => String::new(),
+    }
+}
+
 /// `process_blocks_custom_css( $css, $selector )`: nests `&` rules under the
 /// block selector, every rule at 0-1-0 specificity.
 pub(crate) fn nest_custom(css: &str, selector: &str) -> String {

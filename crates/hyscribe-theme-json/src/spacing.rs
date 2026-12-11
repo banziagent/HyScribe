@@ -46,7 +46,7 @@ pub(crate) fn compute_sizes(scale: &Value) -> Vec<Value> {
     let (Some(steps), Some(medium), Some(unit), Some(operator), Some(increment)) = (
         numeric("steps"),
         numeric("mediumStep"),
-        field("unit"),
+        field("unit").filter(|unit| matches!(unit, Value::String(_))),
         operator,
         numeric("increment"),
     ) else {

@@ -706,8 +706,20 @@ fn options(db: &hyscribe_config::Database) -> MySqlConnectOptions {
 /// `wordpress_saves`, the scratch database of the tests whose requests
 /// really write (`reference/default-install/db.sh` makes it).
 pub async fn load_default_install(db: &hyscribe_config::Database) -> Result<(), sqlx::Error> {
-    let dump = include_str!("../../../fixtures/default-install/7.1.3/database.sql");
+    let dump = include_str!("../../../fixtures/default-install/7.1.3-upgraded-7.2/database.sql");
     run_sql(db, portable(dump)).await
+}
+
+/// Loads the install of WordPress `version` (a folder of
+/// `fixtures/default-install`) afresh into `db`: the sites a database
+/// upgrade starts from.
+pub async fn load_install(db: &hyscribe_config::Database, version: &str) -> Result<(), String> {
+    let path = crate::fixture_path(&format!("default-install/{version}/database.sql"));
+    let dump =
+        std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+    run_sql(db, portable(&dump))
+        .await
+        .map_err(|err| err.to_string())
 }
 
 /// Runs `sql` on `db` as HyScribe's writer never would, then empties the

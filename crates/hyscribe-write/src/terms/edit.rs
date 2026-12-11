@@ -5,7 +5,7 @@
 
 use hyscribe_db::{Meta, Write};
 use hyscribe_phpser::{Key, Value, addslashes, is_empty_string, php_trim, stripslashes};
-use hyscribe_render::formatting::sanitize_title;
+use hyscribe_render::formatting::{sanitize_title, wp_truncate_slug};
 
 use super::fired;
 use super::objects::{TermRef, remove_object_terms, set_object_terms};
@@ -196,6 +196,7 @@ async fn unique_slug(
     if term_by_slug(steps, taxonomy, &slug).await.is_none() {
         return slug;
     }
+    let mut suffixed = false;
     if taxonomy.hierarchical() {
         let mut ancestor = parent;
         while ancestor != 0 {
@@ -204,17 +205,28 @@ async fn unique_slug(
             };
             slug.push(b'-');
             slug.extend(&term.slug);
+            suffixed = true;
             if !text_exists(steps, &slug).await {
                 break;
             }
             ancestor = term.parent;
         }
     }
+    // WordPress 7.2 cuts the slug with its parents' to the column's 200.
+    if suffixed {
+        slug = wp_truncate_slug(&slug, 200);
+    }
     // `$wpdb->get_var()` gives the slug back, and `0` reads as false.
     if slug != b"0" && step!(steps, slug_taken(&lossy(&slug), id)) {
         let mut num = 2;
         loop {
-            let alternative = [&slug[..], format!("-{num}").as_bytes()].concat();
+            // Room is kept for the suffix, so the result fits the column.
+            let numeric = format!("-{num}");
+            let alternative = [
+                &wp_truncate_slug(&slug, 200 - numeric.len())[..],
+                numeric.as_bytes(),
+            ]
+            .concat();
             num += 1;
             // A failed read ends the loop, as a free slug would.
             if !step!(steps, slug_taken(&lossy(&alternative), 0)) {

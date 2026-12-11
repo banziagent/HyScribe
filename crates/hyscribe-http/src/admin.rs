@@ -60,15 +60,16 @@ use crate::login::{
 use crate::redirect::wp_sanitize_redirect;
 use crate::{Site, now};
 
-mod compression;
 mod install;
 mod media;
 pub(crate) mod saves;
 pub(crate) mod toolbar;
+mod upgrade;
 mod uploads;
 mod views;
 
 pub(crate) use install::takes_package;
+pub(crate) use upgrade::next_load;
 
 /// Whether `path` is an hs-admin screen: its files have an extension and
 /// are served, or missing, as Apache serves `wp-admin`'s.
@@ -582,9 +583,6 @@ impl Urls for Admin<'_> {
     fn fill(&self, text: &str) -> String {
         self.reads.fill(text)
     }
-    fn can_compress_scripts(&self) -> bool {
-        self.reads.can_compress_scripts()
-    }
 }
 
 impl PageSite for Admin<'_> {
@@ -611,9 +609,6 @@ impl PageSite for Admin<'_> {
     fn preferences(&self) -> Option<Vec<u8>> {
         let key = format!("{}persisted_preferences", self.site.db.prefix());
         self.reads.user_meta(self.user.id, &key)
-    }
-    fn compression_tested(&self) -> bool {
-        self.reads.reads.option("can_compress_scripts").is_some()
     }
     fn login_url(&self) -> String {
         LoginSite::login_url(self.reads, "")
@@ -2014,7 +2009,7 @@ fn action_request<'a>(
 }
 
 /// `admin-ajax.php`'s own actions, which a plugin's hooks never answer.
-const CORE_AJAX: &str = "fetch-list ajax-tag-search wp-compression-test imgedit-preview oembed-cache \
+const CORE_AJAX: &str = "fetch-list ajax-tag-search imgedit-preview oembed-cache \
     autocomplete-user dashboard-widgets logged-in rest-nonce oembed-cache delete-comment delete-tag \
     delete-link delete-meta delete-post trash-post untrash-post delete-page dim-comment add-link-category \
     add-tag get-tagcloud get-comments replyto-comment edit-comment add-menu-item add-meta add-user \
@@ -2105,9 +2100,6 @@ fn ajax_answer(
             }
             let action = hyscribe_admin::actions::action("admin-ajax", &asked);
             match admin_ajax(Some(&admin), &asked) {
-                Ok(()) if action == b"wp-compression-test" => {
-                    return compression::test(&admin, &asked, asking.headers);
-                }
                 Ok(()) if action == b"destroy-sessions" => {
                     let name = |id| {
                         PostsSite::userdata(&admin, id)
@@ -2172,6 +2164,19 @@ fn answer(site: &Site, asking: &Asking, now: i64, handle: Handle) -> Response {
         let held = (asking.headers, asking.ip.clone());
         let globals = crate::extensions::globals(site, held, (uri, form), Value::Array(Vec::new()));
         running.superglobals.set((globals, Vec::new()));
+    }
+    if upgrade::is(uri.path()) {
+        let get = parse_str(uri.query().unwrap_or_default().as_bytes());
+        let answer = upgrade::screen(site, &reads, asking, entries(Some(&get)));
+        return match reads.reads.finish() {
+            Ok(()) => answer,
+            Err(err) => crate::html(crate::database_error(site, &err)),
+        };
+    }
+    if uri.path() != "/hs-admin/admin-ajax"
+        && let Some(upgrading) = upgrade::gate(site, asking)
+    {
+        return upgrading;
     }
     if uri.path() == "/hs-admin/admin-ajax" {
         let answer = ajax_answer(site, asking, &mut reads, &cookies);

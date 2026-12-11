@@ -1477,6 +1477,24 @@
                     "GET"
                 ]
             ]
+        ],
+        [
+            "/wp/v2/entity-actions",
+            "wp/v2",
+            [
+                [
+                    "GET"
+                ]
+            ]
+        ],
+        [
+            "/wp/v2/entity-fields",
+            "wp/v2",
+            [
+                [
+                    "GET"
+                ]
+            ]
         ]
     ]
 }

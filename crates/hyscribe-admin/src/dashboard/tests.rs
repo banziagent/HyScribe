@@ -389,7 +389,7 @@ fn comment_kinds() {
 #[test]
 fn smaller_cases() {
     let dates = Role("dates:administrator");
-    assert!(right_now(&dates).contains(">2 Published posts</a>"));
+    assert!(right_now(&dates).contains("</svg>\n2 Published posts</a>"));
     let drafts = recent_drafts(&dates);
     assert!(
         drafts.starts_with("<div class=\"drafts\"><h2 class=\"hide-if-no-js\">"),
@@ -420,7 +420,9 @@ fn smaller_cases() {
 /// reply editor without comments.
 #[test]
 fn edges() {
-    assert!(right_now(&Role("pending:administrator")).contains(">1 Comment in moderation</a>"));
+    assert!(
+        right_now(&Role("pending:administrator")).contains(">1 Comment in moderation</span></a>")
+    );
     assert!(welcome_panel(&Role("owner:administrator")).contains("class=\"welcome-panel hidden\""));
     assert!(welcome_panel(&Role("administrator")).contains("class=\"welcome-panel\""));
     let dates = Role("dates:administrator");

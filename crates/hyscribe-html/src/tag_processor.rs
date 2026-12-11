@@ -342,9 +342,10 @@ pub struct TagProcessor {
     /// Where a newline right after a `<pre>` or `<listing>` is dropped.
     skip_newline_at: Option<usize>,
     text_class: TextClass,
-    /// `inserts_special_atomic_elements` (7.2), as a boolean: whether a
-    /// browser would insert the special atomic elements here, so that their
-    /// contents are text rather than markup.
+    /// `inserts_special_atomic_elements`: false where the tree builder ignores
+    /// the start tag of a special atomic element, whose contents then stay
+    /// markup. The frameset modes, which insert only `<noframes>`, bail
+    /// before a token is read, so there is no third state.
     inserts_special_atomic_elements: bool,
 }
 
@@ -376,6 +377,13 @@ impl TagProcessor {
             text_class: TextClass::Generic,
             inserts_special_atomic_elements: true,
         }
+    }
+
+    /// Whether the tree builder inserts the special atomic elements the next
+    /// token starts, set by the HTML processor (and kses's sanitizer) before
+    /// each token; where it does not, their contents are parsed as markup.
+    pub fn set_inserts_special_atomic_elements(&mut self, inserts: bool) {
+        self.inserts_special_atomic_elements = inserts;
     }
 
     /// The current token's span, when there is one.
@@ -638,13 +646,6 @@ impl TagProcessor {
         true
     }
 
-    /// Tells the tokenizer whether the special atomic elements (`<script>`,
-    /// `<style>`, `<textarea>` and the rest) are inserted from their start
-    /// tags; where they are not, their contents are parsed as markup.
-    pub fn set_inserts_special_atomic_elements(&mut self, inserts: bool) {
-        self.inserts_special_atomic_elements = inserts;
-    }
-
     /// The span of the attribute `name` (lower case) on the current tag,
     /// from its name to the end of its value: its first appearance;
     /// `(0, 0)` when the tag has none.
@@ -792,14 +793,16 @@ impl TagProcessor {
                 self.skip_newline_at = Some(self.bytes_already_parsed);
                 return true;
             }
-            // An ignored start tag leaves its contents to be parsed as markup.
-            _ if !self.inserts_special_atomic_elements => return true,
             b"SCRIPT" => true,
             b"TEXTAREA" | b"TITLE" | b"IFRAME" | b"NOEMBED" | b"NOFRAMES" | b"STYLE" | b"XMP" => {
                 false
             }
             _ => return true,
         };
+        // The contents of an ignored special atomic element stay markup.
+        if !self.inserts_special_atomic_elements {
+            return true;
+        }
         // Skipping parses the closing tag's attributes; the opener keeps its
         // own.
         let attributes = mem::take(&mut self.attributes);
@@ -1644,6 +1647,26 @@ fn is_processing_instruction(rest: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A special atomic element the tree builder does not insert is no atom:
+    /// its contents are read as markup (WordPress 7.2).
+    #[test]
+    fn special_atomic_elements_the_builder_ignores_hold_markup() {
+        let names = |inserts: bool| {
+            let mut tags = TagProcessor::new(b"<style><b>x</b></style><i>");
+            tags.set_inserts_special_atomic_elements(inserts);
+            let mut seen = Vec::new();
+            while tags.next_token() {
+                seen.push(tags.token_start());
+            }
+            seen
+        };
+        assert_eq!(names(true), [Some(0), Some(23)]);
+        assert_eq!(
+            names(false),
+            [Some(0), Some(7), Some(10), Some(11), Some(15), Some(23)]
+        );
+    }
 
     /// Each token's start, and which count as comments.
     #[test]
