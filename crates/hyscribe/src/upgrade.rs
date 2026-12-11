@@ -6,7 +6,6 @@
 
 use hyscribe_config::Config;
 use hyscribe_db::{DB_VERSION, Writer};
-use hyscribe_write::options::get_option;
 use hyscribe_write::upgrade::{Upgraded, upgrade};
 
 /// Upgrades the site's database to WordPress 7.2's `db_version`, in one
@@ -31,25 +30,22 @@ pub(crate) fn run(config: &Config) -> Result<String, String> {
             .map_or(0, |since| {
                 i64::try_from(since.as_secs()).unwrap_or_default()
             });
-        let done = upgrade(&mut write, now)
-            .await
-            .map_err(|err| format!("the upgrade failed and changed nothing: {err:?}"))?;
-        let version = get_option(&mut write, "db_version").await;
-        let version = version.map_err(|err| format!("cannot read db_version: {err}"))?;
-        write
-            .commit()
-            .await
-            .map_err(|err| format!("the upgrade failed and changed nothing: {err}"))?;
+        let done = upgrade(&mut write, now).await.map_err(changed_nothing)?;
+        write.commit().await.map_err(changed_nothing)?;
         Ok(match done {
             Upgraded::Current => {
                 format!("The database is already at db_version {DB_VERSION}: nothing to upgrade.\n")
             }
             Upgraded::From(old) => format!(
-                "Upgraded the database from db_version {old} to {}.\n\
+                "Upgraded the database from db_version {old} to {DB_VERSION}.\n\
                  The next hs-admin page flushes the rewrite rules.\n\
-                 Switching back to PHP WordPress now needs WordPress 7.2 or later.\n",
-                String::from_utf8_lossy(&version.to_php_string())
+                 Switching back to PHP WordPress now needs WordPress 7.2 or later.\n"
             ),
         })
     })
+}
+
+/// The message of an upgrade that failed: its action is rolled back.
+fn changed_nothing(err: impl std::fmt::Debug) -> String {
+    format!("the upgrade failed and changed nothing: {err:?}")
 }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use hyscribe_config::{Database, Mode};
 use hyscribe_db::Writer;
-use hyscribe_testkit::writes::{check_writes, load_install};
+use hyscribe_testkit::writes::{check_writes, load_install, run_sql};
 use hyscribe_testkit::{fixture_database, hs_admin_page, unhex};
 
 use super::{needed, upgraded};
@@ -215,5 +215,30 @@ async fn a_site_without_a_writer_waits() {
     let site = Arc::try_unwrap(site_over(&db, false).await).ok().unwrap();
     assert!(upgraded(&site));
     assert!(upgraded(&super::next_load(site).await));
+    restore().await;
+}
+
+/// A database the writer refuses is answered with an error page by the
+/// screen, and left as it is by the next admin page's follow-up.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_database_that_refuses_writes_changes_nothing() {
+    let _saves = SAVES.lock().await;
+    let db = saves("7.1.3").await;
+    let site = site_over(&db, true).await;
+    let version = |value: &str| {
+        format!("UPDATE wp_options SET option_value = '{value}' WHERE option_name = 'db_version'")
+    };
+    run_sql(&db, version("1")).await.unwrap();
+    let broken = send(&site, "GET", "/hs-admin/upgrade?step=1", "", None).await;
+    assert_eq!(broken.status().as_u16(), 500);
+    let marked = "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('db_upgraded', '1', 'on')";
+    run_sql(&db, format!("{}; {marked}", version("64486")))
+        .await
+        .unwrap();
+    let waiting = site.reloaded().await.unwrap();
+    assert!(upgraded(&waiting));
+    run_sql(&db, version("1")).await.unwrap();
+    let after = super::next_load(waiting).await;
+    assert!(upgraded(&after));
     restore().await;
 }

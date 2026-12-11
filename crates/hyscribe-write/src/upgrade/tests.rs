@@ -287,3 +287,61 @@ async fn options_of_db(db: &Database) -> Vec<(String, Vec<u8>)> {
     }
     all
 }
+
+/// An initial version is the old one, or this release's when there is none.
+#[test]
+fn the_initial_version_is_the_old_one_or_this() {
+    let site = Site {
+        url: "http://example.org",
+        theme: "t",
+        now: 0,
+    };
+    let initial = |old| {
+        let found = defaults(&site, old).into_iter();
+        match found
+            .into_iter()
+            .find(|(name, _)| *name == "initial_db_version")
+        {
+            Some((_, Int(version))) => version,
+            _ => panic!("no initial version"),
+        }
+    };
+    assert_eq!(initial(61833), 61833);
+    assert_eq!(initial(0), DB_VERSION as i64);
+    assert_eq!(initial(DB_VERSION as i64), DB_VERSION as i64);
+}
+
+/// Defaults the options lack are made as PHP makes them, a blank home takes
+/// the site's address and active plugins that are no list are left alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_defaults_are_made_as_php_makes_them() {
+    let _saves = SAVES.lock().await;
+    let db = saves("7.1.3").await;
+    let sql = "DELETE FROM wp_options WHERE option_name IN ('wp_force_deactivated_plugins', 'moderation_keys'); \
+               UPDATE wp_options SET option_value = '' WHERE option_name = 'home'; \
+               UPDATE wp_options SET option_value = 'x' WHERE option_name = 'active_plugins'";
+    hyscribe_testkit::writes::run_sql(&db, sql.to_string())
+        .await
+        .unwrap();
+    let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
+    let mut write = writer.begin().await.unwrap();
+    upgrade(&mut write, now()).await.unwrap();
+    let home = get_option(&mut write, "home").await.unwrap();
+    let siteurl = get_option(&mut write, "siteurl").await.unwrap();
+    assert_eq!(home, siteurl);
+    let plugins = get_option(&mut write, "active_plugins").await.unwrap();
+    assert_eq!(plugins, Value::String(b"x".to_vec()));
+    write.commit().await.unwrap();
+    let reads = hyscribe_db::Db::connect(&db).await.unwrap();
+    let autoloaded = reads.autoload_options().await.unwrap();
+    assert_eq!(
+        autoloaded
+            .get("wp_force_deactivated_plugins")
+            .map(Vec::as_slice),
+        Some(&b"a:0:{}"[..])
+    );
+    assert!(!autoloaded.contains_key("moderation_keys"));
+    let all = options_of_db(&db).await;
+    assert!(all.iter().any(|(name, _)| name == "moderation_keys"));
+    restore().await;
+}
