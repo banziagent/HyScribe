@@ -52,8 +52,6 @@ pub struct Oracle {
     pub icon: Option<&'static str>,
     /// Names and arguments of the login hooks the screen fired, in order.
     pub fired: std::cell::RefCell<Vec<String>>,
-    /// `can_compress_scripts` is 1.
-    pub compress: bool,
 }
 
 impl Urls for Oracle {
@@ -70,9 +68,6 @@ impl Urls for Oracle {
             .replace("\"%admin_path%", "\"/wp-admin/")
             .replace("%site_url%", SITE)
             .replace("%user_id%", "0")
-    }
-    fn can_compress_scripts(&self) -> bool {
-        self.compress
     }
 }
 
@@ -126,6 +121,27 @@ impl Site for Oracle {
     }
     fn login_url(&self, query: &str) -> String {
         format!("{SITE}/wp-login.php{query}")
+    }
+    /// `wp_validate_redirect()` for the cases the goldens have: what stays on
+    /// the oracle's host, sanitized, else the fallback.
+    fn validate_redirect(&self, location: &[u8], fallback: &[u8]) -> Vec<u8> {
+        let kept: Vec<u8> = location
+            .iter()
+            .copied()
+            .filter(|byte| {
+                byte.is_ascii_alphanumeric()
+                    || b"-~+_.?#=!&;,/:%@$|*'()[]".contains(byte)
+                    || *byte >= 0x80
+            })
+            .collect();
+        let text = String::from_utf8_lossy(&kept).replace("%00", "");
+        match text
+            .strip_prefix("http://")
+            .or_else(|| text.strip_prefix("https://"))
+        {
+            Some(rest) if rest.split('/').next() != Some("127.0.0.1:8081") => fallback.to_vec(),
+            _ => text.into_bytes(),
+        }
     }
     fn user_by_login(&self, login: &[u8]) -> Option<User> {
         let lost = lost_users().into_iter().filter(|_| self.lost);
@@ -1030,9 +1046,6 @@ impl Urls for Role {
                 "%nonce:reset-password-for-0%",
             )
     }
-    fn can_compress_scripts(&self) -> bool {
-        false
-    }
 }
 
 impl PageSite for Role {
@@ -1182,9 +1195,6 @@ impl PageSite for Role {
     }
     fn preferences(&self) -> Option<Vec<u8>> {
         None
-    }
-    fn compression_tested(&self) -> bool {
-        false
     }
     fn login_url(&self) -> String {
         format!("{}/hs-login", self.site())

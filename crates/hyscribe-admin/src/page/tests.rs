@@ -9,7 +9,6 @@ use crate::tests::Role;
 struct Fake {
     color: Option<&'static [u8]>,
     preferences: Option<&'static [u8]>,
-    tested: bool,
     home: &'static str,
     site: &'static str,
     /// The stored user settings.
@@ -64,9 +63,6 @@ impl Urls for Fake {
     fn fill(&self, text: &str) -> String {
         text.into()
     }
-    fn can_compress_scripts(&self) -> bool {
-        false
-    }
 }
 
 impl PageSite for Fake {
@@ -92,9 +88,6 @@ impl PageSite for Fake {
     }
     fn preferences(&self) -> Option<Vec<u8>> {
         self.preferences.map(<[u8]>::to_vec)
-    }
-    fn compression_tested(&self) -> bool {
-        self.tested
     }
     fn login_url(&self) -> String {
         format!("{}/hs-login", self.site)
@@ -258,7 +251,6 @@ fn stored_preferences() {
 fn another_home_host_and_origin() {
     let other = Fake {
         home: "https://Other.test:8080",
-        tested: true,
         ..site()
     };
     let html = render(
@@ -273,13 +265,11 @@ fn another_home_host_and_origin() {
     assert!(html.contains("<div id=\"wp-auth-check-wrap\" class=\"hidden fallback\">"));
     assert!(!html.contains("wp-auth-check-form"));
     assert!(html.contains("</span></button>\n\t\t<div class=\"wp-auth-fallback\">"));
-    assert!(!html.contains("compressionNonce"));
     let same = render(&site(), &page(&[], "", ""));
     assert!(same.contains("request = true;"));
     assert!(same.contains(
         "data-src=\"https://example.test/wp/hs-login?interim-login=1&#038;wp_lang=en_US\""
     ));
-    assert!(same.contains("var compressionNonce = \"\\u003Cupdate_can_compress_scripts\\u003E\";"));
 }
 
 #[test]

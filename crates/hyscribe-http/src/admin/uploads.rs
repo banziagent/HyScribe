@@ -23,6 +23,10 @@ use crate::login::{nocache, response};
 use crate::uploads::attach::upload_time;
 use crate::uploads::{Refused, Sent, Who};
 
+/// What `async-upload.php` prints after a failed upload's notice, up to the
+/// arguments of its function call.
+const FAILED_UPLOAD: &str = include_str!("failed-upload.js");
+
 /// The screens that take an upload.
 pub(super) const SCREENS: [&str; 2] = ["async-upload", "media-new"];
 
@@ -183,14 +187,21 @@ fn async_upload(admin: &Admin, asked: &Asked, files: &[(Vec<u8>, Sent)]) -> Resp
             );
             let file = esc_html(&name);
             let notice = format!(
-                "<div id=\"{description}\" class=\"notice error-div error\"><button type=\"button\" id=\"{button}\" class=\"dismiss button-link\" aria-describedby=\"{description}\">Dismiss</button> <strong>&#8220;{file}&#8221; has failed to upload.</strong><br />{}</div>",
+                "<div class=\"notice error-div error\" id=\"{description}\"><button aria-describedby=\"{description}\" class=\"dismiss button-link\" id=\"{button}\" type=\"button\">Dismiss</button> <strong>&#8220;{file}&#8221; has failed to upload.</strong><br>{}</div>",
                 esc_html(message.as_bytes())
             );
             let speak = [&name[..], b" has failed to upload."].concat();
-            let speak = json_encode_localized(&text(speak)).unwrap_or_default();
+            let args = object(vec![
+                ("speakMessage", text(speak)),
+                (
+                    "buttonSelector",
+                    Value::String(format!("button#{button}").into_bytes()),
+                ),
+            ]);
+            let args = json_encode_localized(&args).unwrap_or_default();
             let script = format!(
-                "<script>_.delay(function() {{wp.a11y.speak({});}}, 1500);jQuery( 'button#{button}' ).on( 'click', function() {{jQuery(this).parents('div.media-item').slideUp(200, function(){{jQuery(this).remove();wp.a11y.speak( wp.i18n.__( 'Error dismissed.' ) );jQuery( '#plupload-browse-button' ).trigger( 'focus' );}})}});</script>\n",
-                String::from_utf8_lossy(&speak)
+                "<script>\n{FAILED_UPLOAD}{} )\n</script>\n",
+                String::from_utf8_lossy(&args)
             );
             plain(StatusCode::OK, (notice + &script).into_bytes(), None)
         }

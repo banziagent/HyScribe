@@ -22,11 +22,11 @@ fn assets_print_as_php_prints_them() {
     let mut failures = Vec::new();
     for line in golden.lines() {
         let f: Vec<&str> = line.split('\t').collect();
-        let mut assets = Assets::new(f[0] == "1");
-        for handle in f[1].split(',').filter(|h| !h.is_empty()) {
+        let mut assets = Assets::new();
+        for handle in f[0].split(',').filter(|h| !h.is_empty()) {
             assets.enqueue_style(handle);
         }
-        for handle in f[2].split(',').filter(|h| !h.is_empty()) {
+        for handle in f[1].split(',').filter(|h| !h.is_empty()) {
             assets.enqueue_script(handle);
         }
         let mut out = assets.print_admin_styles(&Oracle::default());
@@ -34,10 +34,10 @@ fn assets_print_as_php_prints_them() {
         out.extend_from_slice(b"<!-- footer -->\n");
         out.extend(assets.print_footer_scripts(&Oracle::default()));
         let ours = placeholders(&String::from_utf8(out).unwrap());
-        let php = String::from_utf8(unhex(f[3])).unwrap();
+        let php = String::from_utf8(unhex(f[2])).unwrap();
         if ours != php {
             let difference = first_difference(&php, &ours);
-            failures.push(format!("{} {} {}{difference}", f[0], f[1], f[2]));
+            failures.push(format!("{} {}{difference}", f[0], f[1]));
         }
     }
     assert!(
@@ -47,41 +47,6 @@ fn assets_print_as_php_prints_them() {
         golden.lines().count(),
         failures.join("\n")
     );
-}
-
-/// With `can_compress_scripts` at 1 the loaders are asked for `c=1`, as
-/// PHP's dashboard asks for them (`page-1` of
-/// `crates/hyscribe-http/tests/golden/compression-test.tsv`).
-#[test]
-fn compressed_scripts_ask_the_loaders_for_c_1() {
-    let golden = include_str!("../../tests/golden/assets.tsv");
-    let print = |f: &[&str], site: &Oracle| {
-        let mut assets = Assets::new(f[0] == "1");
-        for handle in f[1].split(',').filter(|h| !h.is_empty()) {
-            assets.enqueue_style(handle);
-        }
-        for handle in f[2].split(',').filter(|h| !h.is_empty()) {
-            assets.enqueue_script(handle);
-        }
-        let mut out = assets.print_admin_styles(site);
-        out.extend(assets.print_head_scripts(site));
-        out.extend(assets.print_footer_scripts(site));
-        String::from_utf8(out).unwrap()
-    };
-    let both = golden
-        .lines()
-        .map(|line| line.split('\t').collect::<Vec<_>>())
-        .find(|f| {
-            let plain = print(f, &Oracle::default());
-            plain.contains("load-styles.php?c=0") && plain.contains("load-scripts.php?c=0")
-        })
-        .unwrap();
-    let compress = Oracle {
-        compress: true,
-        ..Oracle::default()
-    };
-    let plain = print(&both, &Oracle::default());
-    assert_eq!(print(&both, &compress), plain.replace("?c=0", "?c=1"));
 }
 
 /// What the printer leaves out of `WP_Styles` and `WP_Scripts`, because
@@ -144,7 +109,7 @@ fn a_site_url_has_its_path() {
 /// Only a style set at runtime becomes an alias.
 #[test]
 fn runtime_aliases_are_styles() {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assets.set_style_data("added", "after", Value::Null);
     assets.set_script_data("script", "data", Value::Null);
     assert!(assets.styles.item("added").is_some());
@@ -175,7 +140,7 @@ fn registered_scripts_print_as_php_prints_them() {
                     .collect()
             })
             .collect();
-        let mut assets = Assets::new(false);
+        let mut assets = Assets::new();
         for script in &scripts {
             let [
                 handle,
@@ -293,7 +258,7 @@ fn scripts_never_need_themselves() {
 /// sorted, and a script registered at run time among them.
 #[test]
 fn dependents_are_every_script_that_needs_a_handle() {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assets.register_script("mine", "/mine.js", &["jquery".to_string()], "");
     for handle in ["jquery", "wp-polyfill", "react", "wp-element", "mine"] {
         let mut needing: Vec<String> = registry()
@@ -319,7 +284,7 @@ fn dependents_are_every_script_that_needs_a_handle() {
 /// WordPress has none for answers nothing.
 #[test]
 fn helpers_answer_over_the_screen_s_queues() {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assert!(!assets.localize_script("unregistered", "o", &[]));
     assert!(assets.localize_script("jquery", "first", &[]));
     assert!(assets.localize_script("jquery", "second", &[]));
@@ -353,7 +318,7 @@ fn helpers_answer_over_the_screen_s_queues() {
 /// the lists is in none of them.
 #[test]
 fn a_status_is_the_handle_s_own() {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assets.register_script("dep", "d.js", &[], "1");
     assets.register_script("top", "t.js", &["dep".to_string()], "1");
     assets.enqueue_script("top");

@@ -15,7 +15,7 @@ use hyscribe_render::post::sanitize_html_class;
 use hyscribe_render::theme::Theme;
 
 use crate::admin_bar::{BarSite, BarView, Browser, admin_bar};
-use crate::assets::{Assets, Urls, cookie_path, site_icon_tags};
+use crate::assets::{Assets, Urls, cookie_path, inline_script, site_icon_tags};
 use crate::look::{bar_style, editor_icon_style, mark_icon, porting_mailto, welcome_style};
 use crate::menu::{Look, Screen, admin_menu, clean_links, commands};
 
@@ -52,17 +52,26 @@ pub const REMOVABLE: [&[u8]; 28] = [
 ];
 
 /// `wp_get_admin_notice( $message )` with an `id` (none when empty), its
-/// classes after `notice`, and the message in a paragraph when `wrap`.
+/// classes after `notice` (each once, as the tag processor adds them), and
+/// the message in a paragraph when `wrap`. The `id` follows the class, as
+/// WordPress 7.2 builds the tag.
 pub(crate) fn admin_notice(message: &str, id: &str, classes: &str, wrap: bool) -> String {
+    let mut names: Vec<&str> = vec!["notice"];
+    for name in classes.split(' ').filter(|name| !name.is_empty()) {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let class = names.join(" ");
     let id = if id.is_empty() {
         String::new()
     } else {
-        format!("id=\"{id}\" ")
+        format!(" id=\"{id}\"")
     };
     if wrap {
-        format!("<div {id}class=\"notice {classes}\"><p>{message}</p></div>")
+        format!("<div class=\"{class}\"{id}><p>{message}</p></div>")
     } else {
-        format!("<div {id}class=\"notice {classes}\">{message}</div>")
+        format!("<div class=\"{class}\"{id}>{message}</div>")
     }
 }
 
@@ -89,7 +98,10 @@ pub(crate) const VERSION: &str = include_str!("../../../wordpress/VERSION");
 const CUSTOMIZE: &str = include_str!("page/customize.html");
 const AUTH_CHECK: &str = include_str!("page/auth-check.html");
 const CANONICAL: &str = include_str!("page/canonical.html");
-const COMPRESSION: &str = include_str!("page/compression.html");
+/// `addLoadEvent()`, which `admin-header.php` prints as an inline script.
+const ADD_LOAD_EVENT: &str = "function addLoadEvent( func ) {\n\tif ( typeof jQuery !== 'undefined' ) {\n\t\tjQuery( function () {\n\t\t\tfunc();\n\t\t} );\n\t} else if ( typeof wpOnload !== 'function' ) {\n\t\twindow.wpOnload = func;\n\t} else {\n\t\tconst oldOnload = window.wpOnload;\n\t\twindow.wpOnload = function () {\n\t\t\toldOnload();\n\t\t\tfunc();\n\t\t};\n\t}\n}";
+/// `wp_print_view_transitions_render_blocking_link()`.
+const EXPECT_LINK: &str = "<link rel=\"expect\" href=\"#wpcontent\" blocking=\"render\" media=\"(prefers-reduced-motion: no-preference)\">\n";
 const RELOAD: &str = "\t<script>\n\t\tif ( typeof performance !== 'undefined' && performance.navigation && performance.navigation.type === 2 ) {\n\t\t\tdocument.location.reload( true );\n\t\t}\n\t</script>\n\t";
 
 /// The interim login form, which only a login page on the same domain gets.
@@ -109,8 +121,6 @@ pub trait PageSite: BarSite + Urls {
     fn admin_color(&self) -> Option<Vec<u8>>;
     /// The user's `{prefix}persisted_preferences` meta, as stored.
     fn preferences(&self) -> Option<Vec<u8>>;
-    /// `get_site_option( 'can_compress_scripts' )` is set.
-    fn compression_tested(&self) -> bool;
     /// `wp_login_url()`.
     fn login_url(&self) -> String;
     /// `get_template()`.
@@ -436,7 +446,7 @@ pub fn admin_page_with(
     let menu = admin_menu(site, &page.screen, look)?;
     let urls: &dyn Urls = site;
     let scheme = scheme(&site.admin_color().unwrap_or_default());
-    let mut assets = Assets::new(true);
+    let mut assets = Assets::new();
     enqueue(
         &mut assets,
         site,
@@ -466,6 +476,9 @@ pub fn admin_page_with(
         out.extend(RELOAD.as_bytes());
     }
     out.extend(assets.print_head_scripts(urls));
+    // `wp_print_view_transitions_render_blocking_link()`, as the style it
+    // follows has printed.
+    out.extend(EXPECT_LINK.as_bytes());
     // The look's `admin_head` (ADR 0008), before core's.
     if site.site_icon(512).is_none() {
         out.extend(mark_icon(&|path| urls.admin_url(path)).into_bytes());
@@ -491,7 +504,13 @@ pub fn admin_page_with(
     out.push(b'\t');
     out.extend(site_icon_tags(&|size| site.site_icon(size)).into_bytes());
     let mut html = String::from_utf8_lossy(&out).into_owned();
-    html.push_str(&body(site, (page, extras), scheme.name, browser));
+    let prefetch = admin_prefetch(site, page, &assets);
+    html.push_str(&body(
+        site,
+        (page, extras),
+        (scheme.name, &String::from_utf8_lossy(&prefetch)),
+        browser,
+    ));
     html.push_str(&menu);
     html.push_str("<div id=\"wpcontent\">\n\n\t\t");
     html.push_str(&admin_bar(site, browser, page.view));
@@ -507,6 +526,42 @@ pub fn admin_page_with(
     html.push_str(page.content);
     html.push_str(&footer(site, (page, extras), &mut assets));
     Some(clean_links(&html))
+}
+
+/// The styles `wp_prefetch_admin_assets()` fetches ahead for the block
+/// editor, the next stop from the Dashboard and the post lists.
+pub(crate) const EDITOR_PREFETCH_STYLES: [&str; 6] = [
+    "wp-edit-post",
+    "wp-block-directory",
+    "wp-format-library",
+    "editor-buttons",
+    "media-views",
+    "imgareaselect",
+];
+
+/// `wp_prefetch_admin_assets()` on an admin screen: only from the Dashboard
+/// and the post lists, for users who edit posts of the type, which prefetch
+/// the block editor's styles for `post-new.php`.
+fn admin_prefetch(site: &dyn PageSite, page: &Page, assets: &Assets) -> Vec<u8> {
+    let post_type = match (page.screen.pagenow, page.screen.typenow) {
+        ("index.php", _) => "post",
+        ("edit.php", "" | "post") => "post",
+        ("edit.php", "page") => "page",
+        _ => return Vec::new(),
+    };
+    let cap = if post_type == "page" {
+        "edit_pages"
+    } else {
+        "edit_posts"
+    };
+    if !site.can(cap) {
+        return Vec::new();
+    }
+    let next = format!(
+        "{}?post_type={post_type}",
+        BarSite::admin_url(site, "post-new.php")
+    );
+    assets.prefetch(site, (&[], &EDITOR_PREFETCH_STYLES), &next)
 }
 
 /// `admin_enqueue_scripts`: what every screen enqueues, with this
@@ -527,9 +582,9 @@ fn enqueue(
     let checked = auth_checked(page);
     for style in [
         "colors",
+        "wp-view-transitions-admin",
         "wp-auth-check",
         "wp-commands",
-        "wp-view-transitions-admin",
     ] {
         if checked || style != "wp-auth-check" {
             assets.enqueue_style(style);
@@ -705,13 +760,20 @@ fn head(site: &dyn PageSite, page: &Page) -> Vec<u8> {
     // `admin_url( 'admin-ajax.php', 'relative' )`.
     let ajaxurl = cookie_path(&BarSite::admin_url(site, "admin-ajax.php"));
     let ajaxurl = ajaxurl.strip_suffix('/').unwrap_or(&ajaxurl);
+    let globals = object(vec![
+        ("ajaxurl", text(ajaxurl)),
+        ("pagenow", text(page.id)),
+        ("typenow", text(page.screen.typenow)),
+        ("adminpage", text(&admin_page_class(hook_suffix(page)))),
+        ("thousandsSeparator", text(",")),
+        ("decimalPoint", text(".")),
+        ("isRtl", Value::Int(0)),
+    ]);
     format!(
-        "<!DOCTYPE html>\n<html class=\"wp-toolbar\"\n\tlang=\"en-US\">\n<head>\n<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<title>{}</title>\n<script>\naddLoadEvent = function(func){{if(typeof jQuery!=='undefined')jQuery(function(){{func();}});else if(typeof wpOnload!=='function'){{wpOnload=func;}}else{{var oldonload=wpOnload;wpOnload=function(){{oldonload();func();}}}}}};\nvar ajaxurl = '{}',\n\tpagenow = '{}',\n\ttypenow = '{}',\n\tadminpage = '{}',\n\tthousandsSeparator = ',',\n\tdecimalPoint = '.',\n\tisRtl = 0;\n</script>\n",
+        "<!DOCTYPE html>\n<html class=\"wp-toolbar\"\n\tlang=\"en-US\">\n<head>\n<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<title>{}</title>\n{}{}",
         esc_html(title.as_bytes()),
-        esc_js(ajaxurl),
-        esc_js(page.id),
-        esc_js(page.screen.typenow),
-        esc_js(&admin_page_class(hook_suffix(page))),
+        inline_script(ADD_LOAD_EVENT),
+        inline_script(&format!("Object.assign( window, {} );", json(&globals))),
     )
     .into_bytes()
 }
@@ -770,7 +832,7 @@ fn version_classes(version: &str) -> (String, String) {
 fn body(
     site: &dyn PageSite,
     (page, extras): (&Page, &Extras),
-    color: &str,
+    (color, prefetch): (&str, &str),
     browser: &Browser,
 ) -> String {
     let (branch, version) = version_classes(VERSION.trim());
@@ -815,9 +877,12 @@ fn body(
         ));
     }
     let mut out = format!(
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">{}</head>\n<body class=\"wp-admin wp-core-ui no-js {}\">\n<script>\n\tdocument.body.className = document.body.className.replace('no-js','js');\n</script>\n\n",
-        page.admin_head,
-        esc_attr(classes.as_bytes())
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">{}</head>\n<body class=\"wp-admin wp-core-ui no-js {}\">\n{}",
+        format!("{prefetch}{}", page.admin_head),
+        esc_attr(classes.as_bytes()),
+        inline_script(
+            "document.body.className = document.body.className.replace( 'no-js', 'js' );"
+        ),
     );
     if site.can("customize") {
         let host = |url: String| {
@@ -956,12 +1021,11 @@ fn footer(site: &dyn PageSite, (page, extras): (&Page, &Extras), assets: &mut As
     }
     tail.extend(page.footer_scripts.as_bytes());
     out.push_str(&String::from_utf8_lossy(&tail));
-    if !site.compression_tested() {
-        let nonce = json(&text(&site.nonce("update_can_compress_scripts")));
-        out.push_str(&COMPRESSION.replace("%nonce%", &nonce));
-        out.push('\t');
-    }
-    out.push_str("\n<div class=\"clear\"></div></div><!-- wpwrap -->\n<script>if(typeof wpOnload==='function')wpOnload();</script>\n</body>\n</html>\n");
+    out.push_str("\n<div class=\"clear\"></div></div><!-- wpwrap -->\n");
+    out.push_str(&inline_script(
+        "if ( typeof wpOnload === 'function' ) {\n\twpOnload();\n}",
+    ));
+    out.push_str("</body>\n</html>\n");
     out
 }
 

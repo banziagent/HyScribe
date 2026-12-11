@@ -268,9 +268,6 @@ impl Urls for AnyEmail {
     fn fill(&self, text: &str) -> String {
         self.0.fill(text)
     }
-    fn can_compress_scripts(&self) -> bool {
-        self.0.can_compress_scripts()
-    }
 }
 
 impl Site for AnyEmail {
@@ -291,6 +288,9 @@ impl Site for AnyEmail {
     }
     fn login_url(&self, query: &str) -> String {
         self.0.login_url(query)
+    }
+    fn validate_redirect(&self, location: &[u8], fallback: &[u8]) -> Vec<u8> {
+        self.0.validate_redirect(location, fallback)
     }
     fn user_by_login(&self, _: &[u8]) -> Option<User> {
         None

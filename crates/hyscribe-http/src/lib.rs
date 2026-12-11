@@ -1314,9 +1314,9 @@ async fn page(
         };
         return comment_post::respond(&site, asked).await;
     }
-    // The loaders read only the query, whatever the method, as PHP's do.
+    // The loaders answer 410 whatever the method, as PHP's do.
     if let Some(loader) = loaders::Loader::at(inner.path()).filter(|_| page_method) {
-        return loaders::load(loader, uri.query(), &headers, now() as u64);
+        return loaders::gone(loader);
     }
     if admin::is_admin(inner.path()) && page_method {
         let entry = if inner.path() == "/hs-admin/admin-ajax" {
