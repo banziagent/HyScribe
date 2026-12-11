@@ -315,13 +315,14 @@ async fn saves_write_php_s_rows() {
     check("admin-options-permalink", none, screen, &[], &post, &to).await;
     let general = format!("{HOME}/hs-admin/options-general?updated=true");
     let get = form(&[("adminhash", "0123456789abcdef0123456789abcdef")]);
+    let confirmed = format!("{general}&admin_email_updated=true");
     check(
         "admin-options-adminhash",
         pending,
         options,
         &get,
         &[],
-        &general,
+        &confirmed,
     )
     .await;
     // The old address is told of the change.

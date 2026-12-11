@@ -76,6 +76,7 @@ fn answer(role: &'static str, screen: &str, variant: &str) -> String {
     let browser = Browser {
         user_agent: agent(variant),
         mobile_hint: None,
+        isolated: false,
     };
     let request = crate::tests::request(&canonical, &uri, &browser);
     let site = Role(role);
@@ -175,6 +176,7 @@ fn uploads_follow_the_device() {
         can_upload(&Browser {
             user_agent: agent,
             mobile_hint: None,
+            isolated: false,
         })
     };
     assert!(can(b"iPhone; CPU iPhone OS 6_0 like Mac OS X Mobile"));

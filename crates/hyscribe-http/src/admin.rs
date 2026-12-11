@@ -1659,14 +1659,30 @@ fn screen(
     }
     let canonical =
         String::from_utf8_lossy(&remove_query_arg(&REMOVABLE, url.as_bytes())).into_owned();
+    let raw = String::from_utf8_lossy(&stripslashes(request_uri.as_bytes())).into_owned();
+    let query = raw.split_once('?').map_or("", |(_, query)| query);
+    // `wp_set_up_cross_origin_isolation()`, on the screen's `load-` action.
+    let isolated = isolation_screen(admin, screen, query).filter(|isolated| {
+        // `is_ssl()`: the request's own scheme.
+        let secure = origin.starts_with("https://");
+        let request = hyscribe_admin::isolation::Request {
+            client_side_media: hyscribe_admin::isolation::client_side_media(secure, origin),
+            user_agent: browser.user_agent,
+            can_upload: admin.can("upload_files"),
+            query,
+        };
+        hyscribe_admin::isolation::sends_header(*isolated, &request)
+    });
+    let browser = &Browser {
+        isolated: isolated.is_some(),
+        ..*browser
+    };
     let request = Request {
         canonical: &canonical,
         origin,
         uri: request_uri,
         browser,
     };
-    let raw = String::from_utf8_lossy(&stripslashes(request_uri.as_bytes())).into_owned();
-    let query = raw.split_once('?').map_or("", |(_, query)| query);
     if let Some(response) = extension_screen(admin, screen, query, &request) {
         return Some(response);
     }
@@ -1842,16 +1858,6 @@ fn screen(
         }
         _ => return None,
     };
-    let isolated = isolation_screen(admin, screen, query).filter(|isolated| {
-        let secure = Urls::site_url(admin).starts_with("https://");
-        let request = hyscribe_admin::isolation::Request {
-            client_side_media: hyscribe_admin::isolation::client_side_media(secure, origin),
-            user_agent: browser.user_agent,
-            can_upload: admin.can("upload_files"),
-            query,
-        };
-        hyscribe_admin::isolation::sends_header(*isolated, &request)
-    });
     let mut response = served(admin, answer);
     if isolated.is_some() {
         response.headers_mut().insert(
@@ -1872,6 +1878,26 @@ fn isolation_screen(
     use hyscribe_admin::isolation::Screen;
     match screen {
         "media-new" => Some(Screen::MediaNew),
+        // Where the block editor edits the post: its screen is the editor's
+        // from the load action on.
+        "post" | "post-new" => {
+            let get = hyscribe_phpser::parse_str(query.as_bytes());
+            let post_type = if screen == "post" {
+                let id = get.get_str("post").map_or(0, Value::to_int);
+                u64::try_from(id)
+                    .ok()
+                    .and_then(|id| admin.full_post(id))
+                    .map(|post| post.post_type)
+            } else {
+                Some(match get.get_str("post_type") {
+                    Some(Value::String(kind)) => String::from_utf8_lossy(kind).into_owned(),
+                    _ => "post".into(),
+                })
+            };
+            post_type
+                .filter(|kind| kind == "post" || kind == "page")
+                .map(|_| Screen::Editor)
+        }
         "upload" => {
             let args = LibraryArgs::parse(query)?;
             let grid = hyscribe_admin::media::library_mode(admin, &args) == "grid";
@@ -2285,6 +2311,7 @@ fn answer(site: &Site, asking: &Asking, now: i64, handle: Handle) -> Response {
                 let browser = Browser {
                     user_agent: header("user-agent").unwrap_or_default(),
                     mobile_hint: header("sec-ch-ua-mobile"),
+                    isolated: false,
                 };
                 let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
                 let url = text(&[scheme, &here].concat());

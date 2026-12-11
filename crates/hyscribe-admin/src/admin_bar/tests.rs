@@ -223,6 +223,7 @@ fn agent(user_agent: &[u8]) -> Browser<'_> {
     Browser {
         user_agent,
         mobile_hint: None,
+        isolated: false,
     }
 }
 

@@ -476,7 +476,7 @@ pub(super) fn adminhash<'a>(
                     .for_each(|mail| site.outbox().queue(mail));
                 delete_option(write, "adminhash").await?;
                 delete_option(write, "new_admin_email").await?;
-                redirect = "options-general.php?updated=true";
+                redirect = "options-general.php?updated=true&admin_email_updated=true";
             }
         }
         Ok(Answer::Redirect(admin_url(write, redirect).await?))

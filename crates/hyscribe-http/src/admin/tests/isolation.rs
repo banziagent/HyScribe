@@ -7,6 +7,7 @@
 use sqlx::{Connection as _, Executor as _};
 
 use super::list_search::{hs_uri, loaded};
+use super::saves::tests::hs;
 use super::*;
 
 /// Sets the saved media library mode of user 1, or none.
@@ -44,8 +45,32 @@ fn agent(browser: &str) -> &'static str {
     }
 }
 
-/// The site editor rows HyScribe leaves to PHP.
-const UNPORTED: usize = 6;
+/// The site editor and block widgets rows HyScribe leaves to PHP.
+const UNPORTED: usize = 9;
+
+/// `reference/isolation/scripts.py` over `body`: each opening script tag,
+/// then the text of an inline script that sets the client-side media flags
+/// or the upload pipeline's settings.
+fn script_tags(body: &str) -> String {
+    let mut out = Vec::new();
+    let mut rest = body;
+    while let Some(at) = rest.find("<script") {
+        let tag = &rest[at..];
+        let Some(end) = tag.find('>') else { break };
+        out.push(tag[..=end].to_string());
+        let text = &tag[end + 1..];
+        let close = text.find("</script>").unwrap_or(text.len());
+        let inline = &text[..close];
+        if ["__clientSideMediaProcessing", "__documentIsolationPolicy", "_wpMediaUploadPipelineSettings"]
+            .iter()
+            .any(|name| inline.contains(name))
+        {
+            out.push(inline.to_string());
+        }
+        rest = &text[close..];
+    }
+    out.join("\n")
+}
 
 /// Each screen answers with the header where PHP does, and with the status
 /// it does, for each browser, host, role and saved mode.
@@ -54,7 +79,9 @@ async fn the_isolation_header_is_php_s() {
     let _saves = SAVES.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let golden = include_str!("../../../tests/golden/isolation.tsv");
-    let (mut compared, mut unported) = (0, 0);
+    let scripts = include_str!("../../../tests/golden/isolation-scripts.tsv");
+    let (mut compared, mut unported, mut scripted) = (0, 0, 0);
+    let mut failures = Vec::new();
     for role in [
         "administrator",
         "editor",
@@ -83,7 +110,10 @@ async fn the_isolation_header_is_php_s() {
             // answers 501 and PHP serves it, so there is no response to carry
             // the header.
             if response.status().as_u16() == 501 {
-                assert!(f[0].starts_with("site-editor.php"), "{role} {line}");
+                assert!(
+                    f[0].starts_with("site-editor.php") || f[0].starts_with("widgets.php"),
+                    "{role} {line}"
+                );
                 unported += 1;
                 continue;
             }
@@ -94,8 +124,42 @@ async fn the_isolation_header_is_php_s() {
             assert_eq!(ours, f[6], "{role} {line}");
             assert_eq!(response.status().as_u16().to_string(), f[5], "{role} {line}");
             compared += 1;
+            // The script tags of the pages that carry the upload pipeline.
+            let wanted = scripts.lines().find(|row| {
+                let g: Vec<&str> = row.split('\t').collect();
+                g[..5] == f[..5]
+            });
+            if let (Some(row), 200) = (wanted, response.status().as_u16()) {
+                let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                let ours = script_tags(&String::from_utf8_lossy(&body));
+                let php = String::from_utf8(hyscribe_testkit::unhex(row.split('\t').nth(5).unwrap()))
+                    .unwrap();
+                scripted += 1;
+                if ours != hs(&php) {
+                    failures.push(format!("{role} {}: {}", f[0], diff(&hs(&php), &ours)));
+                }
+            }
         }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(scripted > 40, "{scripted}");
     assert_eq!(compared + unported, golden.lines().count());
-    assert_eq!((compared, unported), (41 - UNPORTED, UNPORTED));
+    assert_eq!(unported, UNPORTED);
+}
+
+/// The first lines two script lists differ at.
+fn diff(php: &str, ours: &str) -> String {
+    let (php, ours): (Vec<&str>, Vec<&str>) = (php.lines().collect(), ours.lines().collect());
+    let at = php
+        .iter()
+        .zip(&ours)
+        .position(|(a, b)| a != b)
+        .unwrap_or(php.len().min(ours.len()));
+    format!(
+        "line {at}\n  php:  {:?}\n  ours: {:?}",
+        php.get(at),
+        ours.get(at)
+    )
 }

@@ -7,7 +7,8 @@
 # crates/hyscribe-http/tests/golden/isolation.tsv:
 #   the case's five columns<TAB>status<TAB>the header's value or -
 # The user's saved media library mode is set in the database before each
-# case and deleted after the run. Needs reference/default-install/php.sh up
+# case and deleted after the run. isolation-scripts.tsv beside it keeps each 200
+# answer's script tags (reference/isolation/scripts.py), with the pipeline's. Needs reference/default-install/php.sh up
 # over a fresh db.sh up (the block theme of the fixture); take both down after.
 set -euo pipefail
 BASE="${HYSCRIBE_PHP_URL:-http://127.0.0.1:8081}"
@@ -16,11 +17,13 @@ NAME="${HYSCRIBE_PHP_CONTAINER:-hyscribe-default-install-php}"
 DB="${HYSCRIBE_DB_CONTAINER:-hyscribe-default-install-db}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/crates/hyscribe-http/tests/golden/isolation.tsv"
+SCRIPTS="$ROOT/crates/hyscribe-http/tests/golden/isolation-scripts.tsv"
+BODY=$(mktemp)
 MU=/var/www/html/wp-content/mu-plugins
 HEAD=$(mktemp)
 sql() { "$DOCKER" exec -i "$DB" mariadb -uroot -preference-only wordpress; }
 cleanup() {
-  rm -f "$HEAD"
+  rm -f "$HEAD" "$BODY"
   echo "DELETE FROM wp_usermeta WHERE meta_key = 'wp_media_library_mode';" | sql
   "$DOCKER" exec "$NAME" rm -f "$MU/hyscribe-as-role.php"
   "$ROOT/reference/admin-look/look.sh" remove || true
@@ -37,14 +40,18 @@ agent() {
   esac
 }
 : > "$OUT"
+: > "$SCRIPTS"
 grep -v '^#' "$ROOT/reference/isolation/cases.list" | while IFS=$'\t' read -r path role host browser stored; do
   echo "DELETE FROM wp_usermeta WHERE meta_key = 'wp_media_library_mode';" | sql
   if [ "$stored" != - ]; then
     echo "INSERT INTO wp_usermeta (user_id, meta_key, meta_value) VALUES (1, 'wp_media_library_mode', '$stored');" | sql
   fi
-  status=$(curl -s -o /dev/null -D "$HEAD" -w '%{http_code}' -H "Host: $host" -A "$(agent "$browser")" \
+  status=$(curl -s -o "$BODY" -D "$HEAD" -w '%{http_code}' -H "Host: $host" -A "$(agent "$browser")" \
     -b "hyscribe_role=$role" "$BASE/wp-admin/$path")
   value=$(grep -i '^document-isolation-policy:' "$HEAD" | cut -d' ' -f2- | tr -d '\r' || true)
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$path" "$role" "$host" "$browser" "$stored" "$status" "${value:--}" >> "$OUT"
+  if [ "$status" = 200 ]; then
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$path" "$role" "$host" "$browser" "$stored" "$(python3 -I "$ROOT/reference/isolation/scripts.py" < "$BODY" | xxd -p | tr -d '\n')" >> "$SCRIPTS"
+  fi
 done
 wc -l "$OUT"

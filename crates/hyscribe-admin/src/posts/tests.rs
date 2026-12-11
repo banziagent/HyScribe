@@ -147,6 +147,7 @@ fn the_page_is_php_s() {
             &crate::admin_bar::Browser {
                 user_agent: b"Mozilla/5.0 (X11; Linux x86_64)",
                 mobile_hint: None,
+                isolated: false,
             },
         ));
         assert!(ours == php, "{role}: {}", first_difference(&php, &ours));
@@ -276,6 +277,7 @@ fn variants_are_php_s() {
             &crate::admin_bar::Browser {
                 user_agent: b"Mozilla/5.0 (X11; Linux x86_64)",
                 mobile_hint: None,
+                isolated: false,
             },
         );
         let (php, ours) = match recorded.strip_prefix("302\t") {
@@ -317,6 +319,7 @@ fn subscribers_may_not_list_posts() {
         &crate::admin_bar::Browser {
             user_agent: b"Mozilla/5.0 (X11; Linux x86_64)",
             mobile_hint: None,
+            isolated: false,
         },
     );
     assert!(matches!(page, Some(Answer::Denied(_))));
@@ -704,6 +707,7 @@ fn nothing_to_filter_shows_no_filter_button() {
         &crate::admin_bar::Browser {
             user_agent: b"Mozilla/5.0 (X11; Linux x86_64)",
             mobile_hint: None,
+            isolated: false,
         },
     ));
     assert!(page.contains("No pages found in Trash."));
@@ -732,6 +736,7 @@ fn a_form_sent_back_is_redirected() {
     let browser = crate::admin_bar::Browser {
         user_agent: b"Mozilla/5.0 (X11; Linux x86_64)",
         mobile_hint: None,
+        isolated: false,
     };
     let uri = "/hs-admin/edit?s=a\\'b&_wpnonce=n&_wp_http_referer=%2Fhs-admin%2Fedit&action=-1";
     let args = ListArgs {

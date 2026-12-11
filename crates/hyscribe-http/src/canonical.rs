@@ -7,8 +7,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use axum::http::Uri;
+use axum::http::{StatusCode, Uri, header};
+use axum::response::IntoResponse as _;
 use hyscribe_model::PostQuery;
+use hyscribe_model::hooks::apply_filters;
 use hyscribe_phpser::{Value, add_query_values, parse_str, rawurlencode_deep, remove_query_arg};
 use hyscribe_render::permalinks;
 use hyscribe_render::site::{Archive, Taxonomy};
@@ -276,4 +278,61 @@ async fn in_category(site: &Arc<Site>, post_id: u64, path: Option<&String>) -> b
 pub(crate) fn strip_index(path: &str) -> Option<String> {
     let head = path.trim_end_matches('/').strip_suffix("/index.php")?;
     Some(format!("{head}/"))
+}
+
+/// `wp_redirect_admin_locations()`: under pretty permalinks, a 404 for a
+/// shorthand of the admin or the login (`/admin`, `/login`), or, as of
+/// WordPress 7.2, for `/.well-known/change-password`, goes there with a 302, at hs-admin's and hs-login's addresses.
+/// The well-known address is at the root of the origin, whatever the folder
+/// of the site, and goes to `wp_change_password_url`, the profile by default.
+pub(crate) fn admin_locations(site: &Site, original: &Uri, outcome: Outcome) -> Outcome {
+    let Outcome::Page(page) = &outcome else {
+        return outcome;
+    };
+    if !page.request.not_found || !site.permalinks().pretty() {
+        return outcome;
+    }
+    let requested = original.path_and_query().map_or("", |p| p.as_str());
+    let requested = requested.trim_end_matches(['/', '\\']);
+    let siteurl = site.option("siteurl");
+    let siteurl = siteurl.trim_end_matches('/');
+    let (home, folder) = (
+        permalinks::home_path(&site.home).trim_end_matches('/'),
+        permalinks::home_path(siteurl).trim_end_matches('/'),
+    );
+    let at = |base: &str, name: &str| format!("{base}/{name}");
+    let admins = [
+        at(home, "wp-admin"),
+        at(home, "dashboard"),
+        at(home, "admin"),
+        at(folder, "dashboard"),
+        at(folder, "admin"),
+    ];
+    let logins = [
+        at(home, "wp-login.php"),
+        at(home, "login.php"),
+        at(home, "login"),
+        at(folder, "login"),
+    ];
+    let location = if admins.iter().any(|admin| admin == requested) {
+        format!("{siteurl}/hs-admin/")
+    } else if logins.iter().any(|login| login == requested) {
+        format!("{siteurl}/hs-login")
+    } else if requested == "/.well-known/change-password" {
+        let profile = format!("{siteurl}/hs-admin/profile").into_bytes();
+        let url = apply_filters("wp_change_password_url", profile, &[]);
+        if hyscribe_phpser::is_empty_string(&url) {
+            return outcome;
+        }
+        crate::redirect::wp_safe_redirect(site, &url, &format!("{siteurl}/hs-admin/"))
+    } else {
+        return outcome;
+    };
+    Outcome::Answered(
+        (
+            StatusCode::FOUND,
+            [(header::LOCATION, crate::sent_location(&location))],
+        )
+            .into_response(),
+    )
 }

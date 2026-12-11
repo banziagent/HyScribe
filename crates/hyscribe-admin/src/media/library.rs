@@ -981,7 +981,7 @@ fn grid(
         "media-grid",
         format!("var _wpMediaGridSettings = {{\"adminUrl\":{admin},\"queryVars\":{vars}}};"),
     ));
-    let mut scripts = MEDIA_SCRIPTS.to_vec();
+    let mut scripts = super::with_frame_upload(request.browser, &MEDIA_SCRIPTS);
     scripts.extend(["media-grid", "media"]);
     let page = Page {
         screen: Screen {
@@ -1011,7 +1011,23 @@ fn grid(
         origin: request.origin,
         view: None,
     };
-    page_answer(site, &page, request)
+    let pipeline = request
+        .browser
+        .isolated
+        .then(|| super::upload_pipeline_script(site, false));
+    let more = |assets: &mut crate::assets::Assets| {
+        if let Some(script) = &pipeline {
+            assets.add_inline_script("media-upload-pipeline", "before", script);
+        }
+    };
+    let extras = crate::page::Extras {
+        assets: Some(&more),
+        ..crate::page::Extras::default()
+    };
+    crate::page::admin_page_with(site, &page, request.browser, &extras).map_or(
+        Answer::Denied("Sorry, you are not allowed to access this page."),
+        Answer::Page,
+    )
 }
 
 fn page_answer(site: &dyn MediaSite, page: &Page, request: &Request) -> Answer {

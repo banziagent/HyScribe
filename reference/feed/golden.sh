@@ -6,7 +6,8 @@
 # post 1 changed inside a rolled back transaction (feed.tsv), and the posts
 # feeds over HTTP with conditional requests (feeds-http.tsv). Needs the
 # default install oracle running (reference/default-install/db.sh up, then
-# php.sh up); feeds write nothing.
+# php.sh up); feeds write nothing. namespaces-golden.php records
+# wp_feed_namespaces() under each filter answer it lists (feed-namespaces.tsv).
 set -euo pipefail
 
 DOCKER="${DOCKER:-docker}"
@@ -77,3 +78,7 @@ wc -l "$HTTP"
 COMMENTS="$ROOT/crates/hyscribe-render/tests/golden/comment-feeds.tsv"
 "$DOCKER" exec -i "$NAME" php < "$ROOT/reference/feed/comments-golden.php" > "$COMMENTS"
 wc -l "$COMMENTS"
+
+NAMESPACES="$ROOT/crates/hyscribe-render/tests/golden/feed-namespaces.tsv"
+"$DOCKER" exec -i "$NAME" php < "$ROOT/reference/feed/namespaces-golden.php" > "$NAMESPACES"
+wc -l "$NAMESPACES"

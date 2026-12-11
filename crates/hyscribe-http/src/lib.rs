@@ -1674,7 +1674,7 @@ async fn outcome(
     } else {
         match redirected(site, outcome, (10, i32::MAX), sent()) {
             ControlFlow::Break(answered) => return Ok((answered, Vec::new())),
-            ControlFlow::Continue(outcome) => outcome,
+            ControlFlow::Continue(outcome) => canonical::admin_locations(site, original, outcome),
         }
     };
     let outcome = robots(site, query, sitemaps::serve(site, query, outcome).await?);

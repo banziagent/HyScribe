@@ -36,6 +36,9 @@ $hyscribe_options = array(
 		'new_admin_email'    => 'new<b>@example.test',
 		'timezone_string'    => 'America/New_York',
 	),
+	's1pending'  => array(
+		'new_admin_email' => 'pending@example.test',
+	),
 	's1offset'   => array(
 		'timezone_string' => '',
 		'gmt_offset'      => '-5.5',

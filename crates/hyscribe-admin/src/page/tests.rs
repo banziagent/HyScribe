@@ -349,6 +349,7 @@ fn phones_and_ipv6_hosts() {
     let phone = Browser {
         user_agent: b"Android",
         mobile_hint: None,
+        isolated: false,
     };
     let html = admin_page(&site(), &page(&[], "", ""), &phone).unwrap();
     assert!(html.contains(" locale-en-us mobile no-customize-support "));

@@ -3125,11 +3125,16 @@ async fn pretty_pages_match_php() {
             continue;
         }
         let redirected = fields[2].starts_with('3') || reply.status.is_redirection();
-        if redirected && (reply.status.as_str() != fields[2] || location != fields[3]) {
+        // The admin and the login under HyScribe's names.
+        let expected = fields[3]
+            .replace("/wp-admin/profile.php", "/hs-admin/profile")
+            .replace("/wp-admin/", "/hs-admin/")
+            .replace("/wp-login.php", "/hs-login");
+        if redirected && (reply.status.as_str() != fields[2] || location != expected) {
             redirects.push(format!("{} {path} {}/{location}", fields[0], fields[3]));
             continue;
         }
-        if reply.status.as_str() != fields[2] || location != fields[3] || body != php {
+        if reply.status.as_str() != fields[2] || location != expected || body != php {
             let ours = &body;
             let at = ours
                 .bytes()
@@ -4407,4 +4412,65 @@ async fn bare_501s_are_explained() {
         assert_eq!(got.map(|kind| kind.to_str().unwrap()), kind, "{uri}");
         assert_eq!(reply.body, body, "{uri}");
     }
+}
+
+/// `wp_redirect_admin_locations()` at `path` of a 404 under pretty
+/// permalinks, with `wp_change_password_url` answering `answer` if given:
+/// the status and `Location` of the answer, `None` when the page stays.
+async fn admin_location(path: &str, answer: Option<&[u8]>) -> Option<(u16, String)> {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), b"/%postname%/".to_vec());
+    site.build_rewriter();
+    let answers: Vec<(&str, Value)> = answer
+        .map(|url| ("wp_change_password_url", Value::String(url.to_vec())))
+        .into_iter()
+        .collect();
+    let uri: Uri = path.parse().unwrap();
+    let (outcome, _) = hyscribe_testkit::hooks::recorded(&answers, || {
+        let page = not_found(&site, false);
+        canonical::admin_locations(&site, &uri, Outcome::Page(Box::new(page)))
+    });
+    match outcome {
+        Outcome::Answered(response) => Some((
+            response.status().as_u16(),
+            response.headers()["location"].to_str().unwrap().to_string(),
+        )),
+        _ => None,
+    }
+}
+
+/// The 7.2 address password managers use to find the change password page,
+/// at the root of the origin, goes to the profile or where the filter says;
+/// a location off the site falls back to the dashboard.
+#[tokio::test]
+async fn change_password_address_redirects() {
+    let profile = "http://127.0.0.1:8081/hs-admin/profile";
+    let well_known = "/.well-known/change-password";
+    assert_eq!(
+        admin_location(well_known, None).await,
+        Some((302, profile.into()))
+    );
+    assert_eq!(
+        admin_location("/.well-known/change-password/", None).await,
+        Some((302, profile.into()))
+    );
+    assert_eq!(admin_location("/.well-known/other", None).await, None);
+    assert_eq!(admin_location("/nowhere", None).await, None);
+    assert_eq!(
+        admin_location(well_known, Some(b"/account/password")).await,
+        Some((302, "/account/password".into()))
+    );
+    assert_eq!(
+        admin_location(well_known, Some(b"http://example.test/x")).await,
+        Some((302, "http://127.0.0.1:8081/hs-admin/".into()))
+    );
+    assert_eq!(admin_location(well_known, Some(b"")).await, None);
+    assert_eq!(
+        admin_location("/admin", None).await,
+        Some((302, "http://127.0.0.1:8081/hs-admin/".into()))
+    );
+    assert_eq!(
+        admin_location("/login/", None).await,
+        Some((302, "http://127.0.0.1:8081/hs-login".into()))
+    );
 }

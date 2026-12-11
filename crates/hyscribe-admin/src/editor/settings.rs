@@ -46,7 +46,7 @@ fn list(items: impl IntoIterator<Item = Value>) -> Value {
 }
 
 /// `get_allowed_mime_types()`: htm, html and js only with `unfiltered_html`.
-fn allowed_mime_types(unfiltered: bool) -> Value {
+pub(crate) fn allowed_mime_types(unfiltered: bool) -> Value {
     static TYPES: OnceLock<Value> = OnceLock::new();
     let types = TYPES.get_or_init(|| json_decode(MIME_TYPES).unwrap_or_default());
     let added = |key: &Key| match key.to_php_string().as_slice() {

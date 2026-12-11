@@ -1,0 +1,1 @@
+<!-- wp:query {"queryId":0,"query":{"perPage":1,"inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-excerpt {"excerptLength":20} /--><!-- /wp:post-template --></div><!-- /wp:query --><!-- wp:paragraph --><p>Footnoted text<sup data-fn="a" class="fn"><a href="#a" id="a-link">1</a></sup> and more words after it.</p><!-- /wp:paragraph -->ÿÿ

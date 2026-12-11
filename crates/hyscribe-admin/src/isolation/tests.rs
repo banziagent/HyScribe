@@ -56,6 +56,7 @@ fn a_user_who_cannot_upload_is_not_isolated() {
     for screen in [
         Screen::MediaNew,
         Screen::Library { grid: true },
+        Screen::Editor,
         Screen::SiteEditor { block_theme: true },
     ] {
         assert!(sends_header(screen, &request("")), "{screen:?}");
@@ -92,6 +93,14 @@ fn the_site_editor_is_not_isolated_for_a_page_builder() {
     assert!(!sends_header(block, &request("action=elementor")));
     assert!(!sends_header(block, &request("action=")));
     assert!(!sends_header(block, &request("action[]=edit")));
+}
+
+#[test]
+fn the_post_editor_is_not_isolated_for_a_page_builder() {
+    assert!(sends_header(Screen::Editor, &request("post=1")));
+    assert!(sends_header(Screen::Editor, &request("post=1&action=edit")));
+    assert!(!sends_header(Screen::Editor, &request("post=1&action=other")));
+    assert!(!sends_header(Screen::Editor, &request("action=")));
 }
 
 #[test]

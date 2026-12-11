@@ -641,7 +641,7 @@ fn enqueue(
     let secure_site = Urls::site_url(site).starts_with("https://");
     // `wp_set_client_side_media_processing_flag()`, `admin_init`'s: in a
     // secure context, and under isolation for Chromium 137 and later.
-    if crate::isolation::client_side_media(secure_site, page.origin) {
+    if crate::isolation::client_side_media(page.origin.starts_with("https://"), page.origin) {
         let mut flags = vec!["window.__clientSideMediaProcessing = true;".to_string()];
         if crate::isolation::supported(browser.user_agent) {
             flags.push("window.__documentIsolationPolicy = true;".into());

@@ -30,6 +30,8 @@ pub enum Screen {
         /// Whether the library shows its grid.
         grid: bool,
     },
+    /// `post.php` and `post-new.php` of a post type the block editor edits.
+    Editor,
     /// `site-editor.php`.
     SiteEditor {
         /// `wp_is_block_theme()`.
@@ -76,7 +78,7 @@ pub fn sends_header(screen: Screen, request: &Request<'_>) -> bool {
         Screen::MediaNew | Screen::Library { grid: true }
     );
     match screen {
-        Screen::MediaNew | Screen::Library { grid: true } => {}
+        Screen::MediaNew | Screen::Library { grid: true } | Screen::Editor => {}
         Screen::Library { grid: false } => return false,
         // The classic theme's home route shows the site in a frame whose
         // document the editor must reach.
