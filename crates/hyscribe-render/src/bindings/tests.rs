@@ -198,3 +198,73 @@ fn bindings_match_php() {
     );
     assert_eq!(lines.len(), 130);
 }
+
+/// Every case of `reference/ipsum/golden.sh`'s bindings: Ipsum's
+/// `ipsum/comments-cta` source over posts that take comments, have some,
+/// are closed, and carry titles of every shape.
+#[test]
+fn ipsum_comments_cta_matches_php() {
+    use crate::site::Request;
+    use crate::template::Renderer;
+    use crate::theme::load;
+
+    let golden = include_str!("../../tests/golden/ipsum-bindings.tsv");
+    let mut site = Inserted {
+        install: crate::fixture::DefaultInstall {
+            home: b"http://127.0.0.1:8081".to_vec(),
+        },
+        posts: Vec::new(),
+        meta: Vec::new(),
+        terms: Vec::new(),
+    };
+    let lines: Vec<Vec<&str>> = golden.lines().map(|l| l.split('\t').collect()).collect();
+    for f in lines.iter().filter(|f| f[0] == "post") {
+        site.posts.push(hyscribe_model::Post {
+            id: f[1].parse().unwrap(),
+            post_type: f[2].into(),
+            status: f[3].into(),
+            password: unhex(f[4]),
+            title: unhex(f[5]),
+            comment_status: f[6].into(),
+            comment_count: f[7].parse().unwrap(),
+            date: f[8].into(),
+            date_gmt: f[9].into(),
+            name: unhex(f[10]),
+            ..Default::default()
+        });
+    }
+    let theme = load("ipsum", None);
+    let render = |theme: &crate::theme::Theme, f: &[&str]| {
+        let id: u64 = f[1].parse().unwrap();
+        let request = Request {
+            post: (id > 0).then_some(id),
+            ..Default::default()
+        };
+        Renderer::new(theme, &site, &request).render(&unhex(f[2]))
+    };
+    let mut failures = Vec::new();
+    for f in lines.iter().filter(|f| f[0] == "render") {
+        let (ours, php) = (render(&theme, f), unhex(f[3]));
+        if ours != php {
+            failures.push(format!(
+                "{}\n  php:  {}\n  ours: {}",
+                text(f[2]),
+                String::from_utf8_lossy(&php),
+                String::from_utf8_lossy(&ours)
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    // Only Ipsum registers the source: under another theme the block keeps
+    // its own content.
+    let other = load("twentytwentyfive", None);
+    let talked = lines.iter().find(|f| f[0] == "render" && f[1] == "20");
+    let ours = render(&other, talked.unwrap());
+    assert!(String::from_utf8_lossy(&ours).contains(">Original<"));
+    assert_eq!(lines.len(), 43);
+}

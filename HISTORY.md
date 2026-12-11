@@ -2,6 +2,13 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: Ipsum, WordPress 7.2's default theme
+
+- A site without a theme of its own is served with Ipsum (`theme::default_theme()`, `DEFAULT`); Twenty Twenty-Five stays embedded for the sites upgraded from 7.0 and 7.1, which keep it
+- What Ipsum's `functions.php` does in code is ported: its block bindings source `ipsum/comments-cta` (the comments link, "Join the conversation" or "Be the first to comment" with the post title for screen readers, nothing when comments are closed), the Search block's ARIA label support from its `block_type_metadata` filter, and its sidebar template types from `default_template_types`; the source and the types exist only while the theme registering them is active
+- The theme export now carries the block types a theme's filter changes and the `html5` types its support lists (`navigation-widgets` for Ipsum), so `current_theme_supports( 'html5', 'navigation-widgets' )` answers as PHP does; the four bundled themes and the fixture child were exported again, which also corrects the site address in the patterns of Twenty Twenty-Five and Twenty Twenty-Four
+- Recorded from PHP 7.2 with Ipsum active: its pages over the default install and the Theme Test Data, its theme, template, template part and block type routes, its files, the theme supports, the Search block, the comments source, and its variant of the Themes screen, the Dashboard, the site editor and Site Health
+
 ## 2026-12-11: The Interactivity API's each and router region directives
 
 - `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed

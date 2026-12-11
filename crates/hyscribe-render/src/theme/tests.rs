@@ -404,8 +404,11 @@ fn the_editor_s_own_styles_follow_the_theme() {
         "/wp-content/themes/twentytwentyfour/assets/css/button-outline.css"
     );
     assert_eq!(*version, "1.7");
-    assert!(!four.has_editor_style());
-    assert!(load("twentytwentyfive", None).has_editor_style());
+    assert!(four.editor_style_files().is_empty());
+    assert_eq!(
+        load("twentytwentyfive", None).editor_style_files(),
+        ["assets/css/editor-style.css"]
+    );
     assert_eq!(
         load("twentytwentythree", None).editor_styles(),
         [] as [(&str, String, &str); 0]
@@ -568,4 +571,84 @@ fn a_child_theme_serves_its_own_files() {
     assert!(theme_file(CHILD, "patterns.json").is_none());
     assert_eq!(load(CHILD, None).name(), "HyScribe Fixture Child");
     assert!(screen_entry(CHILD).is_some());
+}
+
+/// Ipsum is the default theme: a site without a theme of its own is served
+/// with it, and Twenty Twenty-Five stays embedded for the sites upgraded
+/// from 7.0 and 7.1.
+#[test]
+fn ipsum_is_the_default_theme() {
+    assert_eq!(DEFAULT, "ipsum");
+    assert_eq!(default_theme().slug(), "ipsum");
+    assert_eq!(twentytwentyfive().slug(), "twentytwentyfive");
+    assert_eq!(load("not-a-theme", None).slug(), "ipsum");
+}
+
+/// What a theme's `default_template_types` filter adds is listed after
+/// core's, and a type the filter leaves alone is core's.
+#[test]
+fn a_theme_adds_template_types() {
+    let ipsum = default_theme();
+    let types = ipsum.default_template_types();
+    let slugs: Vec<&[u8]> = types.iter().map(|(slug, _, _)| slug.as_slice()).collect();
+    assert_eq!(slugs.len(), 28);
+    assert_eq!(slugs[26..], [&b"index-sidebar"[..], b"archive-sidebar"]);
+    let (_, title, description) = &types[26];
+    assert_eq!(title, b"Index Sidebar");
+    assert!(description.starts_with(b"Displays the latest posts beside a sidebar"));
+    let own = crate::template_types::theme_default_type(&ipsum, b"archive-sidebar");
+    assert_eq!(own.unwrap().0, b"All Archives Sidebar");
+    let core = crate::template_types::theme_default_type(&ipsum, b"page");
+    assert_eq!(core.unwrap().0, b"Pages");
+    // Twenty Twenty-Five adds none.
+    let five = twentytwentyfive();
+    assert!(crate::template_types::theme_default_type(&five, b"index-sidebar").is_none());
+    assert_eq!(five.default_template_types().len(), 26);
+}
+
+/// The block types a theme's `block_type_metadata` filter changes: Ipsum
+/// turns on the Search block's ARIA label, no other theme does, and an
+/// export naming a block that is not registered changes nothing.
+#[test]
+fn a_theme_changes_block_types() {
+    let aria = |theme: &Theme| {
+        let search = theme.block_type("core/search").unwrap();
+        (
+            search.supports.get_str("ariaLabel").cloned(),
+            search.attributes.iter().any(|(key, _)| *key == Key::String(b"ariaLabel".to_vec())),
+        )
+    };
+    assert_eq!(aria(&default_theme()), (Some(Value::Bool(true)), true));
+    assert_eq!(aria(&twentytwentyfive()), (None, false));
+    assert!(default_theme().block_type("nope/nope").is_none());
+    let changed = filtered_block_types(br#"{"block_types":{"nope/nope":{},"core/search":{}}}"#);
+    assert_eq!(changed.len(), 1);
+    // Fields it does not name stay the registry's.
+    let search = &changed["core/search"];
+    let core = crate::registry::block_type("core/search").unwrap();
+    assert_eq!(search.supports, core.supports);
+    assert_eq!(search.attributes, core.attributes);
+    assert!(filtered_block_types(b"{}").is_empty());
+}
+
+/// A theme's editor stylesheets are those it names, `style.css` first for
+/// Ipsum, and a child theme finds a parent's file as `get_theme_file_path()`
+/// does.
+#[test]
+fn editor_stylesheets_are_the_themes_files() {
+    let ipsum = default_theme();
+    assert_eq!(
+        ipsum.editor_style_files(),
+        ["style.css", "assets/css/editor-style.css"]
+    );
+    let css = ipsum.file_bytes("assets/css/editor-style.css").unwrap();
+    assert!(css.starts_with(b"/*\n * Editor-only overrides."));
+    assert!(ipsum.file_bytes("nope.css").is_none());
+    // The fixture child has no editor stylesheet of its own, its parent has.
+    let child = load(CHILD, None);
+    let parents = child.file_bytes("assets/css/editor-style.css");
+    let five = twentytwentyfive();
+    assert!(parents.is_some());
+    assert_eq!(parents, five.file_bytes("assets/css/editor-style.css"));
+    assert!(child.file_bytes("assets/images/child-mark.png").is_some());
 }

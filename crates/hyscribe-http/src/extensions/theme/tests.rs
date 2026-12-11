@@ -2947,6 +2947,7 @@ fn theme_supports_are_php_s() {
     let rows: Vec<Vec<&str>> = rows.map(Iterator::collect).collect();
     let (mut answered, mut refused) = (0, Vec::new());
     let themes = [
+        "ipsum",
         "twentytwentyfive",
         "twentytwentyfour",
         "twentytwentythree",
@@ -3085,12 +3086,14 @@ fn theme_supports_follow_the_setup() {
     // An embedded theme answers first; its logo's arguments are not exported.
     lock(&theme.0).embedded = Some(Embedded {
         features: vec!["custom-logo".into(), "html5".into()],
+        html5: vec!["script".into(), "navigation-widgets".into()],
         formats: Vec::new(),
     });
     assert_eq!(supports(&theme, &["custom-logo"]), yes);
     assert_eq!(supports(&theme, &["custom-logo", "width"]), unserved);
     assert_eq!(supports(&theme, &["html5", "script"]), yes);
-    assert_eq!(supports(&theme, &["html5", "navigation-widgets"]), no);
+    assert_eq!(supports(&theme, &["html5", "navigation-widgets"]), yes);
+    assert_eq!(supports(&theme, &["html5", "gallery"]), no);
     assert_eq!(supports(&theme, &["post-formats", "aside"]), no);
     assert_eq!(supports(&theme, &["align-wide"]), no);
 }

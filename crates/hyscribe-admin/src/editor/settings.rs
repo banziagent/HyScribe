@@ -18,7 +18,6 @@ const MIME_TYPES: &[u8] = include_bytes!("../../../../wordpress/wp-includes/mime
 /// The default editor styles of `get_default_block_editor_settings()`, which
 /// WordPress 7.2 holds in the function itself.
 const DEFAULT_EDITOR_STYLES: &str = "body{font-family:-apple-system,system-ui,\"Segoe UI\",Roboto,Oxygen-Sans,Ubuntu,Cantarell,\"Helvetica Neue\",sans-serif;font-size:18px;line-height:1.5;--wp--style--block-gap:2em}p{line-height:1.8}";
-const EDITOR_STYLE: &str = "assets/css/editor-style.css";
 
 /// An ordered PHP array, whose keys keep their place when set again.
 #[derive(Default)]
@@ -172,27 +171,21 @@ fn styles(site: &dyn PostsSite) -> Value {
         "user",
         true,
     ));
-    // `get_block_editor_theme_styles()`: the stylesheet `add_editor_style()` names.
-    if !site.active_theme().has_editor_style() {
-        styles.extend(duotone_styles(global.settings()));
-        return list(styles);
+    // `get_block_editor_theme_styles()`: the stylesheets `add_editor_style()`
+    // names, those of the theme's files.
+    let theme = site.active_theme();
+    let site_url = crate::assets::Urls::site_url(site);
+    for file in theme.editor_style_files() {
+        let Some(css) = theme.file_bytes(&file) else {
+            continue;
+        };
+        styles.push(object(vec![
+            ("css", Value::String(css.to_vec())),
+            ("baseURL", text(&theme.file_uri(&site_url, &file))),
+            ("__unstableType", text("theme")),
+            ("isGlobalStyles", Value::Bool(false)),
+        ]));
     }
-    let file = format!(
-        "wp-content/themes/{}/{EDITOR_STYLE}",
-        site.active_theme().slug()
-    );
-    let css = hyscribe_render::theme::theme_file(site.active_theme().slug(), EDITOR_STYLE)
-        .unwrap_or_default()
-        .1;
-    styles.push(object(vec![
-        ("css", Value::String(css.to_vec())),
-        (
-            "baseURL",
-            text(&format!("{}/{file}", crate::assets::Urls::site_url(site))),
-        ),
-        ("__unstableType", text("theme")),
-        ("isGlobalStyles", Value::Bool(false)),
-    ]));
     styles.extend(duotone_styles(global.settings()));
     list(styles)
 }

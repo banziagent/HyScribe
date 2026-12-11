@@ -7,7 +7,8 @@ use hyscribe_auth::caps::post_type_exists;
 use hyscribe_model::Post;
 use hyscribe_phpser::{Key, Value, add_query_arg, is_empty_string, remove_query_arg};
 use hyscribe_render::post::POST_FORMATS;
-use hyscribe_render::template_types::{DEFAULT_TYPES, default_type};
+use hyscribe_render::template_types::{DEFAULT_TYPES, theme_default_type};
+use hyscribe_render::theme::Theme;
 
 use crate::assets::{Assets, Urls};
 use crate::editor::form::block_scripts;
@@ -92,14 +93,23 @@ fn redirection<'a>(get: &dyn Fn(&str) -> Option<&'a str>, uri: &str) -> String {
 }
 
 /// `$indexed_template_types`: `get_default_block_template_types()` as a
-/// list, each with its slug.
-fn template_types() -> Value {
+/// list, each with its slug, as the theme's `default_template_types` filter
+/// leaves it.
+fn template_types(theme: &Theme) -> Value {
     let formats = POST_FORMATS
         .iter()
         .map(|(format, _)| format!("taxonomy-post_format-post-format-{format}"));
     let slugs = DEFAULT_TYPES.iter().map(|(slug, _, _)| slug.to_string());
-    let types = slugs.chain(formats).map(|slug| {
-        let (title, description) = default_type(slug.as_bytes()).unwrap_or_default();
+    let core: Vec<String> = slugs.chain(formats).collect();
+    let added = theme
+        .default_template_types()
+        .into_iter()
+        .map(|(slug, _, _)| String::from_utf8_lossy(&slug).into_owned())
+        .filter(|slug| !core.contains(slug));
+    let all: Vec<String> = core.iter().cloned().chain(added).collect();
+    let types = all.into_iter().map(|slug| {
+        let (title, description) =
+            theme_default_type(theme, slug.as_bytes()).unwrap_or_default();
         object(vec![
             ("title", Value::String(title)),
             ("description", Value::String(description)),
@@ -116,12 +126,16 @@ fn list(items: impl Iterator<Item = Value>) -> Value {
 /// `$custom_settings` for the bundled block theme, with the site's URL and
 /// its `posts_per_page`; `styles` keeps its place for the value
 /// `get_block_editor_settings()` sets.
-pub fn custom_settings(site_url: &str, posts_per_page: Vec<u8>) -> Vec<(&'static str, Value)> {
+pub fn custom_settings(
+    site_url: &str,
+    posts_per_page: Vec<u8>,
+    theme: &Theme,
+) -> Vec<(&'static str, Value)> {
     vec![
         ("siteUrl", page_text(site_url)),
         ("postsPerPage", Value::String(posts_per_page)),
         ("styles", Value::Null),
-        ("defaultTemplateTypes", template_types()),
+        ("defaultTemplateTypes", template_types(theme)),
         (
             "defaultTemplatePartAreas",
             crate::editor::form::part_areas(),
@@ -265,7 +279,7 @@ pub fn site_editor_page(
     let site_url = Urls::site_url(site);
     let per_page = site.option("posts_per_page").unwrap_or_default();
     let mut custom = Settings::default();
-    for (key, value) in custom_settings(&site_url, per_page) {
+    for (key, value) in custom_settings(&site_url, per_page, site.active_theme()) {
         custom.set(key, value);
     }
     let settings = get_block_editor_settings(site, custom, Editor::Site(post));
