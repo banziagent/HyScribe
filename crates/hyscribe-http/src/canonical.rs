@@ -229,7 +229,7 @@ pub(crate) async fn pretty(
                 path = links.trailing(&path);
             }
             // `robots.txt` and sitemaps end without one.
-            if ["robots", "sitemap", "sitemap-stylesheet"]
+            if ["robots", "sitemap"]
                 .iter()
                 .any(|name| {
                     vars.get(*name)
