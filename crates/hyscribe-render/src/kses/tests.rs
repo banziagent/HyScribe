@@ -121,7 +121,11 @@ fn the_deepest_blocks_fit_a_worker_stack() {
 /// nested in arrays, nine levels down: one nesting budget across both
 /// keeps them on a 2 MiB worker stack, and what lies past it is dropped.
 /// The second fills most of the budget over seven levels and decodes a
-/// deep document below them; the third fits both limits and is kept.
+/// deep document below them. The third is the worst case: eight levels of
+/// an object and 63 arrays put a string at depth 8 and nesting 512, the
+/// last the limits keep, and its delimiter decodes a document 511 deep
+/// (510 arrays in an object, all `json_decode()` takes) on top of them.
+/// The fourth fits both limits and is kept.
 #[test]
 fn arrays_nested_in_nested_delimiters_fit_a_worker_stack() {
     // Each level's arrays, the innermost level first.
@@ -144,6 +148,7 @@ fn arrays_nested_in_nested_delimiters_fit_a_worker_stack() {
     let documents = [
         (nested(&[500; 9]), false),
         (nested(&[500, 62, 62, 62, 62, 62, 62, 62]), false),
+        (nested(&[510, 63, 63, 63, 63, 63, 63, 63, 63]), false),
         (nested(&[60; MAX_DEPTH]), true),
     ];
     for ((document, kept), legacy) in documents.iter().flat_map(|d| [(d, false), (d, true)]) {
