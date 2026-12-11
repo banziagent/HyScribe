@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! `rest_validate_value_from_schema()` and `rest_sanitize_value_from_schema()`
-//! for every type and keyword but `anyOf`, `pattern`,
+//! for every type and keyword but `pattern`,
 //! `patternProperties` and a `format` other than `date-time`, `email`, `ip` and
 //! `uri`, which a
 //! schema using them is refused for.
@@ -24,7 +24,7 @@ pub struct Refusal(pub Option<RestError>);
 /// The outcome of a check.
 pub type Checked<T> = Result<T, Refusal>;
 
-pub(crate) const UNPORTED: [&str; 4] = ["anyOf", "pattern", "patternProperties", "format"];
+pub(crate) const UNPORTED: [&str; 3] = ["pattern", "patternProperties", "format"];
 const TYPES: [&str; 7] = [
     "array", "object", "string", "number", "integer", "boolean", "null",
 ];
@@ -449,6 +449,27 @@ fn combining_error(value: &Value, param: &str, errors: &[Mismatch]) -> Refusal {
     }))
 }
 
+/// `rest_find_any_matching_schema()`: the first schema of `anyOf` that
+/// `value` matches, none without the keyword.
+fn any_matching(value: &Value, schema: &Value, param: &str) -> Checked<Option<Value>> {
+    let Some(options) = get(schema, "anyOf") else {
+        return Ok(None);
+    };
+    let mut errors: Vec<Mismatch> = Vec::new();
+    for (index, (_, option)) in (0..).zip(entries(options)) {
+        let option = match (get(option, "type"), get(schema, "type")) {
+            (None, Some(ty)) => with_type(option, Some(ty)),
+            _ => option.clone(),
+        };
+        match validate_value_from_schema(value, &option, param) {
+            Ok(()) => return Ok(Some(option)),
+            Err(Refusal(Some(error))) => errors.push((index, option, error)),
+            Err(refusal) => return Err(refusal),
+        }
+    }
+    Err(combining_error(value, param, &errors))
+}
+
 /// `rest_find_one_matching_schema()`: the one schema of `oneOf` that
 /// `value` matches, none without the keyword.
 fn one_matching(value: &Value, schema: &Value, param: &str) -> Checked<Option<Value>> {
@@ -501,7 +522,14 @@ fn one_matching(value: &Value, schema: &Value, param: &str) -> Checked<Option<Va
 /// `rest_validate_value_from_schema( $value, $schema, $param )`.
 pub fn validate_value_from_schema(value: &Value, schema: &Value, param: &str) -> Checked<()> {
     unported(schema)?;
-    let typed;
+    let (any_typed, typed);
+    let schema = match any_matching(value, schema, param)? {
+        Some(any) if get(schema, "type").is_none() && get(&any, "type").is_some() => {
+            any_typed = with_type(schema, get(&any, "type"));
+            &any_typed
+        }
+        _ => schema,
+    };
     let schema = match one_matching(value, schema, param)? {
         Some(one) if get(schema, "type").is_none() && get(&one, "type").is_some() => {
             typed = with_type(schema, get(&one, "type"));
@@ -813,7 +841,20 @@ pub(crate) fn prepare_value(value: &Value, schema: &Value, param: &str) -> Value
 /// `rest_sanitize_value_from_schema( $value, $schema, $param )`.
 pub fn sanitize_value_from_schema(value: &Value, schema: &Value, param: &str) -> Checked<Value> {
     unported(schema)?;
-    let (typed, sanitized);
+    let (any_typed, any_sanitized, typed, sanitized);
+    let (value, schema) = match any_matching(value, schema, param)? {
+        Some(any) => {
+            any_sanitized = sanitize_value_from_schema(value, &any, param).unwrap_or(Value::Null);
+            let schema = if get(schema, "type").is_some() {
+                schema
+            } else {
+                any_typed = with_type(schema, get(&any, "type"));
+                &any_typed
+            };
+            (&any_sanitized, schema)
+        }
+        None => (value, schema),
+    };
     let (value, schema) = match one_matching(value, schema, param)? {
         Some(one) => {
             // PHP goes on with an error, which arrays and objects sanitize as empty.

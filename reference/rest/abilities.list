@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The Abilities API of WordPress 7.2 for reference/rest/golden.sh (method,
+# target, flags, body): the categories, the abilities with every filter, each
+# core ability's run with its inputs and permissions for a visitor and each
+# role, the wrong methods, unknown names, OPTIONS and the pagination.
+GET	/?rest_route=/wp-abilities/v1
+GET	/?rest_route=/wp-abilities/v1/categories
+GET	/?rest_route=/wp-abilities/v1/categories&per_page=2
+GET	/?rest_route=/wp-abilities/v1/categories&per_page=2&page=2
+GET	/?rest_route=/wp-abilities/v1/categories&page=9
+GET	/?rest_route=/wp-abilities/v1/categories&per_page=0
+GET	/?rest_route=/wp-abilities/v1/categories&per_page=101
+GET	/?rest_route=/wp-abilities/v1/categories&_fields=slug,label
+GET	/?rest_route=/wp-abilities/v1/categories&context=edit
+GET	/?rest_route=/wp-abilities/v1/categories&context=embed
+GET	/?rest_route=/wp-abilities/v1/categories/site
+GET	/?rest_route=/wp-abilities/v1/categories/user
+GET	/?rest_route=/wp-abilities/v1/categories/content
+GET	/?rest_route=/wp-abilities/v1/categories/nope
+GET	/?rest_route=/wp-abilities/v1/categories/Bad_Slug
+GET	/?rest_route=/wp-abilities/v1/categories/site&_fields=slug,_links&_embed=1
+GET	/?rest_route=/wp-abilities/v1/abilities
+GET	/?rest_route=/wp-abilities/v1/abilities&per_page=2
+GET	/?rest_route=/wp-abilities/v1/abilities&per_page=2&page=3
+GET	/?rest_route=/wp-abilities/v1/abilities&page=9
+GET	/?rest_route=/wp-abilities/v1/abilities&category=site
+GET	/?rest_route=/wp-abilities/v1/abilities&category=content
+GET	/?rest_route=/wp-abilities/v1/abilities&category=nope
+GET	/?rest_route=/wp-abilities/v1/abilities&category=Bad_Slug
+GET	/?rest_route=/wp-abilities/v1/abilities&namespace=core
+GET	/?rest_route=/wp-abilities/v1/abilities&namespace=ipsum
+GET	/?rest_route=/wp-abilities/v1/abilities&namespace=core/x
+GET	/?rest_route=/wp-abilities/v1/abilities&meta[annotations][readonly]=1
+GET	/?rest_route=/wp-abilities/v1/abilities&meta[show_in_rest]=1
+GET	/?rest_route=/wp-abilities/v1/abilities&meta[annotations][destructive]=0
+GET	/?rest_route=/wp-abilities/v1/abilities&meta[nothing]=x
+GET	/?rest_route=/wp-abilities/v1/abilities&has_required_capabilities=1
+GET	/?rest_route=/wp-abilities/v1/abilities&has_required_capabilities=0
+GET	/?rest_route=/wp-abilities/v1/abilities&has_required_capabilities=maybe
+GET	/?rest_route=/wp-abilities/v1/abilities&_fields=name,label
+GET	/?rest_route=/wp-abilities/v1/abilities&_fields=name,meta.annotations&per_page=3
+GET	/?rest_route=/wp-abilities/v1/abilities&context=edit&per_page=1
+GET	/?rest_route=/wp-abilities/v1/abilities&context=embed&per_page=1
+GET	/?rest_route=/wp-abilities/v1/abilities&context=bogus
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-user-info
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-environment-info
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query
+GET	/?rest_route=/wp-abilities/v1/abilities/core/nope
+GET	/?rest_route=/wp-abilities/v1/abilities/nonamespace
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/extra
+GET	/?rest_route=/wp-abilities/v1/abilities/Core/Get-Site-Info
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get_site_info
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info&_fields=name,input_schema
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get&context=edit
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get&context=embed
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run&input[fields][]=name&input[fields][]=url
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run&input[fields][]=bogus
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run&input[fields]=name
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run&input[extra]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run&input=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run&input[fields][]=name&input[fields][]=url&_fields=name
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-user-info/run
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-user-info/run&input[fields][]=id&input[fields][]=roles&input[fields][]=locale
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-user-info/run&input[fields][]=nickname&input[fields][]=user_url&input[fields][]=description
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-user-info/run&input[fields][]=nope
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-environment-info/run
+GET	/?rest_route=/wp-abilities/v1/abilities/core/get-environment-info/run&input[fields][]=environment_type
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run&input[group]=general
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run&input[group]=reading
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run&input[group]=writing
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run&input[group]=discussion
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run&input[group]=nope
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run&input[fields][]=blogname&input[fields][]=posts_per_page
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run&input[fields][]=nope
+GET	/?rest_route=/wp-abilities/v1/abilities/core/settings-get/run&input[group]=general&input[fields][]=posts_per_page
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[fields][]=id&input[fields][]=name
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[fields][]=username&input[fields][]=email&input[fields][]=registered&input[fields][]=roles
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[fields][]=slug&input[fields][]=link&input[fields][]=avatar_urls
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][ids][]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][ids][]=1&input[where][ids][]=2&input[where][ids][]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][ids][]=9999
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][slugs][]=admin
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][slugs][]=nobody
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][roles][]=administrator
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][roles][]=editor&input[where][roles][]=author
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][roles][]=nope
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][usernames][]=admin
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][has_published_posts]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][has_published_posts][]=page
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][has_published_posts][]=nope
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[pagination][per_page]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[pagination][per_page]=1&input[pagination][page]=2
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[pagination][per_page]=1&input[pagination][page]=99
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[pagination][per_page]=500
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[pagination][per_page]=0
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[pagination][page]=0
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=page&input[where][status]=publish
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status][]=draft
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=attachment
+GET	/?rest_route=/wp-abilities/v1/abilities/core/nope/run
+POST	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run	json	{"input":{"fields":["name"]}}
+POST	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run	json	{}
+DELETE	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run	
+PUT	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run	
+POST	/?rest_route=/wp-abilities/v1/abilities/core/nope/run	json	{}
+POST	/?rest_route=/wp-abilities/v1/abilities	json	{}
+DELETE	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info	
+OPTIONS	/?rest_route=/wp-abilities/v1	
+OPTIONS	/?rest_route=/wp-abilities/v1/categories	
+OPTIONS	/?rest_route=/wp-abilities/v1/categories/site	
+OPTIONS	/?rest_route=/wp-abilities/v1/abilities	
+OPTIONS	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info	
+OPTIONS	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run	
+HEAD	/?rest_route=/wp-abilities/v1/abilities	
+HEAD	/?rest_route=/wp-abilities/v1/abilities/core/get-site-info/run	
+GET	/wp-json/wp-abilities/v1/abilities?per_page=1	pretty
+GET	/?rest_route=/wp-abilities/v1/abilities&per_page=2&_envelope

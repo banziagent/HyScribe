@@ -86,7 +86,6 @@ pub(super) fn execute(context: &Context, name: &[u8], input: &Value) -> Result<V
     match name {
         b"core/get-site-info" => Ok(site_info(context, input)),
         b"core/get-user-info" => Ok(user_info(context, input)),
-        b"core/get-environment-info" => environment_info(context, input),
         b"core/settings-get" => Ok(settings(context, input)),
         b"core/users-query" => users_query(context, input),
         _ => Err(RestError::not_ported()),
@@ -162,17 +161,6 @@ fn user_info(context: &Context, input: &Value) -> Value {
         .filter_map(|name| all.get_str(name).map(|value| (key(name), value.clone())))
         .collect();
     Value::Array(kept)
-}
-
-/// `core/get-environment-info`: the PHP version and the database server
-/// are not HyScribe's to give, so only the WordPress version is answered.
-fn environment_info(context: &Context, input: &Value) -> Result<Value, RestError> {
-    let _ = context;
-    let asked = strings(member(input, "fields"));
-    if asked.len() != 1 || asked[0] != b"wp_version" {
-        return Err(RestError::not_ported());
-    }
-    Ok(object([("wp_version", text(VERSION.trim()))]))
 }
 
 /// `execute_settings_get()`.

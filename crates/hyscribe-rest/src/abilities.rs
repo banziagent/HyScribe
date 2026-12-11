@@ -12,9 +12,9 @@ use std::sync::OnceLock;
 
 use hyscribe_phpser::{Key, Value, json_decode};
 
-use crate::fields::{Properties, fields_for_response, item_response, links_wanted};
+use crate::fields::{Properties, fields_for_response, is_field_included, item_response, links_wanted};
 use crate::request::{Arg, Params, Sanitize, arg, typed};
-use crate::response::{Response, RestError, list, paginate};
+use crate::response::{Response, RestError, list, pages_linked};
 use crate::schema::{Refusal, sanitize_value_from_schema, validate_value_from_schema};
 use crate::types::context_arg;
 use crate::{Context, Endpoint};
@@ -27,6 +27,12 @@ const CATEGORIES: &str = "/wp-abilities/v1/categories";
 const CATEGORY: &str = "/wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)";
 const ABILITIES: &str = "/wp-abilities/v1/abilities";
 const ABILITY: &str = "/wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\\-\\/]+)";
+/// Whether `route` has `data_processing` off: its answer is the ability's
+/// result, which `_fields` and response links leave unchanged.
+pub(crate) fn serves_as_returned(route: &str) -> bool {
+    route == RUN
+}
+
 const RUN: &str = "/wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\\-\\/]+?)/run";
 
 /// The schema's properties of an ability and their contexts.
@@ -176,11 +182,15 @@ fn page_of(
             .into_iter()
             .skip(skip)
             .take(take)
-            .map(|item| prepare(context, params, item).data)
+            .map(|item| prepare(context, params, item).into_data())
             .collect();
         Response::new(list(data), 200)
     };
-    paginate(&mut response, (total, pages, page), &params.get, &context.rest_url(route));
+    // The page before is the one numbered under it, whatever the pages.
+    let prev = i64::try_from(page.saturating_sub(1)).unwrap_or(i64::MAX);
+    let query = (total, pages, i64::try_from(page).unwrap_or(i64::MAX));
+    pages_linked(&mut response, query, prev, &params.get, &context.rest_url(route));
+    response.totals_as_strings();
     response
 }
 
@@ -219,9 +229,10 @@ fn prepare_category(context: &Context, params: &Params, category: &Value) -> Res
         ("description", &|| field(category, "description")),
         ("meta", &|| field(category, "meta")),
     ];
-    let mut response = item_response(&fields, &wanted, CATEGORY_PROPERTIES, &params.context());
+    let shown = included(&wanted, CATEGORY_PROPERTIES);
+    let mut response = item_response(&fields, &shown, CATEGORY_PROPERTIES, &params.context());
     if links_wanted(&wanted) {
-        response.add_link("self", context.rest_url(&format!("{CATEGORIES_ROUTE}/{slug}")));
+        crate::self_link(context, &mut response, &format!("{CATEGORIES_ROUTE}/{slug}"));
         response.add_link("collection", context.rest_url(CATEGORIES_ROUTE));
         response.add_link(
             "abilities",
@@ -311,17 +322,56 @@ fn prepare_ability(context: &Context, params: &Params, ability: &Value) -> Respo
         ("description", &|| field(ability, "description")),
         ("category", &|| field(ability, "category")),
         ("required_capabilities", &|| field(ability, "required_capabilities")),
-        ("input_schema", &|| field(ability, "client_input_schema")),
-        ("output_schema", &|| field(ability, "client_output_schema")),
+        ("input_schema", &|| objects(field(ability, "client_input_schema"))),
+        ("output_schema", &|| objects(field(ability, "client_output_schema"))),
         ("meta", &|| field(ability, "meta")),
     ];
-    let mut response = item_response(&fields, &wanted, ABILITY_PROPERTIES, &params.context());
+    let shown = included(&wanted, ABILITY_PROPERTIES);
+    let mut response = item_response(&fields, &shown, ABILITY_PROPERTIES, &params.context());
     if links_wanted(&wanted) {
-        response.add_link("self", context.rest_url(&format!("{ABILITIES_ROUTE}/{name}")));
+        crate::self_link(context, &mut response, &format!("{ABILITIES_ROUTE}/{name}"));
         response.add_link("collection", context.rest_url(ABILITIES_ROUTE));
         response.add_link("wp:action-run", context.rest_url(&format!("{ABILITIES_ROUTE}/{name}/run")));
     }
     response
+}
+
+/// The properties `wanted` asks for whole or by a nested field, as
+/// `rest_is_field_included()` has it.
+fn included(wanted: &[Vec<u8>], properties: &Properties) -> Vec<Vec<u8>> {
+    let named = |name: &str| is_field_included(name, wanted);
+    properties
+        .iter()
+        .filter(|(name, _)| named(name))
+        .map(|(name, _)| name.as_bytes().to_vec())
+        .collect()
+}
+
+/// A client schema as PHP encodes it: the empty default an object schema
+/// has stays `{}`, which the data's arrays cannot tell from `[]`.
+fn objects(schema: Value) -> Value {
+    let Value::Array(entries) = schema else {
+        return schema;
+    };
+    let object_typed = |entries: &[(Key, Value)]| {
+        let ty = entries.iter().find(|(key, _)| *key == Key::String(b"type".to_vec()));
+        matches!(ty, Some((_, ty)) if ty.to_php_string() == b"object")
+    };
+    let typed = object_typed(&entries);
+    Value::Array(
+        entries
+            .into_iter()
+            .map(|(key, value)| {
+                let empty = matches!(&value, Value::Array(inner) if inner.is_empty());
+                let value = if typed && empty && key == Key::String(b"default".to_vec()) {
+                    object_of(Vec::new())
+                } else {
+                    objects(value)
+                };
+                (key, value)
+            })
+            .collect(),
+    )
 }
 
 /// `ensure_error_status()`.
