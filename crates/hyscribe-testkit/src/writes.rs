@@ -751,7 +751,7 @@ fn portable(dump: &str) -> String {
 /// fixture's dump (its data is not ours to commit).
 pub const THEME_TEST_DATA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../target/fixtures/theme-test-data/7.1.3/database.sql"
+    "/../../target/fixtures/theme-test-data/7.2-twentytwentyfive/database.sql"
 );
 
 /// Loads the Theme Test Data fixture's `dump` afresh into `db`, as

@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action rest-media-update-trashed (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:15 to 2026-12-04 02:55:15 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:36 to 2026-12-11 16:49:36 UTC.
 # %wp_posts:1% is 9301.
 # %wp_postmeta:1% is 9765.
 # %wp_postmeta:2% is 9766.

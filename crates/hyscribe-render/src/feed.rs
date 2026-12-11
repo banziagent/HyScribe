@@ -988,7 +988,7 @@ fn enclosure_element(field: &[u8]) -> Vec<u8> {
 }
 
 /// `get_self_link()`: the requested URI on the home URL's host.
-fn self_link(site: &dyn Site, request: &Request) -> Vec<u8> {
+pub(crate) fn self_link(site: &dyn Site, request: &Request) -> Vec<u8> {
     [b"http://".as_slice(), &host(&site.home_url()), &request.uri].concat()
 }
 

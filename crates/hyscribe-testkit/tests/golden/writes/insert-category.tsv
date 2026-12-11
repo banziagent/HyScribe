@@ -1,8 +1,8 @@
 # The rows PHP WordPress writes for the action insert-category (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:54:44 to 2026-12-04 02:54:44 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:48:59 to 2026-12-11 16:48:59 UTC.
 # %wp_terms:1% is 2.
 # %wp_term_taxonomy:1% is 2.
-# %wp_options:1% is 134.
+# %wp_options:1% is 135.
 wp_options	category_children	+	autoload	auto
 wp_options	category_children	+	option_id	%wp_options:1%
 wp_options	category_children	+	option_name	category_children

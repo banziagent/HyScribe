@@ -190,7 +190,7 @@ fn info_tab_is_php_s(role: &'static str) {
             "{id}"
         );
     }
-    assert!(clipboard.starts_with("`\n### wp-core ###\n\nversion: 7.1.5\n"));
+    assert!(clipboard.starts_with("`\n### wp-core ###\n\nversion: 7.2\n"));
     assert!(clipboard.ends_with("server_version: 11.8.10-MariaDB-ubu2404\n\n`"));
     // The database's own row and the drop-ins, plugins and other themes,
     // of which HyScribe has none.

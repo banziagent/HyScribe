@@ -1,9 +1,9 @@
 # The rows PHP WordPress writes for the action admin-themes-no-mods-named (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-11-20 10:50:48 to 2026-11-20 10:50:48 UTC.
-# %wp_options:1% is 136.
-# %wp_options:2% is 137.
-# %wp_options:3% is 138.
-# %wp_options:4% is 139.
+# %now% and %unix% stand for times from 2026-12-11 16:50:31 to 2026-12-11 16:50:31 UTC.
+# %wp_options:1% is 507.
+# %wp_options:2% is 508.
+# %wp_options:3% is 509.
+# %wp_options:4% is 510.
 wp_options	current_theme	~	option_value	Twenty Twenty-Five	Twenty Twenty-Four
 wp_options	stylesheet	~	option_value	twentytwentyfive	twentytwentyfour
 wp_options	template	~	option_value	twentytwentyfive	twentytwentyfour

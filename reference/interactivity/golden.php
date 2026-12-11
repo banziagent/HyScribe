@@ -122,6 +122,93 @@ $cases[] = '<div data-wp-interactive="a"><div data-wp-interactive="b" data-wp-co
 $cases[] = '<div data-wp-interactive="test"><b data-wp-html="context.text">unclosed</div>';
 $cases[] = '<div data-wp-interactive="test"><b data-wp-html="context.text">x';
 $cases[] = $ctx( $context, '<i data-wp-html="context.text"> </i><i data-wp-html="context.text"></i>' );
+// data-wp-each renders a template's inner markup after it for each item of a
+// list, with the item in the context under the suffix's camelCase name, and
+// marks each top-level element with data-wp-each-child.
+$items = array(
+	'list'  => array( 'a', 'b', 'c' ),
+	'rows'  => array( array( 'n' => 1, 'k' => array( 'x' => 'p' ) ), array( 'n' => 2 ), array( 'n' => 0 ) ),
+	'map'   => array( 'a' => 1, 'b' => 2 ),
+	'none'  => array(),
+	'text'  => 'abc',
+	'one'   => 1,
+	'sparse' => array( 1 => 'a', 2 => 'b' ),
+	'nils'  => array( null, false, 0, '' ),
+	'nested' => array( array( 'tags' => array( 't1', 't2' ) ), array( 'tags' => array() ), array( 'tags' => array( 't3' ) ) ),
+	'yes'   => true,
+	'item'  => 'outer',
+);
+$each = function ( $markup ) use ( $ctx, $items ) {
+	return $ctx( $items, $markup );
+};
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each--post="context.list"><li data-wp-text="context.post">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each--my-post-item="context.list"><li data-wp-text="context.myPostItem">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each--My-Post-="context.list"><li data-wp-text="context.myPost">x</li></template><template data-wp-each--a--b="context.list"><li data-wp-text="context.a--b">y</li></template><template data-wp-each---="context.list"><li data-wp-text="context.item">z</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each--1="context.list"><li data-wp-text="context.1">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.rows"><li data-wp-bind--title="context.item.n" data-wp-class--on="context.item.n" data-wp-text="context.item.k.x">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.rows"><li data-wp-bind--title="context.item.n">x</li><li>second</li><img data-wp-bind--alt="context.item.n"><br></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li>a</li><li>b</li></template><template data-wp-each="context.list"><li>c</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"> <li>pad</li> </template></ul>' );
+$cases[] = $each( "<ul><template data-wp-each=\"context.list\">\n\t<li>pad</li>\n</template></ul>" );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><!-- c --></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li>a</li>tail</template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list">head<li>a</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list">text</template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item"></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"></li><li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li>a</li></template>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li>a</li>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li>a</li><b data-wp-bind--title="context.one">tail' );
+foreach ( array( 'map', 'none', 'text', 'one', 'sparse', 'nils', 'yes', 'missing', 'list.length', 'list.0', '!yes', '!none' ) as $path ) {
+	$cases[] = $each( "<ul><template data-wp-each=\"context.$path\"><li data-wp-text=\"context.item\">x</li></template></ul>" );
+}
+$cases[] = $each( '<ul><template data-wp-each="context.nils"><li data-wp-text="context.item">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.nested"><li><template data-wp-each--tag="context.item.tags"><b data-wp-text="context.tag">t</b></template></li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.nested"><li data-wp-each-child="x"><template data-wp-each--tag="context.item.tags"><b data-wp-text="context.tag">t</b></template></li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><template data-wp-each="context.list"><li data-wp-text="context.item">y</li></template></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template><li data-wp-each-child="m">manual</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template><li data-wp-each-child>manual</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template><li data-wp-each-child="">empty</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template><li data-wp-each-child="0">zero</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template><li data-wp-each-childish="1">other</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template>text<li data-wp-each-child="m">later</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template></ul><p data-wp-each-child="m">far</p>' );
+$cases[] = $each( '<ul><li data-wp-each-child="a" data-wp-bind--title="context.one"><b data-wp-bind--title="context.one">in</b></li><li data-wp-bind--title="context.one">out</li></ul>' );
+$cases[] = $each( '<ul><img data-wp-each-child="a" data-wp-bind--alt="context.one"><li data-wp-bind--title="context.one">out</li></ul>' );
+$cases[] = $each( '<ul><li data-wp-each-child="a"><b>unclosed</li><li data-wp-bind--title="context.one">out</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list" data-wp-each--x="context.list"><li>a</li></template><template data-wp-each---u="context.list"><li>b</li></template><template data-wp-each--x---u="context.list"><li>c</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each--x---u="context.list"><li>c</li></template><li data-wp-bind--title="context.one">after</li></ul>' );
+$cases[] = $each( '<ul><div data-wp-each="context.list"><li data-wp-bind--title="context.one">a</li></div><li data-wp-bind--title="context.one">b</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="test::context.list"><li data-wp-text="context.item">x</li></template><template data-wp-each="other::context.list"><li>y</li></template></ul>' );
+$cases[] = '<div data-wp-interactive="test" data-wp-context=\'{"list":[1,2]}\'><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template></div>';
+$cases[] = '<div data-wp-context=\'{"list":[1,2]}\'><template data-wp-each="context.list"><li data-wp-text="context.item">x</li></template></div>';
+$cases[] = '<div data-wp-interactive="a" data-wp-context=\'{"list":[1,2]}\'><template data-wp-each="context.list"><li data-wp-interactive="b" data-wp-context=\'{"item":"inner"}\'><i data-wp-text="context.item">x</i></li><li data-wp-text="context.item">y</li></template><i data-wp-text="context.item">after</i></div>';
+$cases[] = $each( '<ul><template data-wp-each="context.rows"><li data-wp-context=\'{"item":{"n":9,"extra":1}}\'><i data-wp-bind--title="context.item.n" data-wp-bind--lang="context.item.extra">x</i></li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.rows" data-wp-context=\'{"item":"on-template"}\'><li data-wp-text="context.item.n">x</li></template><li data-wp-text="context.item">after</li></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list" data-wp-bind--title="context.one" data-wp-class--c="context.yes"><li data-wp-text="context.item">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list" data-wp-text="context.one"><li data-wp-text="context.item">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list" data-wp-html="context.text"><li data-wp-text="context.item">x</li></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-wp-text="context.item">x</li><svg><path data-wp-bind--d="context.item"/></svg></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><svg data-wp-bind--d="context.item"><path/></svg></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><script>s</script></template></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><textarea data-wp-bind--title="context.item">t</textarea><li>b</li></template></ul>' );
+$cases[] = $each( '<ul><TEMPLATE data-wp-each="context.list"><LI data-wp-text="context.item">x</LI></TEMPLATE></ul>' );
+$cases[] = $each( '<ul><template data-wp-each="context.list"><li data-WP-text="context.item" DATA-wp-each-CHILD2="z">x</li></template><li data-wp-bind--title="context.one">after</li></ul>' );
+$cases[] = $each( '<template><template data-wp-each="context.list"><li>in</li></template></template><i data-wp-bind--title="context.one">after</i>' );
+$cases[] = $each( '<template data-wp-each="context.list"><li>a</li><template><li>b</li></template><li>c</li></template><i data-wp-bind--title="context.one">after</i>' );
+$cases[] = $each( '<template data-wp-each="context.list"><li>a</li><template data-wp-each="context.list"><li>b</li></template></template>' );
+$cases[] = '<template data-wp-each="test::context.list"><li>no namespace</li></template><i data-wp-bind--title="!state.x">after</i>';
+// data-wp-router-region leaves the markup as it is, and other directives
+// are processed.
+$cases[] = $ctx( $context, '<div data-wp-router-region="r" data-wp-bind--title="context.one"><i data-wp-text="context.text">x</i></div>' );
+$cases[] = $ctx( $context, '<div data-wp-router-region data-wp-context=\'{"one":2}\'><i data-wp-bind--title="context.one">x</i></div><i data-wp-bind--title="context.one">after</i>' );
+$cases[] = $ctx( $context, '<div data-wp-router-region="a"><div data-wp-router-region="b"><i data-wp-bind--title="context.one">x</i></div></div>' );
+$cases[] = $ctx( $context, '<div data-wp-router-region="a"><i data-wp-bind--title="context.one">x</div>' );
+$cases[] = $ctx( $context, '<div data-wp-router-region="a" data-wp-each="context.list"><template data-wp-each="context.list" data-wp-router-region="x"><li>a</li></template></div>' );
+$cases[] = $ctx( $context, '<div data-wp-router-region="a" data-wp-html="context.text">h</div><div data-wp-router-region="a" data-wp-text="context.text">t</div>' );
+$cases[] = $ctx( $context, '<div data-wp-router-region--x="a" data-wp-router-region---u="b">s</div>' );
 foreach ( $cases as $markup ) {
 	echo bin2hex( $markup ), "\t", bin2hex( wp_interactivity_process_directives( $markup ) ), "\n";
 }
