@@ -140,6 +140,10 @@ $more = submenu( array( 'label' => 'More', 'url' => '/m' ), $links );
 $add( nav( $never, $more ) );
 $add( nav( array(), $more ) );
 $add( nav( $never + array( 'submenuVisibility' => 'click' ), $more ) );
+// A submenu's shadow style goes to its menu item (7.2).
+$shadowed = submenu( array( 'label' => 'More', 'url' => '/m', 'style' => array( 'shadow' => '1px 2px 3px red' ) ), $links );
+$add( nav( $never, $shadowed ) );
+$add( nav( $never, submenu( array( 'label' => 'More', 'url' => '/m', 'style' => array( 'shadow' => 'var:preset|shadow|natural' ) ), $links ) ) );
 $add( nav( $never + array( 'submenuVisibility' => 'always' ), $more ) );
 $add( nav( $never + array( 'showSubmenuIcon' => false ), $more ) );
 $add( nav( $never + array( 'openSubmenusOnClick' => true ), $more ) );

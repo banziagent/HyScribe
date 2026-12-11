@@ -290,3 +290,24 @@ impl crate::site::Site for PostsPage {
         self.site.query(query)
     }
 }
+
+/// A submenu's shadow style is printed on its menu item and only then.
+#[test]
+fn a_submenu_shadow_styles_its_menu_item() {
+    let theme = twentytwentyfive();
+    let base = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let request = Request::default();
+    let render = |attrs: &str| {
+        let markup = format!(
+            "<!-- wp:navigation {{\"overlayMenu\":\"never\"}} --><!-- wp:navigation-submenu {{\"label\":\"More\",\"url\":\"/m\"{attrs}}} --><!-- wp:navigation-link {{\"label\":\"A\",\"url\":\"/a\"}} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->"
+        );
+        let html = Renderer::new(&theme, &base, &request).render(markup.as_bytes());
+        String::from_utf8(html).unwrap()
+    };
+    let shadowed = render(r#","style":{"shadow":"1px 2px 3px red"}"#);
+    assert!(shadowed.contains("box-shadow:1px 2px 3px red"), "{shadowed}");
+    assert!(!render("").contains("box-shadow"));
+    assert!(!render(r#","style":{"shadow":""}"#).contains("box-shadow"));
+}
