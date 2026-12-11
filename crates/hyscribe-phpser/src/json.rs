@@ -51,9 +51,24 @@ impl JsonError {
     }
 }
 
+/// `json_decode( $json, null, 512, JSON_OBJECT_AS_ARRAY |
+/// JSON_INVALID_UTF8_SUBSTITUTE )`: as [`json_decode`], but each byte of a
+/// string that is not part of valid UTF-8 becomes U+FFFD.
+pub fn json_decode_substitute(json: &[u8]) -> Option<Value> {
+    parse(json, true).ok()
+}
+
 /// [`json_decode`], or the error PHP's scanner and parser stop at first.
 pub fn json_decode_checked(json: &[u8]) -> Result<Value, JsonError> {
-    let mut parser = Parser { src: json, pos: 0 };
+    parse(json, false)
+}
+
+fn parse(json: &[u8], substitute: bool) -> Result<Value, JsonError> {
+    let mut parser = Parser {
+        src: json,
+        pos: 0,
+        substitute,
+    };
     parser.whitespace();
     let value = parser.value(0)?;
     parser.whitespace();
@@ -70,6 +85,8 @@ type Parsed<T> = Result<T, JsonError>;
 struct Parser<'a> {
     src: &'a [u8],
     pos: usize,
+    /// `JSON_INVALID_UTF8_SUBSTITUTE`.
+    substitute: bool,
 }
 
 impl Parser<'_> {
@@ -269,12 +286,17 @@ impl Parser<'_> {
                     0
                 }
                 ..0x20 => return Err(JsonError::CTRL_CHAR),
-                _ => {
-                    let sequence = utf8_sequence(rest.get(i..).unwrap_or_default());
-                    let sequence = sequence.ok_or(JsonError::UTF8)?;
-                    out.extend_from_slice(sequence);
-                    sequence.len() - 1
-                }
+                _ => match utf8_sequence(rest.get(i..).unwrap_or_default()) {
+                    Some(sequence) => {
+                        out.extend_from_slice(sequence);
+                        sequence.len() - 1
+                    }
+                    None if self.substitute => {
+                        out.extend_from_slice("\u{FFFD}".as_bytes());
+                        0
+                    }
+                    None => return Err(JsonError::UTF8),
+                },
             };
             for _ in 0..skip {
                 bytes.next();

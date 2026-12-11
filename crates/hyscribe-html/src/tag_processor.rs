@@ -251,8 +251,8 @@ fn php_substr(text: &[u8], start: usize, length: isize) -> &[u8] {
     text.get(start..end).unwrap_or_default()
 }
 
-/// `\r\n` and `\r` as `\n`.
-fn normalize_newlines(text: &[u8]) -> Vec<u8> {
+/// `\r\n` and `\r` as `\n`, as the HTML API reads text.
+pub fn normalize_newlines(text: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.iter().peekable();
     while let Some(&b) = bytes.next() {
@@ -267,7 +267,7 @@ fn normalize_newlines(text: &[u8]) -> Vec<u8> {
 }
 
 /// `str_replace( "\0", "\u{FFFD}", $name )`.
-fn replace_nulls(name: &[u8]) -> Vec<u8> {
+pub fn replace_nulls(name: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(name.len());
     for &b in name {
         match b {
@@ -342,6 +342,10 @@ pub struct TagProcessor {
     /// Where a newline right after a `<pre>` or `<listing>` is dropped.
     skip_newline_at: Option<usize>,
     text_class: TextClass,
+    /// `inserts_special_atomic_elements` (7.2), as a boolean: whether a
+    /// browser would insert the special atomic elements here, so that their
+    /// contents are text rather than markup.
+    inserts_special_atomic_elements: bool,
 }
 
 impl TagProcessor {
@@ -370,6 +374,7 @@ impl TagProcessor {
             namespace: Namespace::Html,
             skip_newline_at: None,
             text_class: TextClass::Generic,
+            inserts_special_atomic_elements: true,
         }
     }
 
@@ -390,7 +395,7 @@ impl TagProcessor {
 
     /// Where `set_bookmark()` would point: the current token's start and
     /// length.
-    pub(crate) fn current_span(&self) -> Option<(usize, usize)> {
+    pub fn current_span(&self) -> Option<(usize, usize)> {
         self.bookmarkable_span()
             .map(|span| (span.start, span.length))
     }
@@ -633,6 +638,26 @@ impl TagProcessor {
         true
     }
 
+    /// Tells the tokenizer whether the special atomic elements (`<script>`,
+    /// `<style>`, `<textarea>` and the rest) are inserted from their start
+    /// tags; where they are not, their contents are parsed as markup.
+    pub fn set_inserts_special_atomic_elements(&mut self, inserts: bool) {
+        self.inserts_special_atomic_elements = inserts;
+    }
+
+    /// The span of the attribute `name` (lower case) on the current tag,
+    /// from its name to the end of its value: its first appearance.
+    pub fn attribute_span(&self, name: &[u8]) -> Option<(usize, usize)> {
+        let attribute = self.attributes.get(name)?;
+        Some((attribute.span.start, attribute.span.length))
+    }
+
+    /// Where the current token's modifiable text starts in the input, and
+    /// its length before any decoding.
+    pub fn modifiable_text_span(&self) -> (usize, usize) {
+        (self.text_starts_at, self.text_length)
+    }
+
     /// `text_node_classification`.
     pub fn text_class(&self) -> TextClass {
         self.text_class
@@ -765,6 +790,8 @@ impl TagProcessor {
                 self.skip_newline_at = Some(self.bytes_already_parsed);
                 return true;
             }
+            // An ignored start tag leaves its contents to be parsed as markup.
+            _ if !self.inserts_special_atomic_elements => return true,
             b"SCRIPT" => true,
             b"TEXTAREA" | b"TITLE" | b"IFRAME" | b"NOEMBED" | b"NOFRAMES" | b"STYLE" | b"XMP" => {
                 false

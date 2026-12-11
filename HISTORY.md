@@ -2,6 +2,14 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: The kses HTML API sanitizer
+
+- `wp_kses()` runs WordPress 7.2's HTML API sanitizer, `wp_sanitize_html_kses()`, unless the `wp_kses_force_legacy_parser` filter returns true, as PHP 7.2 does; the legacy parser stays beside it, and `hyscribe_render::kses::set_force_legacy_parser()` is the switch for that filter
+- A new oracle, `reference/kses-modes/golden.sh`, records `wp_kses()` in both modes over the post, data, comment, biography and empty lists and two lists of its own; a new fuzz target, `kses_html_api`, checks that the sanitizer's output holds only the tags its list allows and no event handler
+- Block attribute strings inside block delimiters are sanitized again one level deeper; past eight levels a string becomes empty, where PHP would run out of stack first
+- `safecss_filter_attr()` allows 7.2's new properties: `background-clip` with its WebKit companions, `text-shadow` and the anchor positioning properties
+- The legacy parser's block attribute filtering differs from PHP 7.2 only where 7.2's rewritten block parser does
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen

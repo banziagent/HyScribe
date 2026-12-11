@@ -169,7 +169,7 @@ fn serialize_into(block: &Block, out: &mut Vec<u8>) {
 
 /// `serialize_block_attributes()`: JSON that cannot close the comment or
 /// open a tag. Attributes JSON cannot encode (an infinite float) give `''`.
-fn serialize_block_attributes(attrs: &[(Key, Value)]) -> Vec<u8> {
+pub(crate) fn serialize_block_attributes(attrs: &[(Key, Value)]) -> Vec<u8> {
     let json = json_encode_unescaped(&Value::Array(attrs.to_vec())).unwrap_or_default();
     let mut out = Vec::with_capacity(json.len());
     let mut rest = json.as_slice();

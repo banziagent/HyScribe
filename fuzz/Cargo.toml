@@ -169,6 +169,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "kses_html_api"
+path = "fuzz_targets/kses_html_api.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "comment_content"
 path = "fuzz_targets/comment_content.rs"
 test = false

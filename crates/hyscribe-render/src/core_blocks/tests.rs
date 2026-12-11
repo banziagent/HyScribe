@@ -923,7 +923,7 @@ fn admin_comment_text_is_kses_d() {
     );
     let text = String::from_utf8(text).unwrap();
     assert!(
-        text.starts_with("<p>xsee <a href=\"http://e.test\""),
+        text.starts_with("<p>see <a href=\"http://e.test\""),
         "{text}"
     );
     assert!(text.ends_with("</a></p>\n"), "{text}");
