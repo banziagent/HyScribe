@@ -19,6 +19,12 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The pinned release is WordPress 7.2: the build embeds its `wp-includes` and `wp-admin`, and `wordpress/` and the bundled themes (Ipsum new, Twenty Twenty-Five, Twenty Twenty-Four and Twenty Twenty-Three) are re-exported from the 7.2 oracle
 - 7.2 no longer concatenates styles and scripts (`load-styles.php` and `load-scripts.php` answer 410) and no longer ships `wp-admin/includes/noop.php`, so the export of the registered files boots from a kept copy of 7.1.5's; it dropped `css/dist/block-editor/default-editor-styles.css`, whose two rules `get_default_block_editor_settings()` now holds itself, so the editor settings carry them as a constant and the assets crate reads no file for PHP
 - New in the data: the `/wp/v2/entity-actions` route, the `page_for_privacy_policy` setting and the `author` field of the post types
+## 2026-12-11: WordPress 7.2 admin chrome, part two
+
+- hs-admin follows 7.2's SVG icon system: `hyscribe_admin::icons` answers `wp_get_icon()` over the `core-admin` collection and the Dashicons each icon replaces (`wordpress/wp-includes/admin-icons.json`, exported by `reference/wordpress/export.sh`)
+- The admin menu prints inline SVG icons as `menu-header.php` does and the collapse button's chevron, with Add Theme in the Appearance submenu at position 6 and Customize before Fonts
+- The admin bar prints each node's icon (`_wp_admin_bar_icon()`), drops the greeting from the account item (the display name, the login for an empty name, the people icon without an avatar) and keeps HyScribe's own mark where WordPress's logo was
+- The dashboard's At a Glance shows icons and `comments-count-text`, an empty Quick Draft says "There are no recent drafts.", the Events and News widget and Site Health drop their no-script notice and `hide-if-no-js`, and Screen Options offers meta box reordering; the colour scheme picker carries a `menu_icon_styles` field (empty for every scheme HyScribe offers, as for core's own)
 
 ## 2026-12-11: Operator test fixes
 
