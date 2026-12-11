@@ -3007,7 +3007,7 @@ fn theme_supports_are_php_s() {
     ];
     let known = |refused: &String| known.iter().any(|known| refused.starts_with(known));
     assert!(refused.iter().all(known), "{refused:?}");
-    assert_eq!((answered, refused.len()), (1563, 32));
+    assert_eq!((answered, refused.len()), (1772, 32));
 }
 
 /// What `current_theme_supports()` answers from a classic theme's setup,
