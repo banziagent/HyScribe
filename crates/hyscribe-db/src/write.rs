@@ -845,12 +845,31 @@ impl<'w> Write<'w> {
         self.ids(query.bind(parent)).await
     }
 
+    /// The reactions to `parent`, newest first, all or the approved: as
+    /// `wp_delete_comment()` and `wp_trash_comment()` find a note's.
+    pub async fn child_reaction_ids(
+        &mut self,
+        parent: u64,
+        approved_only: bool,
+    ) -> Result<Vec<u64>, DbError> {
+        let query = self.sql(if approved_only {
+            "SELECT comment_ID FROM {prefix}comments WHERE comment_parent = ? \
+             AND comment_type = 'reaction' AND comment_approved = '1' \
+             ORDER BY comment_date_gmt DESC, comment_ID DESC"
+        } else {
+            "SELECT comment_ID FROM {prefix}comments WHERE comment_parent = ? \
+             AND comment_type = 'reaction' \
+             ORDER BY comment_date_gmt DESC, comment_ID DESC"
+        });
+        self.ids(query.bind(parent)).await
+    }
+
     /// `wp_update_comment_count_now()`'s count: the approved comments of
     /// `post`, notes left out.
     pub async fn approved_comment_count(&mut self, post: u64) -> Result<u64, DbError> {
         let query = self.sql(
             "SELECT COUNT(*) FROM {prefix}comments WHERE comment_post_ID = ? \
-             AND comment_approved = '1' AND comment_type != 'note'",
+             AND comment_approved = '1' AND comment_type NOT IN ('note', 'reaction')",
         );
         self.count(query.bind(post)).await
     }
@@ -864,7 +883,7 @@ impl<'w> Write<'w> {
         for (count, status) in counts.iter_mut().zip(statuses) {
             let query = self.sql(
                 "SELECT COUNT(*) FROM {prefix}comments WHERE comment_approved = ? \
-                 AND comment_type != 'note' AND ( ? = 0 OR comment_post_ID = ? )",
+                 AND comment_type NOT IN ('note', 'reaction') AND ( ? = 0 OR comment_post_ID = ? )",
             );
             *count = self.count(query.bind(status).bind(post).bind(post)).await?;
         }
@@ -876,7 +895,7 @@ impl<'w> Write<'w> {
     /// comment.
     pub async fn comment_child_ids(&mut self, parents: &[u64]) -> Result<Vec<u64>, DbError> {
         let mut sql = Sql::new(
-            "SELECT comment_ID FROM {prefix}comments WHERE comment_type != 'note' \
+            "SELECT comment_ID FROM {prefix}comments WHERE comment_type NOT IN ('note', 'reaction') \
              AND comment_parent IN (",
         );
         list(&mut sql, parents.iter().copied().map(Bind::Int));

@@ -346,6 +346,9 @@ pub(crate) fn fields(
         let parent = (post.parent != 0).then(|| int(post.parent));
         put("post", parent.unwrap_or(Value::Null));
     }
+    if wants("edit_root") {
+        put("edit_root", int(edit_root(context, post.id)));
+    }
     if wants("source_url") {
         let url = attachment_url(reads, post.id);
         put("source_url", url.map_or(Value::Bool(false), text));
@@ -399,6 +402,38 @@ pub(crate) fn fields(
         }
     }
     Ok(data)
+}
+
+/// `wp_get_edit_root_attachment_id()` (7.2): the attachment the chain of
+/// edits ending at `id` started from, or 0.
+fn edit_root(context: &Context, id: u64) -> u64 {
+    let stored = context.site.post_meta(id, "_wp_attachment_edit_root_id");
+    let root = stored.map_or(0, |stored| Value::String(stored).to_int());
+    // A record of the attachment as its own root is broken, not a chain.
+    u64::try_from(root).ok().filter(|root| *root != id).unwrap_or(0)
+}
+
+/// The `edit-root` link of an attachment's edit context, which like
+/// `featured_media` is left out when the root is gone or unreadable.
+pub(crate) fn edit_root_link(
+    context: &Context,
+    post: &Post,
+    response: &mut crate::response::Response,
+) {
+    let root = edit_root(context, post.id);
+    let Some(root) = context.site.post(root).filter(|_| root != 0) else {
+        return;
+    };
+    if post_status(context, &root) != "publish" && !context.can_for("read_post", root.id) {
+        return;
+    }
+    let route = crate::types::items_route(&root.post_type)
+        .map_or_else(|| "/".to_string(), |route| format!("{route}/{}", root.id));
+    response.add_link_with(
+        "https://api.w.org/edit-root",
+        context.rest_url(&route),
+        vec![("embeddable", Value::Bool(true))],
+    );
 }
 
 /// The `attached-to` link `prepare_links()` adds for a parent.

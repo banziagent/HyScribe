@@ -464,6 +464,10 @@ pub async fn wp_delete_attachment(
     site::delete_object_terms(write, id, &["category", "post_tag"]).await?;
     let thumbnail = Value::String(id.to_string().into_bytes());
     delete_metadata(write, Meta::Post, 0, "_thumbnail_id", &thumbnail, true).await?;
+    // `_wp_delete_edit_root_attachment_id()` (7.2): no edited image keeps
+    // the deleted one as its edit root.
+    let root = "_wp_attachment_edit_root_id";
+    delete_metadata(write, Meta::Post, 0, root, &thumbnail, true).await?;
     delete_comments(write, ctx, id).await?;
     delete_object_meta(write, Meta::Post, id).await?;
     write.delete_post(id).await?;

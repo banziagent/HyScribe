@@ -20,7 +20,7 @@ use hyscribe_rest::{
 use hyscribe_write::Error;
 use hyscribe_write::comments::{
     CommentEdit, Commenter, NewComment, Refused, allow_and_insert_comment, delete_comment,
-    insert_note, restore_comment, set_comment_status, spam_comment, trash_comment, update_comment,
+    insert_note, insert_reaction, restore_comment, set_comment_status, spam_comment, trash_comment, update_comment,
 };
 use hyscribe_write::options::{
     add_option, delete_metadata, delete_option, get_option, sanitize_option, update_metadata,
@@ -378,7 +378,9 @@ async fn comment_saved(
             manage_options: save.skip_flood,
             unfiltered_html: plan.unfiltered_html,
         };
-        if save.note {
+        if save.reaction {
+            insert_reaction(write, context, comment, plan.unfiltered_html).await?
+        } else if save.note {
             insert_note(write, context, comment, plan.unfiltered_html).await?
         } else {
             match allow_and_insert_comment(write, context, comment, commenter).await? {

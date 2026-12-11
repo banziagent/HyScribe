@@ -267,11 +267,32 @@ pub async fn allow_and_insert_comment(
 pub async fn insert_note(
     write: &mut Write<'_>,
     context: Context<'_>,
+    comment: NewComment,
+    unfiltered_html: bool,
+) -> Result<u64, DbError> {
+    insert_approved(write, context, comment, "note", unfiltered_html).await
+}
+
+/// The REST API's create of a reaction (WordPress 7.2): approved the same
+/// way as a note.
+pub async fn insert_reaction(
+    write: &mut Write<'_>,
+    context: Context<'_>,
+    comment: NewComment,
+    unfiltered_html: bool,
+) -> Result<u64, DbError> {
+    insert_approved(write, context, comment, "reaction", unfiltered_html).await
+}
+
+async fn insert_approved(
+    write: &mut Write<'_>,
+    context: Context<'_>,
     mut comment: NewComment,
+    kind: &str,
     unfiltered_html: bool,
 ) -> Result<u64, DbError> {
     let mut steps = Steps::new(write);
-    comment.comment_type = "note".into();
+    comment.comment_type = kind.into();
     comment.approved = Some("1".into());
     let id = filtered_insert(&mut steps, context, comment, unfiltered_html).await;
     steps.finish(Ok(id))
@@ -435,12 +456,18 @@ async fn trash(steps: &mut Steps<'_, '_, DbError>, context: Context<'_>, id: u64
     let Some(comment) = put_away(steps, context, id, "trash").await else {
         return false;
     };
-    if comment.comment_type != "note" || comment.parent != 0 {
+    if comment.comment_type != "note" {
+        return true;
+    }
+    // A note's approved reactions go with it, and its replies' (7.2).
+    trash_reactions(steps, context, id).await;
+    if comment.parent != 0 {
         return true;
     }
     // The replies are approved or held, so each goes to the trash.
     for child in step!(steps, child_note_ids(id)) {
         put_away(steps, context, child, "trash").await;
+        trash_reactions(steps, context, child).await;
     }
     true
 }
@@ -455,6 +482,13 @@ pub async fn spam_comment(
     let mut steps = Steps::new(write);
     let spammed = put_away(&mut steps, context, id, "spam").await.is_some();
     steps.finish(Ok(spammed))
+}
+
+/// `wp_trash_comment()` of each approved reaction to the note `note`.
+async fn trash_reactions(steps: &mut Steps<'_, '_, DbError>, context: Context<'_>, note: u64) {
+    for reaction in step!(steps, child_reaction_ids(note, true)) {
+        put_away(steps, context, reaction, "trash").await;
+    }
 }
 
 /// The comment `id` given `status`, the status it had and the time kept in
@@ -547,6 +581,12 @@ async fn delete(
     let to_trash = !force && context.empty_trash_days != 0;
     if to_trash && !matches!(comment.approved.as_str(), "trash" | "spam") {
         return trash(steps, context, id).await;
+    }
+    // A note's reactions of every status are deleted, not reparented (7.2).
+    if comment.comment_type == "note" {
+        for reaction in step!(steps, child_reaction_ids(id, false)) {
+            Box::pin(delete(steps, context, reaction, (true, counted))).await;
+        }
     }
     step!(steps, reparent_comments(id, comment.parent));
     steps

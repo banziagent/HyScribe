@@ -40,6 +40,22 @@ struct Changed {
     posts: Vec<Post>,
     trash: bool,
     media_trash: bool,
+    /// Comments added to the fixture's.
+    comments: Vec<CommentRow>,
+}
+
+/// Whether `row` is one `query` selects, by the columns the tests use.
+fn selects(query: &CommentQuery, row: &CommentRow) -> bool {
+    let comment = &row.comment;
+    let kind = String::from_utf8_lossy(&comment.comment_type).into_owned();
+    let listed = |ids: &[u64], id: u64| ids.is_empty() || ids.contains(&id);
+    listed(&query.include, comment.id)
+        && listed(&query.parents, comment.parent)
+        && listed(&query.posts, comment.post_id)
+        && listed(&query.authors, comment.user_id)
+        && query.approved.as_ref().is_none_or(|a| a.contains(&row.approved))
+        && (query.types.is_empty() || query.types.contains(&kind))
+        && !query.excluded_types.contains(&kind)
 }
 
 impl Site for Changed {
@@ -69,6 +85,18 @@ impl Site for Changed {
         self.oracle.nonce(action)
     }
     fn can(&self, user: u64, cap: &str, args: &[Value]) -> bool {
+        // `edit_comment` is `edit_post` of the comment's post.
+        let added = match (cap, args) {
+            ("edit_comment", [Value::Int(id)]) => self
+                .comments
+                .iter()
+                .find(|row| i64::try_from(row.comment.id) == Ok(*id)),
+            _ => None,
+        };
+        if let Some(row) = added {
+            let post = Value::Int(i64::try_from(row.comment.post_id).unwrap_or_default());
+            return self.oracle.can(user, "edit_post", &[post]);
+        }
         self.oracle.can(user, cap, args)
     }
     fn terms(&self, query: &TermQuery) -> Vec<Term> {
@@ -88,13 +116,21 @@ impl Site for Changed {
         self.oracle.table_prefix()
     }
     fn comments(&self, query: &CommentQuery) -> Vec<CommentRow> {
-        self.oracle.comments(query)
+        let added = self.comments.iter().filter(|row| selects(query, row));
+        let mut rows = self.oracle.comments(query);
+        rows.extend(added.cloned());
+        rows
     }
     fn count_comments(&self, query: &CommentQuery) -> u64 {
-        self.oracle.count_comments(query)
+        self.comments(query).len() as u64
     }
     fn comment_link(&self, comment: &Comment) -> String {
         self.oracle.comment_link(comment)
+    }
+    /// The fixture's user, and a subscriber (704) beside the administrator.
+    fn user(&self, id: u64) -> Option<User> {
+        let other = (id == 704).then(|| self.oracle.user(1)).flatten();
+        self.oracle.user(id).or_else(|| other.map(|user| User { id, ..user }))
     }
     fn users(&self, query: &UserQuery) -> Vec<User> {
         self.oracle.users(query)
@@ -167,6 +203,7 @@ fn changed(options: Vec<(&'static str, &'static [u8])>, posts: Vec<Post>) -> Cha
         posts,
         trash: true,
         media_trash: false,
+        comments: Vec::new(),
     }
 }
 
@@ -1668,4 +1705,226 @@ fn a_new_user_s_preferences_are_planned() {
     };
     assert_eq!((save.id, save.preferences), (0, Some(expected)));
     assert_eq!(served.status, 201);
+}
+
+/// A comment of `kind` the tests add: on post 2 unless said, as the user
+/// `user`, approved `approved`.
+fn added(id: u64, kind: &str, parent: u64, user: u64, approved: &str) -> CommentRow {
+    CommentRow {
+        comment: Comment {
+            id,
+            post_id: 2,
+            comment_type: kind.into(),
+            parent,
+            user_id: user,
+            content: if kind == "reaction" { b"2764".to_vec() } else { b"A note".to_vec() },
+            ..Comment::default()
+        },
+        approved: approved.into(),
+        ..CommentRow::default()
+    }
+}
+
+/// A site with an open note (5001) and a resolved one (5002) on page 2,
+/// a reaction to the open note by the administrator (5003), and one by
+/// another user (5004).
+fn noted() -> Changed {
+    let me = super::role("administrator").1;
+    Changed {
+        comments: vec![
+            added(5001, "note", 0, me, "0"),
+            added(5002, "note", 0, me, "1"),
+            added(5003, "reaction", 5001, me, "1"),
+            added(5004, "reaction", 5001, me + 1, "1"),
+            added(5005, "note", 5001, me, "0"),
+        ],
+        ..changed(Vec::new(), Vec::new())
+    }
+}
+
+/// What `who`'s `method target` with `body` comes to on `site`.
+fn comes_to(site: &Changed, who: &str, method: &'static str, target: &str, body: &str) -> (Option<Write>, u16, String) {
+    let asked = Asked::new(who, method, target, body);
+    let (plan, served) = on(site, &asked, Outcome::Written(5100));
+    (plan.map(|plan| plan.write), served.status, text_of(&served))
+}
+
+/// A reaction is a note's (7.2): checked in PHP's order, then stored as
+/// the emoji's key, approved, for the current user alone.
+#[test]
+fn reactions_are_checked_and_pinned() {
+    let site = noted();
+    let create = |body: &str| comes_to(&site, "administrator", "POST", "/wp/v2/comments", body);
+    let refused = |body: &str, status: u16, code: &str| {
+        let (plan, got, text) = create(body);
+        assert!(plan.is_none(), "{body}");
+        assert_eq!(got, status, "{body}");
+        assert!(text.contains(code), "{body}: {text}");
+    };
+    refused(r#"{"type":"reaction","post":2,"content":"1f44d"}"#, 400, "rest_comment_invalid_parent");
+    refused(r#"{"type":"reaction","post":2,"parent":9999,"content":"1f44d"}"#, 400, "rest_comment_invalid_parent");
+    refused(r#"{"type":"reaction","post":1,"parent":5001,"content":"1f44d"}"#, 400, "same post");
+    refused(r#"{"type":"reaction","post":2,"parent":5002,"content":"1f44d"}"#, 400, "resolved note");
+    refused(r#"{"type":"reaction","post":2,"parent":5001,"content":"nope"}"#, 400, "rest_comment_invalid_reaction");
+    refused(r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d","status":"hold"}"#, 400, "rest_comment_invalid_status");
+    refused(r#"{"type":"reaction","post":2,"parent":5001,"content":"2764"}"#, 409, "rest_comment_duplicate_reaction");
+    refused(r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d","author":704}"#, 403, "on behalf of another user");
+    let trashed = Changed {
+        comments: vec![added(5001, "note", 0, 1, "trash")],
+        ..changed(Vec::new(), Vec::new())
+    };
+    let (plan, status, text) = comes_to(&trashed, "administrator", "POST", "/wp/v2/comments", r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d"}"#);
+    assert_eq!((plan, status), (None, 400));
+    assert!(text.contains("trashed or spam note"), "{text}");
+    // The key is stored, tags stripped, whichever way the content is given.
+    for body in [
+        r#"{"type":"reaction","post":2,"parent":5001,"content":"<b>1f44d</b>"}"#,
+        r#"{"type":"reaction","post":2,"parent":5001,"content":{"raw":" 1f44d "},"status":"approved"}"#,
+    ] {
+        let (plan, status, _) = create(body);
+        let Some(Write::Comment(save)) = plan else { panic!("{body}") };
+        assert_eq!(status, 201, "{body}");
+        assert_eq!(save.content.as_deref(), Some(&b"1f44d"[..]));
+        assert!(save.reaction && !save.note);
+        assert_eq!((save.status, save.user_id), (None, Some(super::role("administrator").1)));
+    }
+}
+
+/// A note's reply is a note on the note's post (7.2).
+#[test]
+fn note_replies_need_a_note_on_the_same_post() {
+    let site = noted();
+    let reply = |parent: u64, post: u64| {
+        let body = format!(r#"{{"type":"note","post":{post},"parent":{parent},"content":"R"}}"#);
+        comes_to(&site, "administrator", "POST", "/wp/v2/comments", &body)
+    };
+    assert!(matches!(reply(5001, 2), (Some(Write::Comment(_)), 201, _)));
+    for (parent, post) in [(5003, 2), (5001, 1), (9999, 2)] {
+        let (plan, status, text) = reply(parent, post);
+        assert_eq!((plan, status), (None, 400), "{parent} {post}");
+        assert!(text.contains("A note reply must be attached to a note on the same post."));
+    }
+}
+
+/// A reaction is not edited, and only its author removes it, unless the
+/// thread is resolved (7.2); a note with replies or reactions stays on its
+/// post, and its new parent is a note.
+#[test]
+fn reactions_are_immutable_and_removed_by_their_author() {
+    let site = noted();
+    let on_comment = |method, id: u64, body: &str| {
+        comes_to(&site, "administrator", method, &format!("/wp/v2/comments/{id}"), body)
+    };
+    let (plan, status, text) = on_comment("POST", 5003, r#"{"content":"x"}"#);
+    assert_eq!((plan, status), (None, 403));
+    assert!(text.contains("rest_comment_update_not_allowed"));
+    let (plan, status, _) = on_comment("DELETE", 5003, "");
+    assert!(matches!(plan, Some(Write::TrashComment(5003))) && status == 200, "{plan:?} {status}");
+    let (plan, status, text) = on_comment("DELETE", 5004, "");
+    assert_eq!((plan, status), (None, 403));
+    assert!(text.contains("only remove your own reactions"));
+    let frozen = Changed {
+        comments: vec![
+            added(5002, "note", 0, 1, "1"),
+            added(5006, "reaction", 5002, super::role("administrator").1, "1"),
+        ],
+        ..changed(Vec::new(), Vec::new())
+    };
+    let (plan, status, text) =
+        comes_to(&frozen, "administrator", "DELETE", "/wp/v2/comments/5006", "");
+    assert_eq!((plan, status), (None, 403));
+    assert!(text.contains("cannot be removed from a resolved note"));
+    // A note with reactions cannot move to another post, nor take a parent
+    // that is no note.
+    for (body, code) in [
+        (r#"{"post":1}"#, "rest_comment_has_children"),
+        (r#"{"parent":5003}"#, "rest_comment_invalid_parent"),
+    ] {
+        let (plan, status, text) = on_comment("POST", 5001, body);
+        assert_eq!((plan, status), (None, 400), "{body}");
+        assert!(text.contains(code), "{body}: {text}");
+    }
+    // A note with none moves, and takes a note of its new post as parent.
+    let (plan, status, _) = on_comment("POST", 5005, r#"{"parent":5001}"#);
+    assert!(plan.is_some() && status == 200);
+}
+
+/// A note lists its reactions' counts by emoji, each with the current
+/// user's own reaction, and its link to children leaves reactions out.
+#[test]
+fn notes_summarize_their_reactions() {
+    let site = noted();
+    let (_, status, text) = comes_to(&site, "administrator", "GET", "/wp/v2/comments/5001&context=edit", "");
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains(r#""reaction_summary":{"2764":{"count":2,"current_user_reaction":5003}}"#), "{text}");
+    let (_, _, text) = comes_to(&site, "administrator", "GET", "/wp/v2/comments/5003&context=edit", "");
+    assert!(!text.contains("reaction_summary"), "{text}");
+    assert!(text.contains("wp:action-trash"), "{text}");
+    let (_, _, text) = comes_to(&site, "administrator", "GET", "/wp/v2/comments/5003", "");
+    assert!(!text.contains("wp:action-trash"));
+}
+
+/// The privacy page is set only by a user who manages privacy (7.2).
+#[test]
+fn the_privacy_page_is_set_by_those_who_manage_privacy() {
+    let plan = |deny: &'static [&'static str]| {
+        let site = Changed {
+            oracle: oracle("administrator", deny),
+            ..changed(Vec::new(), Vec::new())
+        };
+        let body = r#"{"page_for_privacy_policy":2,"title":"T"}"#;
+        let asked = Asked::new("administrator", "POST", "/wp/v2/settings", body);
+        let (plan, _) = on(&site, &asked, Outcome::Written(1));
+        let Some(Write::Settings(save)) = plan.map(|plan| plan.write) else { panic!() };
+        save.options.into_iter().map(|setting| setting.option).collect::<Vec<_>>()
+    };
+    assert!(plan(&[]).contains(&"wp_page_for_privacy_policy".to_string()));
+    assert_eq!(plan(&["manage_privacy_options"]), ["blogname"]);
+}
+
+/// The page actions of the edit context (7.2): the trash for a user who
+/// may delete, the front page ones for a published page that neither is.
+#[test]
+fn posts_link_their_trash_and_front_page_actions() {
+    let links = |changed: Changed, who, target: &str| {
+        let (_, status, text) = comes_to(&changed, who, "GET", target, "");
+        assert_eq!(status, 200, "{text}");
+        text
+    };
+    let site = changed(Vec::new(), Vec::new());
+    let page = links(site, "administrator", "/wp/v2/pages/2&context=edit");
+    for rel in ["action-trash", "action-set-homepage", "action-set-posts-page"] {
+        assert!(page.contains(&format!("wp:{rel}")), "{rel}");
+    }
+    let post = links(changed(Vec::new(), Vec::new()), "administrator", "/wp/v2/posts/1&context=edit");
+    assert!(post.contains("wp:action-trash") && !post.contains("set-homepage"));
+    let front = changed(vec![("page_on_front", b"2")], Vec::new());
+    let page = links(front, "administrator", "/wp/v2/pages/2&context=edit");
+    assert!(page.contains("wp:action-trash") && !page.contains("set-homepage"));
+    let no_trash = Changed { trash: false, ..changed(Vec::new(), Vec::new()) };
+    let page = links(no_trash, "administrator", "/wp/v2/pages/2&context=edit");
+    assert!(!page.contains("wp:action-trash") && page.contains("set-homepage"));
+    let as_editor = Changed { oracle: oracle("editor", &[]), ..changed(Vec::new(), Vec::new()) };
+    let editor = links(as_editor, "editor", "/wp/v2/pages/2&context=edit");
+    assert!(editor.contains("wp:action-trash") && !editor.contains("set-homepage"));
+}
+
+/// A media upload that names a `url` is not ported (7.2).
+#[test]
+fn an_upload_naming_a_url_is_not_ported() {
+    let site = changed(Vec::new(), Vec::new());
+    let (plan, status, _) = comes_to(&site, "administrator", "POST", "/wp/v2/media", r#"{"url":"http://example.test/a.png"}"#);
+    assert_eq!((plan, status), (None, 501));
+}
+
+/// The methods CORS advertises (7.2): the response's own that are method
+/// tokens, once each, else the default list.
+#[test]
+fn cors_methods_are_the_responses_or_the_default() {
+    let default = "OPTIONS, GET, POST, PUT, PATCH, DELETE";
+    let own = |value: &str| vec![("access-control-allow-methods".to_string(), value.to_string())];
+    assert_eq!(cors_methods(&[]), default);
+    assert_eq!(cors_methods(&own("")), default);
+    assert_eq!(cors_methods(&own("GET, PURGE,GET bad:method")), "GET, PURGE");
+    assert_eq!(cors_methods(&own("bad:method")), default);
 }

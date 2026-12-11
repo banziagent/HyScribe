@@ -18,7 +18,7 @@ use crate::posts::prepare::{UNSET, properties, rfc3339, writes_or_unported};
 use crate::posts::write::{Outcome, Plan, Write, Writing, planned_save, status_args};
 use crate::posts::{self, Kind, ids, render_request};
 use crate::request::{Arg, Params, Sanitize, arg, typed};
-use crate::response::{Response, RestError, int, object, paginate, text};
+use crate::response::{Response, RestError, int, paginate, text};
 use crate::types::context_arg;
 use crate::{Context, Endpoint};
 
@@ -495,7 +495,7 @@ fn prepare(
         put("excerpt", parts(&revision.excerpt, rendered));
     }
     if has("meta") {
-        put("meta", meta(context, kind, revision.id));
+        put("meta", meta());
     }
     if let Some(parent) = parent.filter(|_| has("preview_link")) {
         let autosave = revision.id != parent.id;
@@ -544,22 +544,10 @@ fn revision_properties(kind: Kind) -> Vec<(&'static str, &'static [&'static str]
     REVISION.iter().filter_map(take).collect()
 }
 
-/// `WP_REST_Post_Meta_Fields::get_value()` of a revision with the meta
-/// its parent's type registers.
-fn meta(context: &Context, kind: Kind, id: u64) -> Value {
-    let value = |key| text(context.site.post_meta(id, key).unwrap_or_default());
-    match kind {
-        Kind::Block => {
-            // A status its enum does not take is null.
-            let status = crate::posts::prepare::sync_status(context, id);
-            object([
-                ("wp_pattern_sync_status", status.map_or(Value::Null, text)),
-                ("footnotes", value("footnotes")),
-            ])
-        }
-        Kind::Post | Kind::Page => object([("footnotes", value("footnotes"))]),
-        _ => Value::Array(Vec::new()),
-    }
+/// `WP_REST_Revision_Meta_Fields::get_value()` (7.2): only the meta keys
+/// `wp_post_revision_meta_keys()` names, which core registers none of.
+fn meta() -> Value {
+    Value::Array(Vec::new())
 }
 
 /// `get_preview_post_link()` of an autosave's parent, or of the post an

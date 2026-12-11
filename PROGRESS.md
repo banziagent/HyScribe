@@ -251,6 +251,8 @@ Mutation testing (`cargo mutants --workspace`, 2026-10-27): 270 mutants, 249 cau
 
 ## Recently done
 
+Done 2026-12-11 (WordPress 7.2): the REST API's changes in existing routes (comment reactions and `reaction_summary`, the status list, the trash and front page action links, attachments' edit root, the privacy policy page setting, revisions' meta, CORS methods) and the REST route data exported from the 7.2 oracle. The `reference/rest` lists are re-recorded on a 7.2 default install.
+
 Done 2026-12-09 (ADR 0024 amendment): installing plugins from hs-admin behind `EXTENSION_BROWSER_INSTALL`, for administrators only: Add Plugins lists and searches the kept registry index and takes an upload of a signed `.hyx`, verified by the command line's code; the install follows a confirmation with the password; matched against PHP (`reference/plugin-install/golden.sh`)
 
 Done 2026-12-05 (ADR 0026 amendment): the object cache keeps the autoloaded options without secret and role rows, read by name when asked, so a warm visitor page sends no query; the options map is decoded once per kept answer; admin views open the cron scheduling action only when an event is missing.

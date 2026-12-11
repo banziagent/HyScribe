@@ -147,6 +147,7 @@ const ATTACHMENT: &Properties = &[
     ("mime_type", &["view", "edit", "embed"]),
     ("media_details", &["view", "edit", "embed"]),
     ("post", &["view", "edit"]),
+    ("edit_root", &["edit"]),
     ("source_url", &["view", "edit", "embed"]),
     ("missing_image_sizes", &["edit"]),
     ("filename", &["view", "edit"]),
@@ -565,6 +566,9 @@ fn prepared(
     if links_wanted(&fields) {
         links(context, kind, post, &mut response);
         actions(context, params, kind, post, &mut response);
+        if kind == Kind::Attachment && params.context() == b"edit" {
+            crate::media::edit_root_link(context, post, &mut response);
+        }
     }
     Ok(response)
 }

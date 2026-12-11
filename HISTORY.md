@@ -2,6 +2,13 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: REST API follows WordPress 7.2
+
+- Comments: the `reaction` type (a note's reaction, stored as the emoji's hex key, approved, pinned to the current user, never edited, removed by its author unless the thread is resolved), `reaction_summary` on notes, the `status` parameter as a list, `minimum` 0 on `parent` and `post`, a note's replies checked to be notes of the same post, the trash action link, and reactions left out of comment queries and counts unless asked for; trashing a note trashes its reactions and deleting one deletes them
+- Posts, pages and attachments: the `action-trash`, `action-set-homepage` and `action-set-posts-page` links, attachments' `edit_root` and `edit-root` link, and deleting an attachment clears the edit root it was
+- Settings: `page_for_privacy_policy`, set only by a user who manages privacy options; revisions' `meta` holds only revisioned keys (none in core); CORS honours the methods a response names; a media upload naming a `url` answers 501
+- The REST route data (`rest-routes.json`, `rest-descriptions.json`, `rest-settings.json`, `rest-post-types.json`) is exported from WordPress 7.2
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen

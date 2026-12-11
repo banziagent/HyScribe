@@ -6,12 +6,13 @@
 use hyscribe_model::{Comment, CommentOrder, CommentQuery, CommentRow, Post};
 use hyscribe_phpser::{Key, Value, add_query_arg, hash_equals};
 use hyscribe_render::date::{Zone, format_unix, stored_unix};
+use hyscribe_kses::sanitize_key;
 use hyscribe_render::{front_comment_text, user_name};
 
 use crate::fields::{Properties, fields_for_response, item_response, links_wanted};
 use crate::request::{Arg, Params, Sanitize, arg, collection_args, string_arg, typed};
 use crate::response::{Response, RestError, int, list, object, paginate, text};
-use crate::schema::{parse_date, parse_list, prepare_value};
+use crate::schema::{Checked, parse_date, parse_list, prepare_value, validate_value_from_schema};
 use crate::terms::ids;
 use crate::types::{context_arg, items_route};
 use crate::users::{avatar_urls, rfc3339};
@@ -41,6 +42,7 @@ const PROPERTIES: &Properties = &[
     ("type", ALL),
     ("author_avatar_urls", ALL),
     ("meta", &["view", "edit"]),
+    ("reaction_summary", &["view", "edit"]),
 ];
 
 const ROUTE: &str = "/wp/v2/comments";
@@ -63,6 +65,7 @@ pub(crate) fn shows_avatars(context: &Context) -> bool {
 fn items_args() -> Vec<Arg> {
     let ints = r#"{"type":"array","items":{"type":"integer"}}"#;
     let ints_or_none = r#"{"type":"array","items":{"type":"integer"},"default":[]}"#;
+    let natural_or_none = r#"{"type":"array","items":{"type":"integer","minimum":0},"default":[]}"#;
     let date = r#"{"type":"string","format":"date-time"}"#;
     let mut args = collection_args();
     args.extend([
@@ -76,14 +79,14 @@ fn items_args() -> Vec<Arg> {
         typed("offset", r#"{"type":"integer"}"#),
         typed("order", r#"{"type":"string","default":"desc","enum":["asc","desc"]}"#),
         typed("orderby", r#"{"type":"string","default":"date_gmt","enum":["date","date_gmt","id","include","post","parent","type"]}"#),
-        typed("parent", ints_or_none),
+        typed("parent", natural_or_none),
         typed("parent_exclude", ints_or_none),
         typed("post", ints_or_none),
         arg(
             "status",
-            r#"{"default":"approve","type":"string"}"#,
+            r#"{"default":["approve"],"type":"array","items":{"type":"string"}}"#,
             true,
-            Sanitize::Key,
+            Sanitize::Site(comment_statuses),
         ),
         arg(
             "type",
@@ -94,6 +97,36 @@ fn items_args() -> Vec<Arg> {
         string_arg("password"),
     ]);
     args
+}
+
+/// Whether a comment type is read as a note's: a note or, since 7.2, a
+/// reaction to one.
+fn is_note_type(kind: &[u8]) -> bool {
+    matches!(kind, b"note" | b"reaction")
+}
+
+/// `sanitize_comment_statuses()` (7.2) after the schema's check: the
+/// statuses as keys, each once, without an empty one.
+fn comment_statuses(_: &Context, value: &Value) -> Checked<Value> {
+    let schema = hyscribe_phpser::json_decode(br#"{"type":"array","items":{"type":"string"}}"#);
+    validate_value_from_schema(value, &schema.unwrap_or_default(), "status")?;
+    let mut keys: Vec<String> = Vec::new();
+    for (_, status) in parse_list(value) {
+        let key = sanitize_key(&status.to_php_string());
+        if !key.is_empty() && !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    Ok(list(keys.into_iter().map(text).collect()))
+}
+
+/// The request's `status`, as its sanitizer left it.
+fn statuses(params: &Params) -> Vec<String> {
+    let given = params.get("status").cloned().unwrap_or_default();
+    parse_list(&given)
+        .into_iter()
+        .map(|(_, status)| String::from_utf8_lossy(&status.to_php_string()).into_owned())
+        .collect()
 }
 
 /// The endpoints of the route `regex`, if ported.
@@ -147,7 +180,7 @@ fn post_ids(params: &Params) -> Vec<Value> {
 
 /// `get_items_permissions_check()`.
 fn items_permission(context: &Context, params: &Params) -> Result<(), RestError> {
-    let note = params.text("type") == b"note";
+    let note = is_note_type(&params.text("type"));
     let edit = params.context() == b"edit";
     let posts = params.get("post").is_some_and(|post| !post.is_empty());
     let protected = ["author", "author_exclude", "author_email", "type", "status"];
@@ -156,7 +189,7 @@ fn items_permission(context: &Context, params: &Params) -> Result<(), RestError>
             .iter()
             .copied()
             .filter(|name| match *name {
-                "status" => params.text(name) != b"approve",
+                "status" => statuses(params) != ["approve"],
                 "type" => params.text(name) != b"comment",
                 name => params.get(name).is_some_and(|value| !value.is_empty()),
             })
@@ -308,7 +341,7 @@ fn get_comment(context: &Context, params: &Params) -> Result<CommentRow, RestErr
 /// `check_read_permission()`.
 fn can_read(context: &Context, params: &Params, row: &CommentRow) -> bool {
     let comment = &row.comment;
-    let post = (comment.comment_type != b"note" && comment.post_id != 0)
+    let post = (!is_note_type(&comment.comment_type) && comment.post_id != 0)
         .then(|| context.site.post(comment.post_id))
         .flatten();
     if post.is_some_and(|post| can_read_post(context, params, &post) && row.approved == "1") {
@@ -330,7 +363,7 @@ fn can_read(context: &Context, params: &Params, row: &CommentRow) -> bool {
 fn item_permission(context: &Context, params: &Params) -> Result<(), RestError> {
     let row = get_comment(context, params)?;
     let comment = &row.comment;
-    let may_edit = if comment.comment_type == b"note" {
+    let may_edit = if is_note_type(&comment.comment_type) {
         context.can_for("edit_comment", comment.id)
     } else {
         context.can("moderate_comments")
@@ -359,7 +392,8 @@ fn item(context: &Context, params: &Params) -> Result<Response, RestError> {
 /// `check_edit_permission()`.
 fn can_edit(context: &Context, comment: &Comment) -> bool {
     // A note needs edit access to its post, as WordPress 7.1.5 has it.
-    let note = comment.comment_type.eq_ignore_ascii_case(b"note");
+    let note = comment.comment_type.eq_ignore_ascii_case(b"note")
+        || comment.comment_type.eq_ignore_ascii_case(b"reaction");
     context.user != 0
         && ((!note && context.can("moderate_comments"))
             || context.can_for("edit_comment", comment.id))
@@ -379,6 +413,11 @@ fn invalid_author(context: &Context) -> RestError {
 fn edit_permission(context: &Context, params: &Params) -> Result<(), RestError> {
     let row = get_comment(context, params)?;
     let comment = &row.comment;
+    // Reactions are immutable (7.2): removing one is a delete.
+    if comment.comment_type == b"reaction" {
+        let message = "Reactions cannot be edited. Remove the reaction and add a new one instead.";
+        return Err(context.forbidden("rest_comment_update_not_allowed", message));
+    }
     if !can_edit(context, comment) {
         let message = "Sorry, you are not allowed to edit this comment.";
         return Err(context.forbidden("rest_cannot_edit", message));
@@ -391,20 +430,64 @@ fn edit_permission(context: &Context, params: &Params) -> Result<(), RestError> 
     }
     match params.get("post").map(Value::to_int) {
         Some(post) if post != i64::try_from(comment.post_id).unwrap_or(i64::MAX) => {
-            target_permission(context, post, comment.comment_type == b"note")
+            target_permission(context, post, comment.comment_type == b"note")?;
         }
-        _ => Ok(()),
+        _ => {}
     }
+    if comment.comment_type == b"note" {
+        note_move(context, params, comment)?;
+    }
+    Ok(())
+}
+
+/// An update of a note (7.2): a new parent is a note on the post, and a
+/// note with replies or reactions stays on its post.
+fn note_move(context: &Context, params: &Params, comment: &Comment) -> Result<(), RestError> {
+    let given = |name, current| {
+        params
+            .get(name)
+            .map_or(current, |value| value.to_int().unsigned_abs())
+    };
+    let post = given("post", comment.post_id);
+    let parent = given("parent", comment.parent);
+    let moving = post != comment.post_id;
+    if parent != 0 && (moving || parent != comment.parent) {
+        write::note_parent(context, parent, post)?;
+    }
+    if moving {
+        let children = CommentQuery {
+            parents: vec![comment.id],
+            types: vec!["note".into(), "reaction".into()],
+            ..CommentQuery::default()
+        };
+        if context.site.count_comments(&children) > 0 {
+            let message = "A note with replies or reactions cannot be moved to another post.";
+            return Err(RestError::status("rest_comment_has_children", message, 400));
+        }
+    }
+    Ok(())
 }
 
 /// `delete_item_permissions_check()`.
 fn delete_permission(context: &Context, params: &Params) -> Result<(), RestError> {
     let row = get_comment(context, params)?;
-    if can_edit(context, &row.comment) {
-        return Ok(());
+    if !can_edit(context, &row.comment) {
+        let message = "Sorry, you are not allowed to delete this comment.";
+        return Err(context.forbidden("rest_cannot_delete", message));
     }
-    let message = "Sorry, you are not allowed to delete this comment.";
-    Err(context.forbidden("rest_cannot_delete", message))
+    if row.comment.comment_type.eq_ignore_ascii_case(b"reaction") {
+        // A reaction speaks for its author, and a resolved thread freezes it.
+        if row.comment.user_id != context.user {
+            let message = "Sorry, you can only remove your own reactions.";
+            return Err(context.forbidden("rest_cannot_delete", message));
+        }
+        let note = find(context, row.comment.parent);
+        if note.is_some_and(|note| write::thread_resolved(context, note)) {
+            let message = "A reaction cannot be removed from a resolved note.";
+            return Err(RestError::status("rest_cannot_delete", message, 403));
+        }
+    }
+    Ok(())
 }
 
 fn no_post() -> RestError {
@@ -450,7 +533,7 @@ fn target_permission(context: &Context, id: i64, note: bool) -> Result<(), RestE
 
 /// `create_item_permissions_check()`, for the `Allow` header.
 fn create_permission(context: &Context, params: &Params) -> Result<(), RestError> {
-    let note = params.text("type") == b"note";
+    let note = is_note_type(&params.text("type"));
     let login = || {
         let message = "Sorry, you must be logged in to comment.";
         RestError::status("rest_comment_login_required", message, 401)
@@ -465,6 +548,11 @@ fn create_permission(context: &Context, params: &Params) -> Result<(), RestError
     if author.is_some_and(|author| !may_assign(context, author.to_int())) {
         return Err(invalid_author(context));
     }
+    // A reaction is always first-person (7.2).
+    if params.text("type") == b"reaction" && params.get("author").is_some_and(|a| *a != user) {
+        let message = "Sorry, you are not allowed to add a reaction on behalf of another user.";
+        return Err(context.forbidden("rest_comment_invalid_author", message));
+    }
     // Given, an address that is not the request's own.
     let foreign = params
         .get("author_ip")
@@ -478,6 +566,9 @@ fn create_permission(context: &Context, params: &Params) -> Result<(), RestError
     if note && has_post {
         target_permission(context, post, true)?;
     }
+    if !has_post {
+        return Err(no_post());
+    }
     let may_set_status = if note {
         context.can_for("edit_post", post.unsigned_abs())
     } else {
@@ -486,9 +577,6 @@ fn create_permission(context: &Context, params: &Params) -> Result<(), RestError
     if params.get("status").is_some() && !may_set_status {
         let message = "Sorry, you are not allowed to edit 'status' for comments.";
         return Err(context.forbidden("rest_comment_invalid_status", message));
-    }
-    if !has_post {
-        return Err(no_post());
     }
     if note {
         return Ok(());
@@ -549,14 +637,24 @@ fn local_time(context: &Context, date: &[u8]) -> String {
 
 /// The query `get_items()` prepares, without its page.
 fn prepared(context: &Context, params: &Params) -> CommentQuery {
-    let status = params.text("status");
-    let approved = match status.as_slice() {
-        b"any" => None,
-        b"hold" => Some(vec!["0".into()]),
-        b"approve" => Some(vec!["1".into()]),
-        b"all" | b"" => Some(vec!["0".into(), "1".into()]),
-        other => Some(vec![String::from_utf8_lossy(other).into_owned()]),
-    };
+    // `WP_Comment_Query`: `any` overrides the others, none is `all`.
+    let mut statuses = statuses(params);
+    if statuses.is_empty() {
+        statuses.push("all".into());
+    }
+    let approved = (!statuses.iter().any(|status| status == "any")).then(|| {
+        let mut approved: Vec<String> = Vec::new();
+        for status in &statuses {
+            let values = match status.as_str() {
+                "hold" => vec!["0"],
+                "approve" => vec!["1"],
+                "all" => vec!["0", "1"],
+                other => vec![other],
+            };
+            approved.extend(values.into_iter().map(String::from));
+        }
+        approved
+    });
     let ty = String::from_utf8_lossy(&params.text("type")).into_owned();
     let types = match ty.as_str() {
         "" | "all" => Vec::new(),
@@ -564,11 +662,13 @@ fn prepared(context: &Context, params: &Params) -> CommentQuery {
         "pings" => vec!["pingback".into(), "trackback".into()],
         other => vec![other.into()],
     };
-    let excluded_types = if ty == "all" || ty == "note" {
-        Vec::new()
-    } else {
-        vec!["note".into()]
-    };
+    // `WP_Comment_Query` (7.2) leaves notes and reactions out unless all
+    // types or that type are asked for.
+    let excluded_types = ["note", "reaction"]
+        .into_iter()
+        .filter(|excluded| ty != "all" && ty != *excluded)
+        .map(String::from)
+        .collect();
     let order = match params.text("orderby").as_slice() {
         b"date" => CommentOrder::Date,
         b"id" => CommentOrder::Id,
@@ -678,6 +778,53 @@ fn comment_avatars(context: &Context, comment: &Comment) -> Value {
     avatar_urls(context, &email, &name, avatars)
 }
 
+/// The hex keys of the emoji a note reaction accepts.
+const REACTION_KEYS: [&str; 7] = ["1f44d", "2795", "2764", "1f389", "1f604", "1f440", "1f680"];
+
+/// `prefetch_reaction_summaries()` of one note: each curated emoji its
+/// approved reactions on the note's post use, with their count and the
+/// current user's reaction to it.
+fn reaction_summary(context: &Context, note: &Comment) -> Value {
+    let query = CommentQuery {
+        approved: Some(vec!["1".into()]),
+        types: vec!["reaction".into()],
+        parents: vec![note.id],
+        posts: vec![note.post_id],
+        order: vec![(CommentOrder::Id, false)],
+        ..CommentQuery::default()
+    };
+    // `GROUP BY` the content, which comes out in its order.
+    let mut summary: Vec<(String, u64, u64)> = Vec::new();
+    for row in context.site.comments(&query) {
+        let reaction = row.comment;
+        let content = hyscribe_kses::wp_strip_all_tags(&reaction.content, false);
+        let key = String::from_utf8_lossy(&content).into_owned();
+        if !REACTION_KEYS.contains(&key.as_str()) {
+            continue;
+        }
+        let mine = if context.user != 0 && reaction.user_id == context.user {
+            reaction.id
+        } else {
+            0
+        };
+        match summary.iter_mut().find(|(known, ..)| *known == key) {
+            Some(entry) => {
+                entry.1 += 1;
+                if mine != 0 {
+                    entry.2 = mine;
+                }
+            }
+            None => summary.push((key, 1, mine)),
+        }
+    }
+    summary.sort();
+    let entries = summary.into_iter().map(|(key, count, mine)| {
+        let counts = object([("count", int(count)), ("current_user_reaction", int(mine))]);
+        (Key::String(key.into_bytes()), counts)
+    });
+    Value::Array(entries.collect())
+}
+
 /// `WP_REST_Meta_Fields::get_value()` of the note status: `null` unless a
 /// status its schema takes.
 fn meta(row: &CommentRow) -> Value {
@@ -725,7 +872,8 @@ fn prepare(context: &Context, params: &Params, row: &CommentRow) -> Response {
             comment.comment_type.clone()
         })
     };
-    let fields: [(&str, &dyn Fn() -> Value); 17] = [
+    let summary = || reaction_summary(context, comment);
+    let fields: [(&str, &dyn Fn() -> Value); 18] = [
         ("id", &|| int(comment.id)),
         ("post", &|| int(comment.post_id)),
         ("parent", &|| int(comment.parent)),
@@ -743,10 +891,22 @@ fn prepare(context: &Context, params: &Params, row: &CommentRow) -> Response {
         ("type", &ty),
         ("author_avatar_urls", &|| comment_avatars(context, comment)),
         ("meta", &|| meta(row)),
+        ("reaction_summary", &summary),
     ];
+    // Only a note has one.
+    let mut wanted = wanted;
+    if comment.comment_type != b"note" {
+        wanted.retain(|field| field != b"reaction_summary");
+    }
     let mut response = item_response(&fields, &wanted, &properties, &params.context());
     if links_wanted(&wanted) {
         links(context, &mut response, comment);
+        // `get_available_actions()` (7.2): the trash, in the edit context.
+        if edit && row.approved != "trash" && can_edit(context, comment) && context.site.uses_trash()
+        {
+            let own = context.rest_url(&format!("{ROUTE}/{}", comment.id));
+            response.add_link("https://api.w.org/action-trash", own);
+        }
     }
     response
 }
@@ -775,9 +935,11 @@ fn links(context: &Context, response: &mut Response, comment: &Comment) {
         let parent = context.rest_url(&format!("{ROUTE}/{}", comment.parent));
         response.add_link_with("in-reply-to", parent, vec![embeddable()]);
     }
+    // Reactions are summarized in `reaction_summary`, not linked as children.
     let children = CommentQuery {
         approved: Some(vec!["0".into(), "1".into()]),
         parents: vec![comment.id],
+        excluded_types: vec!["reaction".into()],
         ..CommentQuery::default()
     };
     if context.site.count_comments(&children) > 0 {
