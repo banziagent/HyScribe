@@ -147,7 +147,7 @@ pub(crate) fn head_scripts(siteurl: &str, scripts: &[String]) -> Vec<u8> {
     let mut out = Vec::new();
     for (id, path, version) in [
         ("jquery-core", "jquery.min.js", "3.7.1"),
-        ("jquery-migrate", "jquery-migrate.min.js", "3.4.1"),
+        ("jquery-migrate", "jquery-migrate.min.js", "3.6.0"),
     ] {
         let url = format!("{siteurl}/wp-includes/js/jquery/{path}?ver={version}");
         let src = esc_url_raw(url.as_bytes());
