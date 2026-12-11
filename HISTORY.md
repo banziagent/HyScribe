@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: WordPress 7.2 data and assets
+
+- The pinned release is WordPress 7.2: the build embeds its `wp-includes` and `wp-admin`, and `wordpress/` and the bundled themes (Ipsum new, Twenty Twenty-Five, Twenty Twenty-Four and Twenty Twenty-Three) are re-exported from the 7.2 oracle
+- 7.2 no longer concatenates styles and scripts (`load-styles.php` and `load-scripts.php` answer 410) and no longer ships `wp-admin/includes/noop.php`, so the export of the registered files boots from a kept copy of 7.1.5's; it dropped `css/dist/block-editor/default-editor-styles.css`, whose two rules `get_default_block_editor_settings()` now holds itself, so the editor settings carry them as a constant and the assets crate reads no file for PHP
+- New in the data: the `/wp/v2/entity-actions` route, the `page_for_privacy_policy` setting and the `author` field of the post types
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen

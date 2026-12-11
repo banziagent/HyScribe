@@ -15,7 +15,9 @@ use crate::page::{object, text};
 use crate::posts::PostsSite;
 
 const MIME_TYPES: &[u8] = include_bytes!("../../../../wordpress/wp-includes/mime-types.json");
-const DEFAULT_EDITOR_STYLES: &str = "css/dist/block-editor/default-editor-styles.css";
+/// The default editor styles of `get_default_block_editor_settings()`, which
+/// WordPress 7.2 holds in the function itself.
+const DEFAULT_EDITOR_STYLES: &str = "body{font-family:-apple-system,system-ui,\"Segoe UI\",Roboto,Oxygen-Sans,Ubuntu,Cantarell,\"Helvetica Neue\",sans-serif;font-size:18px;line-height:1.5;--wp--style--block-gap:2em}p{line-height:1.8}";
 const EDITOR_STYLE: &str = "assets/css/editor-style.css";
 
 /// An ordered PHP array, whose keys keep their place when set again.
@@ -94,7 +96,6 @@ fn defaults(site: &dyn PostsSite) -> Settings {
         ]);
         (Key::String(slug.as_bytes().to_vec()), size)
     });
-    let css = hyscribe_assets::wp_includes_read(DEFAULT_EDITOR_STYLES).unwrap_or_default();
     let upload = if site.can("upload_files") {
         2_097_152
     } else {
@@ -110,7 +111,7 @@ fn defaults(site: &dyn PostsSite) -> Settings {
         ),
         (
             "defaultEditorStyles",
-            list([object(vec![("css", Value::String(css.to_vec()))])]),
+            list([object(vec![("css", Value::String(DEFAULT_EDITOR_STYLES.as_bytes().to_vec()))])]),
         ),
         ("blockCategories", block_categories()),
         ("isRTL", Value::Bool(false)),
