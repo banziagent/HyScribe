@@ -17,7 +17,7 @@ set -euo pipefail
 DOCKER="${DOCKER:-docker}"
 MARIADB_IMAGE="${MARIADB_IMAGE:-mariadb:11.8@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24}"
 CLI_IMAGE="${CLI_IMAGE:-wordpress:cli-php8.4}"
-VERSION="${1:-7.1.3}"
+VERSION="${1:-7.2}"
 case "$VERSION" in
   *[!0-9.]* | "") echo "not a WordPress version: $VERSION" >&2; exit 2 ;;
 esac

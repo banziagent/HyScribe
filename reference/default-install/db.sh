@@ -4,7 +4,7 @@
 # Runs MariaDB (or MySQL with HYSCRIBE_DB_ENGINE=mysql) on 127.0.0.1 with a
 # default install fixture loaded, for trying HyScribe against it and for the
 # database tests:
-#   reference/default-install/db.sh up [wordpress-version]   (default 7.1.3)
+#   reference/default-install/db.sh up [wordpress-version]   (default 7.2)
 #   reference/default-install/db.sh down
 # Then: DB_HOST=127.0.0.1 DB_PORT=33061 DB_NAME=wordpress DB_USER=wordpress
 #       DB_PASSWORD=reference-only
@@ -38,7 +38,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
 case "${1:-}" in
   up)
-    version="${2:-7.1.3}"
+    version="${2:-7.2}"
     dump="$ROOT/fixtures/default-install/$version/database.sql"
     test -f "$dump" || { echo "no fixture for $version" >&2; exit 1; }
     "$DOCKER" rm -fv "$NAME" >/dev/null 2>&1 || true

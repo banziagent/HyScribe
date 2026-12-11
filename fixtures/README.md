@@ -26,3 +26,7 @@ The first test target ([docs/TESTING.md](../docs/TESTING.md#first-test-target-de
 | 7.0.7 | 61833 |
 | 7.1.3 | 61833 |
 | 7.1.5 | 61833 |
+| 7.2 | 64486 |
+| 7.1.3-upgraded-7.2 | 64486 |
+
+`7.1.3-upgraded-7.2` is the 7.1.3 dump above after WordPress 7.2's database upgrade and the `db_upgraded` step of the next admin page (`build.sh 7.1.3-upgraded-7.2`); its `install.log` shows the `db_version` before and after.

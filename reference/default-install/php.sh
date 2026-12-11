@@ -21,7 +21,7 @@
 set -euo pipefail
 
 DOCKER="${DOCKER:-docker}"
-IMAGE="${WORDPRESS_IMAGE:-wordpress:7.1.5-php8.4-apache}"
+IMAGE="${WORDPRESS_IMAGE:-wordpress:7.2-php8.4-apache}"
 NAME="${HYSCRIBE_PHP_CONTAINER:-hyscribe-default-install-php}"
 PORT="${HYSCRIBE_PHP_PORT:-8081}"
 NETWORK="${HYSCRIBE_REF_NETWORK:-hyscribe-ref}"
@@ -32,7 +32,7 @@ ALIAS=()
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 UPLOADS=()
 if [ "$DB_NAME" = wordpress_ttd ]; then
-  UPLOADS=(-v "$ROOT/target/fixtures/theme-test-data/${HYSCRIBE_WP_VERSION:-7.1.3}/uploads:/var/www/html/wp-content/uploads:ro")
+  UPLOADS=(-v "$ROOT/target/fixtures/theme-test-data/${HYSCRIBE_WP_VERSION:-7.2}/uploads:/var/www/html/wp-content/uploads:ro")
 fi
 # HYSCRIBE_PHP_UPLOADS: a folder of uploads to serve, writable (the switch-back suite's).
 if [ -n "${HYSCRIBE_PHP_UPLOADS:-}" ]; then

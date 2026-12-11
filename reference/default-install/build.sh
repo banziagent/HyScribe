@@ -3,8 +3,13 @@
 #
 # Builds the default install fixture: a plain WordPress install with nothing
 # changed, dumped to fixtures/default-install/<version>/database.sql.
+# A version written <old>-upgraded-<new> is instead the committed <old> dump
+# upgraded by WordPress <new>: wp_upgrade(), as upgrade.php?step=1 runs it,
+# then the db_upgraded step of the next admin page (wp-admin/admin.php).
 #
 # Usage: reference/default-install/build.sh [wordpress-version ...]
+#   (default: every fixture; rebuilding one changes its dates and hashes,
+#   so name only the new ones)
 # Needs docker (or podman with DOCKER=podman) and network access.
 set -euo pipefail
 
@@ -13,7 +18,7 @@ MARIADB_IMAGE="${MARIADB_IMAGE:-mariadb:11.8@sha256:f9c8e1499321d4fef75cd16828bf
 CLI_IMAGE="${CLI_IMAGE:-wordpress:cli-php8.4}"
 VERSIONS=("$@")
 if [ ${#VERSIONS[@]} -eq 0 ]; then
-  VERSIONS=(7.0.0 7.0.7 7.1.3 7.1.5)
+  VERSIONS=(7.0.0 7.0.7 7.1.3 7.1.5 7.2 7.1.3-upgraded-7.2)
 fi
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -35,22 +40,54 @@ until "$DOCKER" exec "$NAME-db" mariadb -uroot -p"$DB_PASSWORD" -e 'SELECT 1' >/
 done
 
 for version in "${VERSIONS[@]}"; do
-  db="wp_${version//./_}"
+  case "$version" in
+    *[!0-9.a-z-]* | "") echo "not a WordPress version: $version" >&2; exit 2 ;;
+  esac
+  db="wp_${version//[.-]/_}"
   out="$ROOT/fixtures/default-install/$version"
-  mkdir -p "$out"
   "$DOCKER" exec "$NAME-db" mariadb -uroot -p"$DB_PASSWORD" -e "DROP DATABASE IF EXISTS $db; CREATE DATABASE $db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci"
 
-  # Same answers a person gives wp-admin/install.php on a fresh site.
-  "$DOCKER" run --rm --network "$NAME" --user 33:33 -e HOME=/tmp "$CLI_IMAGE" sh -euc "
-    cd /tmp
-    wp() { php -d memory_limit=1G /usr/local/bin/wp \"\$@\"; }
-    wp core download --version=$version --locale=en_US --path=/tmp/wp --quiet
-    wp config create --path=/tmp/wp --dbname=$db --dbuser=root --dbpass=$DB_PASSWORD --dbhost=$NAME-db --skip-check --quiet
-    wp core install --path=/tmp/wp --url=http://default-install.test --title='HyScribe Default Install' \
-      --admin_user=admin --admin_password=reference-only-password --admin_email=admin@default-install.test --skip-email
-    wp core version --path=/tmp/wp --extra
-    wp option get db_version --path=/tmp/wp
-  " | tee "$out/install.log"
+  case "$version" in
+    *-upgraded-*)
+      from="${version%-upgraded-*}" to="${version#*-upgraded-}"
+      test -f "$ROOT/fixtures/default-install/$from/database.sql" || { echo "no fixture for $from" >&2; exit 1; }
+      "$DOCKER" exec -i "$NAME-db" mariadb -uroot -p"$DB_PASSWORD" "$db" < "$ROOT/fixtures/default-install/$from/database.sql"
+      mkdir -p "$out"
+      # What an administrator's click on "Update WordPress Database" runs,
+      # then the first lines of the next admin page.
+      "$DOCKER" run --rm --network "$NAME" --user 33:33 -e HOME=/tmp "$CLI_IMAGE" sh -euc "
+        cd /tmp
+        wp() { php -d memory_limit=1G /usr/local/bin/wp \"\$@\"; }
+        wp core download --version=$to --locale=en_US --path=/tmp/wp --quiet
+        wp config create --path=/tmp/wp --dbname=$db --dbuser=root --dbpass=$DB_PASSWORD --dbhost=$NAME-db --skip-check --quiet
+        wp option get db_version --path=/tmp/wp
+        wp core update-db --path=/tmp/wp
+        wp eval --path=/tmp/wp '
+          if ( get_option( \"db_upgraded\" ) ) {
+            flush_rewrite_rules();
+            update_option( \"db_upgraded\", false );
+            do_action( \"after_db_upgrade\" );
+          }
+        '
+        wp core version --path=/tmp/wp --extra
+        wp option get db_version --path=/tmp/wp
+      " | tee "$out/install.log"
+      ;;
+    *)
+      mkdir -p "$out"
+      # Same answers a person gives wp-admin/install.php on a fresh site.
+      "$DOCKER" run --rm --network "$NAME" --user 33:33 -e HOME=/tmp "$CLI_IMAGE" sh -euc "
+        cd /tmp
+        wp() { php -d memory_limit=1G /usr/local/bin/wp \"\$@\"; }
+        wp core download --version=$version --locale=en_US --path=/tmp/wp --quiet
+        wp config create --path=/tmp/wp --dbname=$db --dbuser=root --dbpass=$DB_PASSWORD --dbhost=$NAME-db --skip-check --quiet
+        wp core install --path=/tmp/wp --url=http://default-install.test --title='HyScribe Default Install' \\
+          --admin_user=admin --admin_password=reference-only-password --admin_email=admin@default-install.test --skip-email
+        wp core version --path=/tmp/wp --extra
+        wp option get db_version --path=/tmp/wp
+      " | tee "$out/install.log"
+      ;;
+  esac
 
   "$DOCKER" exec "$NAME-db" mariadb-dump -uroot -p"$DB_PASSWORD" \
     --skip-dump-date --skip-extended-insert --order-by-primary --hex-blob=false \

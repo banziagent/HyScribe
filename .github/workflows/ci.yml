@@ -144,7 +144,7 @@ jobs:
         run: |
           mkdir -p target/fixtures
           ln -sfn "$HYSCRIBE_CI_FIXTURES/theme-test-data" target/fixtures/theme-test-data
-          test -f target/fixtures/theme-test-data/7.1.3/database.sql
+          test -f target/fixtures/theme-test-data/7.2/database.sql
       - name: Default install fixture in MariaDB (hyscribe-db tests)
         run: |
           scripts/ci-net.sh up "$HYSCRIBE_REF_NETWORK" "$HYSCRIBE_DB_PORT=db:3306"
@@ -274,7 +274,7 @@ jobs:
         run: |
           mkdir -p target/fixtures
           ln -sfn "$HYSCRIBE_CI_FIXTURES/theme-test-data" target/fixtures/theme-test-data
-          test -f target/fixtures/theme-test-data/7.1.3/database.sql
+          test -f target/fixtures/theme-test-data/7.2/database.sql
       - name: Default install fixture in MySQL
         run: |
           scripts/ci-net.sh up "$HYSCRIBE_REF_NETWORK" "$HYSCRIBE_DB_PORT=db:3306"
@@ -379,7 +379,7 @@ jobs:
         run: |
           mkdir -p target/fixtures
           ln -sfn "$HYSCRIBE_CI_FIXTURES/theme-test-data" target/fixtures/theme-test-data
-          test -f target/fixtures/theme-test-data/7.1.3/database.sql
+          test -f target/fixtures/theme-test-data/7.2/database.sql
       - name: Fixture network and port forwards
         run: scripts/ci-net.sh up "$HYSCRIBE_REF_NETWORK" "28994=db:3306" "8094=$HYSCRIBE_PHP_CONTAINER:80"
       - name: Docker for the tests' SQL steps (they run as the ordinary user)
@@ -454,7 +454,7 @@ jobs:
         run: |
           mkdir -p target/fixtures
           ln -sfn "$HYSCRIBE_CI_FIXTURES/theme-test-data" target/fixtures/theme-test-data
-          test -f target/fixtures/theme-test-data/7.1.3/database.sql
+          test -f target/fixtures/theme-test-data/7.2/database.sql
       - name: Fixture network and port forwards
         run: scripts/ci-net.sh up "$HYSCRIBE_REF_NETWORK" "28997=db:3306" "8097=$HYSCRIBE_PHP_CONTAINER:80"
       - name: Docker for the tests' SQL steps (they run as the ordinary user)
