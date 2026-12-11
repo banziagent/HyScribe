@@ -1,0 +1,1332 @@
+{
+    "block_styles": [
+        [
+            "core/code",
+            {
+                "name": "evening",
+                "label": "Evening",
+                "inline_style": ".wp-block-code.is-style-evening{background-color:#000000;color:#fafafa;border-color:#fafafa40;}"
+            }
+        ],
+        [
+            "core/site-logo",
+            {
+                "name": "sharp",
+                "label": "Sharp",
+                "inline_style": ".wp-block-site-logo.is-style-sharp{border-radius:0;}"
+            }
+        ],
+        [
+            "core/template-part",
+            {
+                "name": "sticky-bottom",
+                "label": "Pinned to Bottom",
+                "inline_style": "\n\t\t\t\t.wp-block-template-part.is-style-sticky-bottom {\n\t\t\t\t\tposition: sticky;\n\t\t\t\t\tinset-block-end: 0;\n\t\t\t\t\tz-index: 10;\n\t\t\t\t\twidth: fit-content;\n\t\t\t\t\tmargin-inline-start: auto;\n\t\t\t\t}"
+            }
+        ],
+        [
+            "core/search",
+            {
+                "name": "outline",
+                "label": "Outline",
+                "inline_style": "\n\t\t\t\t.wp-block-search.is-style-outline .wp-block-search__button.has-icon.wp-element-button {\n\t\t\t\t\tborder: 1px solid transparent;\n\t\t\t\t}\n\n\t\t\t\t.wp-block-search.is-style-outline .wp-block-search__button.wp-element-button:not(:hover):not(:focus):not(:active) {\n\t\t\t\t\tbackground-color: var(--wp--preset--color--base);\n\t\t\t\t\tborder: 1px dotted var(--wp--preset--color--contrast);\n\t\t\t\t\tcolor: var(--wp--preset--color--contrast);\n\t\t\t\t}"
+            }
+        ],
+        [
+            "core/post-template",
+            {
+                "name": "hover-together",
+                "label": "Row Hover",
+                "inline_style": "\n\t\t\t\t.wp-block-post-template.is-style-hover-together .wp-block-post > .wp-block-group,\n\t\t\t\t.wp-block-post-template.is-style-hover-together .wp-block-post > .wp-block-group a {\n\t\t\t\t\ttransition: color 0.15s ease-out;\n\t\t\t\t}\n\n\t\t\t\t.wp-block-post-template.is-style-hover-together .wp-block-post > .wp-block-group:has(> :hover),\n\t\t\t\t.wp-block-post-template.is-style-hover-together .wp-block-post > .wp-block-group:has(> :hover) a {\n\t\t\t\t\tcolor: var(--wp--preset--color--accent-3);\n\t\t\t\t}\n\n\t\t\t\t@media (prefers-reduced-motion: no-preference) {\n\t\t\t\t\t@keyframes tilt-settle {\n\t\t\t\t\t\t35% {\n\t\t\t\t\t\t\ttransform: rotate(-1deg);\n\t\t\t\t\t\t}\n\n\t\t\t\t\t\t100% {\n\t\t\t\t\t\t\ttransform: rotate(0deg);\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\n\t\t\t\t\t.wp-block-post-template.is-style-hover-together .wp-block-post > .wp-block-group:has(> :hover) .wp-block-post-featured-image img {\n\t\t\t\t\t\tanimation: tilt-settle 0.5s ease-out;\n\t\t\t\t\t}\n\t\t\t\t}"
+            }
+        ]
+    ],
+    "partial_styles": [
+        [
+            "core/group",
+            {
+                "name": "crop-contents",
+                "label": "Crop Contents"
+            }
+        ],
+        [
+            "core/heading",
+            {
+                "name": "text-display",
+                "label": "Display"
+            }
+        ],
+        [
+            "core/paragraph",
+            {
+                "name": "text-display",
+                "label": "Display"
+            }
+        ],
+        [
+            "core/post-title",
+            {
+                "name": "text-display",
+                "label": "Display"
+            }
+        ],
+        [
+            "core/site-title",
+            {
+                "name": "text-display",
+                "label": "Display"
+            }
+        ],
+        [
+            "core/query-title",
+            {
+                "name": "text-display",
+                "label": "Display"
+            }
+        ],
+        [
+            "core/comment-edit-link",
+            {
+                "name": "dot-before",
+                "label": "Dot Separator"
+            }
+        ],
+        [
+            "core/comment-reply-link",
+            {
+                "name": "dot-before",
+                "label": "Dot Separator"
+            }
+        ],
+        [
+            "core/quote",
+            {
+                "name": "plain-on-color",
+                "label": "Plain on Color"
+            }
+        ]
+    ],
+    "pattern_categories": [
+        {
+            "name": "ipsum_page",
+            "label": "Pages",
+            "description": "Full page layouts, ready to be applied to a page."
+        },
+        {
+            "name": "ipsum_post-format",
+            "label": "Post formats",
+            "description": "Layouts for post formats, like audio and link posts."
+        }
+    ],
+    "patterns": [
+        {
+            "title": "About Row",
+            "description": "An about section on an inverted band. The blog’s story runs beside the author’s square portrait, under a fit-text heading.",
+            "viewportWidth": 1280,
+            "categories": [
+                "about"
+            ],
+            "name": "ipsum/about-row"
+        },
+        {
+            "title": "Archive Columns",
+            "description": "Featured image beside title and meta in a responsive row. The image takes a fixed width on desktop and the full width on small screens.",
+            "viewportWidth": 1280,
+            "categories": [
+                "posts"
+            ],
+            "blockTypes": [
+                "core/query"
+            ],
+            "name": "ipsum/archive-columns"
+        },
+        {
+            "title": "Archive Compact",
+            "description": "The Standard listing without images. Each post shows its title, meta, and an excerpt.",
+            "viewportWidth": 1280,
+            "categories": [
+                "posts"
+            ],
+            "blockTypes": [
+                "core/query"
+            ],
+            "name": "ipsum/archive-compact"
+        },
+        {
+            "title": "Archive Full",
+            "description": "A listing of whole posts, like the home feed. Each post shows its featured image, title, meta, full content, and the conversation link.",
+            "viewportWidth": 1280,
+            "categories": [
+                "posts"
+            ],
+            "blockTypes": [
+                "core/query"
+            ],
+            "name": "ipsum/archive-full"
+        },
+        {
+            "title": "Archive Lead",
+            "description": "A section lead. It has a small Manrope label over the five latest posts in the compact, imageless listing.",
+            "viewportWidth": 1280,
+            "categories": [
+                "posts"
+            ],
+            "blockTypes": [
+                "core/query"
+            ],
+            "name": "ipsum/archive-lead"
+        },
+        {
+            "title": "Archive Minimal",
+            "description": "Big post titles and a whisper of meta, nothing else.",
+            "viewportWidth": 1280,
+            "categories": [
+                "posts"
+            ],
+            "blockTypes": [
+                "core/query"
+            ],
+            "name": "ipsum/archive-minimal"
+        },
+        {
+            "title": "Archive Photographic",
+            "description": "The images lead: a grid of square photographs with small captions of title and date.",
+            "viewportWidth": 1280,
+            "categories": [
+                "posts"
+            ],
+            "blockTypes": [
+                "core/query"
+            ],
+            "name": "ipsum/archive-photographic"
+        },
+        {
+            "title": "Archive Simple",
+            "description": "A lean chronological list of titles, dates, categories, and reading time. It inherits the template’s query, so turn that off when using it inside a page.",
+            "viewportWidth": 1280,
+            "categories": [
+                "posts"
+            ],
+            "blockTypes": [
+                "core/query"
+            ],
+            "name": "ipsum/archive-simple"
+        },
+        {
+            "title": "Archive Standard",
+            "description": "The classic listing. Each post shows its featured image, title, meta, and an excerpt with a Read more link.",
+            "viewportWidth": 1280,
+            "categories": [
+                "posts"
+            ],
+            "blockTypes": [
+                "core/query"
+            ],
+            "name": "ipsum/archive-standard"
+        },
+        {
+            "title": "Contact Say Hi",
+            "description": "A centered contact invitation. A display heading with the reach-out link sits over a row of social icons.",
+            "viewportWidth": 1280,
+            "categories": [
+                "contact"
+            ],
+            "name": "ipsum/contact-say-hi"
+        },
+        {
+            "title": "Membership Call to Action",
+            "description": "A membership invitation on a tinted card. It has the site screenshot cover above the pitch and two buttons.",
+            "viewportWidth": 1280,
+            "categories": [
+                "call-to-action"
+            ],
+            "keywords": [
+                "subscribe",
+                "newsletter",
+                "join",
+                "signup"
+            ],
+            "name": "ipsum/cta-membership"
+        },
+        {
+            "title": "Search Call to Action",
+            "description": "A search invitation, with a display heading over the search field.",
+            "viewportWidth": 1280,
+            "categories": [
+                "call-to-action"
+            ],
+            "name": "ipsum/cta-search"
+        },
+        {
+            "title": "Events List",
+            "description": "A stack of event rows under dotted rules. Each row has the title, date and place, with a reserve link on the right.",
+            "viewportWidth": 1280,
+            "categories": [
+                "text"
+            ],
+            "name": "ipsum/events-list"
+        },
+        {
+            "title": "Footer Centered",
+            "description": "A centered footer on an inverted card. The site name runs large over the tagline, with the credit line beneath.",
+            "viewportWidth": 1280,
+            "categories": [
+                "footer"
+            ],
+            "blockTypes": [
+                "core/template-part/footer"
+            ],
+            "name": "ipsum/footer-centered"
+        },
+        {
+            "title": "Footer Social",
+            "description": "A centered footer. It has the social icons over the site title in uppercase, with the credit line beneath.",
+            "viewportWidth": 1280,
+            "categories": [
+                "footer"
+            ],
+            "blockTypes": [
+                "core/template-part/footer"
+            ],
+            "name": "ipsum/footer-social"
+        },
+        {
+            "title": "Footer Subscribe",
+            "description": "A footer that leads with the subscribe invitation, over the credit line. The inverted card holds a quiet pitch and a full-width button.",
+            "viewportWidth": 1280,
+            "categories": [
+                "footer"
+            ],
+            "blockTypes": [
+                "core/template-part/footer"
+            ],
+            "name": "ipsum/footer-subscribe"
+        },
+        {
+            "title": "Footer Wide",
+            "description": "The default footer stretched to the wide width, with the credit line and social links at either end of the row. The sidebar templates use it.",
+            "viewportWidth": 1280,
+            "categories": [
+                "footer"
+            ],
+            "blockTypes": [
+                "core/template-part/footer"
+            ],
+            "name": "ipsum/footer-wide"
+        },
+        {
+            "title": "Footer",
+            "description": "The theme’s default footer, with the credit line and social links in a compact row.",
+            "viewportWidth": 1280,
+            "categories": [
+                "footer"
+            ],
+            "blockTypes": [
+                "core/template-part/footer"
+            ],
+            "name": "ipsum/footer"
+        },
+        {
+            "title": "Format Audio",
+            "description": "An audio-format post body. It has cover art, a title and a one-line description over the player.",
+            "viewportWidth": 1280,
+            "categories": [
+                "ipsum_post-format"
+            ],
+            "keywords": [
+                "audio",
+                "podcast",
+                "episode",
+                "music",
+                "player"
+            ],
+            "name": "ipsum/format-audio"
+        },
+        {
+            "title": "Format Link",
+            "description": "A link-format post body. It has a bold line about the destination, with the link set off by a dotted rule.",
+            "viewportWidth": 1280,
+            "categories": [
+                "ipsum_post-format"
+            ],
+            "keywords": [
+                "link",
+                "bookmark",
+                "url"
+            ],
+            "name": "ipsum/format-link"
+        },
+        {
+            "title": "Gallery Grid Full",
+            "description": "The square photo grid at full width, with a text tile linking to the gallery’s Instagram.",
+            "viewportWidth": 1280,
+            "categories": [
+                "gallery"
+            ],
+            "name": "ipsum/gallery-grid-full"
+        },
+        {
+            "title": "Gallery Grid Wide",
+            "description": "The square photo grid at band width, with a text tile linking to the gallery’s Instagram.",
+            "viewportWidth": 1280,
+            "categories": [
+                "gallery"
+            ],
+            "name": "ipsum/gallery-grid-wide"
+        },
+        {
+            "title": "Gallery Grid",
+            "description": "A square photo grid at reading width, with a text tile linking to the gallery’s Instagram.",
+            "viewportWidth": 1280,
+            "categories": [
+                "gallery"
+            ],
+            "name": "ipsum/gallery-grid"
+        },
+        {
+            "title": "Gallery Offset Full",
+            "description": "The offset gallery at full width. Its three columns hold photographs with rounded corners, in mixed ratios.",
+            "viewportWidth": 1280,
+            "categories": [
+                "gallery"
+            ],
+            "name": "ipsum/gallery-offset-full"
+        },
+        {
+            "title": "Gallery Offset",
+            "description": "Three offset columns of photographs with rounded corners, in mixed ratios.",
+            "viewportWidth": 1280,
+            "categories": [
+                "gallery"
+            ],
+            "name": "ipsum/gallery-offset"
+        },
+        {
+            "title": "Header Collapsed",
+            "description": "Header with the site logo, title and tagline on the left and the navigation always collapsed behind a menu button.",
+            "viewportWidth": 1280,
+            "categories": [
+                "header"
+            ],
+            "blockTypes": [
+                "core/template-part/header"
+            ],
+            "name": "ipsum/header-collapsed"
+        },
+        {
+            "title": "Header Default",
+            "description": "The theme’s default header, with the site title and tagline on the left and the navigation on the right.",
+            "viewportWidth": 1280,
+            "categories": [
+                "header"
+            ],
+            "blockTypes": [
+                "core/template-part/header"
+            ],
+            "name": "ipsum/header-default"
+        },
+        {
+            "title": "Header Sticky",
+            "description": "A sticky full-width header bar with the site logo, title and navigation.",
+            "viewportWidth": 1280,
+            "categories": [
+                "header"
+            ],
+            "blockTypes": [
+                "core/template-part/header"
+            ],
+            "name": "ipsum/header-sticky"
+        },
+        {
+            "title": "Header Vertical",
+            "description": "A sticky header rail as tall as the screen. It has the menu button on top, with the site title running vertically beneath it.",
+            "viewportWidth": 1280,
+            "categories": [
+                "header"
+            ],
+            "blockTypes": [
+                "core/template-part/header"
+            ],
+            "name": "ipsum/header-vertical"
+        },
+        {
+            "title": "Hero Colophon",
+            "description": "A tinted blogger card introducing the person behind the blog. It has the site icon, a greeting, a short bio and the menu.",
+            "viewportWidth": 1280,
+            "categories": [
+                "banner",
+                "about",
+                "header"
+            ],
+            "keywords": [
+                "about",
+                "author",
+                "bio",
+                "introduction"
+            ],
+            "blockTypes": [
+                "core/template-part/header"
+            ],
+            "name": "ipsum/hero-colophon"
+        },
+        {
+            "title": "Hero Epigraph",
+            "description": "A full-height opening statement. The site title and menu sit on top, over one oversized line about the blog and an invitation to read.",
+            "viewportWidth": 1280,
+            "categories": [
+                "banner",
+                "header"
+            ],
+            "keywords": [
+                "intro",
+                "welcome",
+                "statement",
+                "landing"
+            ],
+            "blockTypes": [
+                "core/template-part/header"
+            ],
+            "name": "ipsum/hero-epigraph"
+        },
+        {
+            "title": "404",
+            "description": "The 404 template. It has the theme header, a “Page not found.” heading and a short note over the search field, and the theme footer.",
+            "inserter": false,
+            "templateTypes": [
+                "404"
+            ],
+            "name": "ipsum/hidden-404"
+        },
+        {
+            "title": "All Archives Sidebar",
+            "description": "The All Archives Sidebar template. It has the archive title and the Archive Simple listing beside the Sidebar part on the wide width, between the theme header and the wide theme footer, with the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "archive",
+                "category",
+                "tag"
+            ],
+            "name": "ipsum/hidden-archive-sidebar"
+        },
+        {
+            "title": "All Archives",
+            "description": "The All Archives template for categories, tags, authors and dates. It has the theme header, the archive title over the Archive Compact listing, the theme footer, and the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "archive",
+                "category",
+                "tag"
+            ],
+            "name": "ipsum/hidden-archive"
+        },
+        {
+            "title": "Comments",
+            "description": "The comments section of the Single Posts templates. It has a heading with the comment count, the comments with pagination, and the comment form. Each comment shows its avatar, author, date, and edit and reply links.",
+            "inserter": false,
+            "name": "ipsum/hidden-comments"
+        },
+        {
+            "title": "Index Sidebar",
+            "description": "The Index Sidebar template. It has the latest posts in full, as in Archive Full, beside the Sidebar part on the wide width, between the theme header and the wide theme footer, with the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "index",
+                "home"
+            ],
+            "name": "ipsum/hidden-index-sidebar"
+        },
+        {
+            "title": "Index",
+            "description": "The Index template, also the blog home. It has the theme header, the latest posts in the Archive Full listing with pagination, the theme footer, and the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "index",
+                "home"
+            ],
+            "name": "ipsum/hidden-index"
+        },
+        {
+            "title": "Keep Reading",
+            "description": "The end of the Single Posts templates. It has a small “Keep Reading” label over the three latest other posts, each a title and how long ago it was published.",
+            "inserter": false,
+            "name": "ipsum/hidden-keep-reading"
+        },
+        {
+            "title": "Pages No Title",
+            "description": "The Pages No Title template, for pages built from patterns. It has the theme header, the page content with no title or featured image, the theme footer, and the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "page"
+            ],
+            "name": "ipsum/hidden-page-no-title"
+        },
+        {
+            "title": "Pages Sidebar",
+            "description": "The Pages Sidebar template. It has the featured image, title and content beside the Sidebar part on the wide width, between the theme header and the wide theme footer, with the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "page"
+            ],
+            "name": "ipsum/hidden-page-sidebar"
+        },
+        {
+            "title": "Pages",
+            "description": "The Pages template. It has the theme header, the featured image, title and content, the theme footer, and the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "page"
+            ],
+            "name": "ipsum/hidden-page"
+        },
+        {
+            "title": "Search Bar",
+            "description": "The Search Bar template part. It has a search button on the right that opens into a field. Most templates place it after the theme footer and pin it to the bottom of the screen.",
+            "inserter": false,
+            "name": "ipsum/hidden-search-bar"
+        },
+        {
+            "title": "Search Results",
+            "description": "The Search Results template. It has the theme header, the results title over the search field, the matching posts in the Archive Compact listing with a no-results message and pagination, and the theme footer.",
+            "inserter": false,
+            "templateTypes": [
+                "search"
+            ],
+            "name": "ipsum/hidden-search"
+        },
+        {
+            "title": "Sidebar",
+            "description": "The Sidebar template part. It has the categories list and the five latest posts, each a title and how long ago it was published. The sidebar templates place it in a column beside the main content.",
+            "inserter": false,
+            "name": "ipsum/hidden-sidebar"
+        },
+        {
+            "title": "Single Posts Sidebar",
+            "description": "The Single Posts Sidebar template. It has the post with its tags, author card, Comments and Keep Reading sections beside the Sidebar part on the wide width, between the theme header and the wide theme footer, with the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "single"
+            ],
+            "name": "ipsum/hidden-single-sidebar"
+        },
+        {
+            "title": "Single Posts",
+            "description": "The Single Posts template. It has the theme header, the featured image, title, date and categories, content, tags and author card, then the Comments and Keep Reading sections, the theme footer, and the search bar pinned to the bottom.",
+            "inserter": false,
+            "templateTypes": [
+                "single"
+            ],
+            "name": "ipsum/hidden-single"
+        },
+        {
+            "title": "Kind Words",
+            "description": "Two reader testimonials on tinted cards. Each quote has an avatar with rounded corners and a one-line attribution.",
+            "viewportWidth": 1280,
+            "categories": [
+                "testimonials"
+            ],
+            "keywords": [
+                "testimonials",
+                "reviews",
+                "quotes"
+            ],
+            "name": "ipsum/kind-words"
+        },
+        {
+            "title": "Navigation Overlay",
+            "description": "The theme’s default navigation overlay, on an inverted background. It has a centered logo, site title and tagline, and a large vertical menu.",
+            "viewportWidth": 1280,
+            "categories": [
+                "navigation"
+            ],
+            "blockTypes": [
+                "core/template-part/navigation-overlay"
+            ],
+            "name": "ipsum/navigation-overlay"
+        },
+        {
+            "title": "Overlay Contents",
+            "description": "A navigation overlay that works as the site’s table of contents. It has a large menu with its submenus in view and a search field underneath.",
+            "viewportWidth": 1280,
+            "categories": [
+                "navigation"
+            ],
+            "keywords": [
+                "menu",
+                "submenu",
+                "contents",
+                "sitemap",
+                "search"
+            ],
+            "blockTypes": [
+                "core/template-part/navigation-overlay"
+            ],
+            "name": "ipsum/overlay-contents"
+        },
+        {
+            "title": "Overlay Profile",
+            "description": "A navigation overlay led by the author. It has the author’s avatar, name and role over the menu, extra links, and a full-width subscribe button.",
+            "viewportWidth": 1280,
+            "categories": [
+                "navigation"
+            ],
+            "keywords": [
+                "menu",
+                "author",
+                "profile",
+                "subscribe"
+            ],
+            "blockTypes": [
+                "core/template-part/navigation-overlay"
+            ],
+            "name": "ipsum/overlay-profile"
+        },
+        {
+            "title": "Page Bio",
+            "description": "An inverted bio card. It has a portrait beside the name, a short introduction, and social links.",
+            "viewportWidth": 1280,
+            "categories": [
+                "ipsum_page"
+            ],
+            "keywords": [
+                "about",
+                "author",
+                "profile"
+            ],
+            "blockTypes": [
+                "core/post-content"
+            ],
+            "postTypes": [
+                "page"
+            ],
+            "name": "ipsum/page-bio"
+        },
+        {
+            "title": "Page Blog Home",
+            "description": "A blog home as a page. It has the opening statement, the latest posts in full, and the subscribe invitation.",
+            "viewportWidth": 1280,
+            "categories": [
+                "ipsum_page"
+            ],
+            "blockTypes": [
+                "core/post-content"
+            ],
+            "postTypes": [
+                "page"
+            ],
+            "name": "ipsum/page-blog-home"
+        },
+        {
+            "title": "Coming Soon",
+            "description": "A full-height coming soon cover. It has the tagline as the headline, a short note from the author, and a button to subscribe.",
+            "viewportWidth": 1280,
+            "categories": [
+                "ipsum_page"
+            ],
+            "keywords": [
+                "launch",
+                "landing",
+                "maintenance",
+                "placeholder"
+            ],
+            "blockTypes": [
+                "core/post-content"
+            ],
+            "postTypes": [
+                "page"
+            ],
+            "name": "ipsum/page-soon"
+        },
+        {
+            "title": "Text Alternating",
+            "description": "Rows that alternate image and text, to introduce the blog’s sections.",
+            "viewportWidth": 1280,
+            "categories": [
+                "text",
+                "about"
+            ],
+            "keywords": [
+                "media",
+                "image",
+                "sections",
+                "features"
+            ],
+            "name": "ipsum/text-alternating"
+        },
+        {
+            "title": "Text FAQs",
+            "description": "Questions and answers in accordions. They’re stacked flush with dotted rules, and the first one is open.",
+            "viewportWidth": 1280,
+            "categories": [
+                "text"
+            ],
+            "name": "ipsum/text-faqs"
+        },
+        {
+            "title": "Text Statement Wide",
+            "description": "The statement at band width, without the card. It has the quotation mark and one oversized line, left aligned.",
+            "viewportWidth": 1280,
+            "categories": [
+                "text"
+            ],
+            "name": "ipsum/text-statement-wide"
+        },
+        {
+            "title": "Text Statement",
+            "description": "A one-line statement on an inverted card. It has the opening quotation mark on top, centered, and room for a single link.",
+            "viewportWidth": 1280,
+            "categories": [
+                "text"
+            ],
+            "name": "ipsum/text-statement"
+        }
+    ],
+    "rest": {
+        "stylesheet": "ipsum",
+        "template": "ipsum",
+        "requires_php": "7.4",
+        "requires_wp": "7.2",
+        "textdomain": "ipsum",
+        "version": "1.0",
+        "screenshot": "%siteurl%/wp-content/themes/ipsum/screenshot.jpg",
+        "author": {
+            "raw": "the WordPress team",
+            "rendered": "<a href=\"https://wordpress.org\">the WordPress team</a>"
+        },
+        "author_uri": {
+            "raw": "https://wordpress.org",
+            "rendered": "https://wordpress.org"
+        },
+        "description": {
+            "raw": "Ipsum is a blank canvas built around the blogging experience, our proposal for what a default theme should be. Named after lorem ipsum, the placeholder that fills a page until real content arrives, it is composed enough to stand on its own and to be transformed the moment people start writing.",
+            "rendered": "Ipsum is a blank canvas built around the blogging experience, our proposal for what a default theme should be. Named after lorem ipsum, the placeholder that fills a page until real content arrives, it is composed enough to stand on its own and to be transformed the moment people start writing."
+        },
+        "name": {
+            "raw": "Ipsum",
+            "rendered": "Ipsum"
+        },
+        "tags": {
+            "raw": [
+                "one-column",
+                "featured-images",
+                "full-site-editing",
+                "block-patterns",
+                "rtl-language-support",
+                "sticky-post",
+                "threaded-comments",
+                "translation-ready",
+                "wide-blocks",
+                "block-styles",
+                "style-variations",
+                "blog"
+            ],
+            "rendered": "one-column, featured-images, full-site-editing, block-patterns, rtl-language-support, sticky-post, threaded-comments, translation-ready, wide-blocks, block-styles, style-variations, blog"
+        },
+        "theme_uri": {
+            "raw": "https://wordpress.org/themes/ipsum/",
+            "rendered": "https://wordpress.org/themes/ipsum/"
+        },
+        "status": "active",
+        "theme_supports": {
+            "align-wide": false,
+            "automatic-feed-links": true,
+            "block-templates": true,
+            "block-template-parts": false,
+            "custom-background": false,
+            "custom-header": false,
+            "custom-logo": false,
+            "customize-selective-refresh-widgets": false,
+            "dark-editor-style": false,
+            "disable-custom-colors": false,
+            "disable-custom-font-sizes": false,
+            "disable-custom-gradients": false,
+            "disable-layout-styles": false,
+            "editor-color-palette": false,
+            "editor-font-sizes": false,
+            "editor-gradient-presets": false,
+            "editor-spacing-sizes": false,
+            "editor-styles": true,
+            "html5": [
+                "comment-form",
+                "comment-list",
+                "search-form",
+                "gallery",
+                "caption",
+                "style",
+                "script",
+                "navigation-widgets"
+            ],
+            "formats": [
+                "standard"
+            ],
+            "post-thumbnails": true,
+            "responsive-embeds": true,
+            "title-tag": false,
+            "wp-block-styles": false
+        },
+        "is_block_theme": true,
+        "stylesheet_uri": "%siteurl%/wp-content/themes/ipsum",
+        "template_uri": "%siteurl%/wp-content/themes/ipsum",
+        "default_template_types": [
+            {
+                "title": "Index",
+                "description": "Used as a fallback template for all pages when a more specific template is not defined.",
+                "slug": "index"
+            },
+            {
+                "title": "Blog Home",
+                "description": "Displays the latest posts as either the site homepage or as the \"Posts page\" as defined under reading settings. If it exists, the Front Page template overrides this template when posts are shown on the homepage.",
+                "slug": "home"
+            },
+            {
+                "title": "Front Page",
+                "description": "Displays your site's homepage, whether it is set to display latest posts or a static page. The Front Page template takes precedence over all templates.",
+                "slug": "front-page"
+            },
+            {
+                "title": "Single Entries",
+                "description": "Displays any single entry, such as a post or a page. This template will serve as a fallback when a more specific template (e.g. Single Post, Page, or Attachment) cannot be found.",
+                "slug": "singular"
+            },
+            {
+                "title": "Single Posts",
+                "description": "Displays a single post on your website unless a custom template has been applied to that post or a dedicated template exists.",
+                "slug": "single"
+            },
+            {
+                "title": "Pages",
+                "description": "Displays a static page unless a custom template has been applied to that page or a dedicated template exists.",
+                "slug": "page"
+            },
+            {
+                "title": "All Archives",
+                "description": "Displays any archive, including posts by a single author, category, tag, taxonomy, custom post type, and date. This template will serve as a fallback when more specific templates (e.g. Category or Tag) cannot be found.",
+                "slug": "archive"
+            },
+            {
+                "title": "Author Archives",
+                "description": "Displays a single author's post archive. This template will serve as a fallback when a more specific template (e.g. Author: Admin) cannot be found.",
+                "slug": "author"
+            },
+            {
+                "title": "Category Archives",
+                "description": "Displays a post category archive. This template will serve as a fallback when a more specific template (e.g. Category: Recipes) cannot be found.",
+                "slug": "category"
+            },
+            {
+                "title": "Taxonomy",
+                "description": "Displays a custom taxonomy archive. Like categories and tags, taxonomies have terms which you use to classify things. For example: a taxonomy named \"Art\" can have multiple terms, such as \"Modern\" and \"18th Century.\" This template will serve as a fallback when a more specific template (e.g. Taxonomy: Art) cannot be found.",
+                "slug": "taxonomy"
+            },
+            {
+                "title": "Date Archives",
+                "description": "Displays a post archive when a specific date is visited (e.g., example.com/2023/).",
+                "slug": "date"
+            },
+            {
+                "title": "Tag Archives",
+                "description": "Displays a post tag archive. This template will serve as a fallback when a more specific template (e.g. Tag: Pizza) cannot be found.",
+                "slug": "tag"
+            },
+            {
+                "title": "Attachment Pages",
+                "description": "Displays when a visitor views the dedicated page that exists for any media attachment.",
+                "slug": "attachment"
+            },
+            {
+                "title": "Search Results",
+                "description": "Displays when a visitor performs a search on your website.",
+                "slug": "search"
+            },
+            {
+                "title": "Privacy Policy",
+                "description": "Displays your site's Privacy Policy page.",
+                "slug": "privacy-policy"
+            },
+            {
+                "title": "Page: 404",
+                "description": "Displays when a visitor views a non-existent page, such as a dead link or a mistyped URL.",
+                "slug": "404"
+            },
+            {
+                "title": "Post Format: Standard",
+                "description": "Displays the Standard post format archive.",
+                "slug": "taxonomy-post_format-post-format-standard"
+            },
+            {
+                "title": "Post Format: Aside",
+                "description": "Displays the Aside post format archive.",
+                "slug": "taxonomy-post_format-post-format-aside"
+            },
+            {
+                "title": "Post Format: Chat",
+                "description": "Displays the Chat post format archive.",
+                "slug": "taxonomy-post_format-post-format-chat"
+            },
+            {
+                "title": "Post Format: Gallery",
+                "description": "Displays the Gallery post format archive.",
+                "slug": "taxonomy-post_format-post-format-gallery"
+            },
+            {
+                "title": "Post Format: Link",
+                "description": "Displays the Link post format archive.",
+                "slug": "taxonomy-post_format-post-format-link"
+            },
+            {
+                "title": "Post Format: Image",
+                "description": "Displays the Image post format archive.",
+                "slug": "taxonomy-post_format-post-format-image"
+            },
+            {
+                "title": "Post Format: Quote",
+                "description": "Displays the Quote post format archive.",
+                "slug": "taxonomy-post_format-post-format-quote"
+            },
+            {
+                "title": "Post Format: Status",
+                "description": "Displays the Status post format archive.",
+                "slug": "taxonomy-post_format-post-format-status"
+            },
+            {
+                "title": "Post Format: Video",
+                "description": "Displays the Video post format archive.",
+                "slug": "taxonomy-post_format-post-format-video"
+            },
+            {
+                "title": "Post Format: Audio",
+                "description": "Displays the Audio post format archive.",
+                "slug": "taxonomy-post_format-post-format-audio"
+            },
+            {
+                "title": "Index Sidebar",
+                "description": "Displays the latest posts beside a sidebar with categories and recent posts.",
+                "slug": "index-sidebar"
+            },
+            {
+                "title": "All Archives Sidebar",
+                "description": "Displays post archives beside a sidebar with categories and recent posts.",
+                "slug": "archive-sidebar"
+            }
+        ],
+        "default_template_part_areas": [
+            {
+                "area": "uncategorized",
+                "label": "General",
+                "description": "General templates often perform a specific role like displaying post content, and are not tied to any particular area.",
+                "icon": "layout",
+                "area_tag": "div"
+            },
+            {
+                "area": "header",
+                "label": "Header",
+                "description": "The Header template defines a page area that typically contains a title, logo, and main navigation.",
+                "icon": "header",
+                "area_tag": "header"
+            },
+            {
+                "area": "footer",
+                "label": "Footer",
+                "description": "The Footer template defines a page area that typically contains site credits, social links, or any other combination of blocks.",
+                "icon": "footer",
+                "area_tag": "footer"
+            },
+            {
+                "area": "navigation-overlay",
+                "label": "Navigation Overlay",
+                "description": "The Navigation Overlay template defines an overlay area that typically contains navigation links and can be toggled open and closed.",
+                "icon": "navigation-overlay",
+                "area_tag": "div"
+            }
+        ]
+    },
+    "post_formats": [],
+    "block_styles_support": false,
+    "styles": [
+        {
+            "block": null,
+            "handle": "ipsum-style",
+            "src": "style.min.css",
+            "ver": "1.0"
+        }
+    ],
+    "template_files": [
+        "404",
+        "archive-sidebar",
+        "archive",
+        "index-sidebar",
+        "index",
+        "page-no-title",
+        "page-sidebar",
+        "page",
+        "search",
+        "single-sidebar",
+        "single"
+    ],
+    "part_files": [
+        "footer-wide",
+        "footer",
+        "header-collapsed",
+        "header-sticky",
+        "header",
+        "navigation-overlay",
+        "search-bar",
+        "sidebar"
+    ],
+    "theme_features": [
+        "core-block-patterns",
+        "post-thumbnails",
+        "responsive-embeds",
+        "editor-styles",
+        "html5",
+        "automatic-feed-links",
+        "widgets-block-editor",
+        "block-templates",
+        "editor-style"
+    ],
+    "themes_screen": {
+        "id": "ipsum",
+        "name": "Ipsum",
+        "description": "Ipsum is a blank canvas built around the blogging experience, our proposal for what a default theme should be. Named after lorem ipsum, the placeholder that fills a page until real content arrives, it is composed enough to stand on its own and to be transformed the moment people start writing.",
+        "author": "the WordPress team",
+        "authorAndUri": "<a href=\"https://wordpress.org\">the WordPress team</a>",
+        "tags": "One Column, Featured Images, Site Editor, Block Editor Patterns, rtl-language-support, Sticky Post, threaded-comments, translation-ready, Wide Blocks, Block Editor Styles, Style Variations, Blog",
+        "version": "1.0"
+    },
+    "block_variations": {
+        "core/template-part": [
+            {
+                "name": "area_header",
+                "title": "Header",
+                "description": "The Header template defines a page area that typically contains a title, logo, and main navigation.",
+                "attributes": {
+                    "area": "header"
+                },
+                "scope": [],
+                "icon": "header"
+            },
+            {
+                "name": "area_footer",
+                "title": "Footer",
+                "description": "The Footer template defines a page area that typically contains site credits, social links, or any other combination of blocks.",
+                "attributes": {
+                    "area": "footer"
+                },
+                "scope": [],
+                "icon": "footer"
+            },
+            {
+                "name": "instance_footer-wide",
+                "title": "Footer Wide",
+                "description": "1",
+                "attributes": {
+                    "slug": "footer-wide",
+                    "theme": "ipsum",
+                    "area": "footer"
+                },
+                "scope": [
+                    "inserter"
+                ],
+                "icon": "footer",
+                "example": {
+                    "attributes": {
+                        "slug": "footer-wide",
+                        "theme": "ipsum",
+                        "area": "footer"
+                    }
+                }
+            },
+            {
+                "name": "instance_footer",
+                "title": "Footer",
+                "description": "1",
+                "attributes": {
+                    "slug": "footer",
+                    "theme": "ipsum",
+                    "area": "footer"
+                },
+                "scope": [
+                    "inserter"
+                ],
+                "icon": "footer",
+                "example": {
+                    "attributes": {
+                        "slug": "footer",
+                        "theme": "ipsum",
+                        "area": "footer"
+                    }
+                }
+            },
+            {
+                "name": "instance_header-collapsed",
+                "title": "Header Collapsed",
+                "description": "1",
+                "attributes": {
+                    "slug": "header-collapsed",
+                    "theme": "ipsum",
+                    "area": "header"
+                },
+                "scope": [
+                    "inserter"
+                ],
+                "icon": "header",
+                "example": {
+                    "attributes": {
+                        "slug": "header-collapsed",
+                        "theme": "ipsum",
+                        "area": "header"
+                    }
+                }
+            },
+            {
+                "name": "instance_header-sticky",
+                "title": "Header Sticky",
+                "description": "1",
+                "attributes": {
+                    "slug": "header-sticky",
+                    "theme": "ipsum",
+                    "area": "header"
+                },
+                "scope": [
+                    "inserter"
+                ],
+                "icon": "header",
+                "example": {
+                    "attributes": {
+                        "slug": "header-sticky",
+                        "theme": "ipsum",
+                        "area": "header"
+                    }
+                }
+            },
+            {
+                "name": "instance_header",
+                "title": "Header",
+                "description": "1",
+                "attributes": {
+                    "slug": "header",
+                    "theme": "ipsum",
+                    "area": "header"
+                },
+                "scope": [
+                    "inserter"
+                ],
+                "icon": "header",
+                "example": {
+                    "attributes": {
+                        "slug": "header",
+                        "theme": "ipsum",
+                        "area": "header"
+                    }
+                }
+            },
+            {
+                "name": "instance_navigation-overlay",
+                "title": "Navigation Overlay",
+                "description": "1",
+                "attributes": {
+                    "slug": "navigation-overlay",
+                    "theme": "ipsum",
+                    "area": "navigation-overlay"
+                },
+                "scope": [],
+                "icon": "navigation-overlay",
+                "example": {
+                    "attributes": {
+                        "slug": "navigation-overlay",
+                        "theme": "ipsum",
+                        "area": "navigation-overlay"
+                    }
+                }
+            },
+            {
+                "name": "instance_search-bar",
+                "title": "Search Bar",
+                "description": "1",
+                "attributes": {
+                    "slug": "search-bar",
+                    "theme": "ipsum",
+                    "area": "uncategorized"
+                },
+                "scope": [
+                    "inserter"
+                ],
+                "icon": "layout",
+                "example": {
+                    "attributes": {
+                        "slug": "search-bar",
+                        "theme": "ipsum",
+                        "area": "uncategorized"
+                    }
+                }
+            },
+            {
+                "name": "instance_sidebar",
+                "title": "Sidebar",
+                "description": "1",
+                "attributes": {
+                    "slug": "sidebar",
+                    "theme": "ipsum",
+                    "area": "uncategorized"
+                },
+                "scope": [
+                    "inserter"
+                ],
+                "icon": "layout",
+                "example": {
+                    "attributes": {
+                        "slug": "sidebar",
+                        "theme": "ipsum",
+                        "area": "uncategorized"
+                    }
+                }
+            }
+        ],
+        "core/navigation-link": [
+            {
+                "name": "post",
+                "title": "Post link",
+                "description": " ",
+                "attributes": {
+                    "type": "post",
+                    "kind": "post-type"
+                }
+            },
+            {
+                "name": "page",
+                "title": "Page link",
+                "description": " ",
+                "attributes": {
+                    "type": "page",
+                    "kind": "post-type"
+                }
+            },
+            {
+                "name": "category",
+                "title": "Category link",
+                "description": " ",
+                "attributes": {
+                    "type": "category",
+                    "kind": "taxonomy"
+                }
+            },
+            {
+                "name": "tag",
+                "title": "Tag link",
+                "description": " ",
+                "attributes": {
+                    "type": "tag",
+                    "kind": "taxonomy"
+                }
+            }
+        ]
+    },
+    "binding_sources": [
+        {
+            "name": "ipsum/comments-cta",
+            "label": "Comments call to action",
+            "uses_context": [
+                "postId"
+            ]
+        }
+    ]
+}

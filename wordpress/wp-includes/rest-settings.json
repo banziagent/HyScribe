@@ -113,6 +113,13 @@
             "default": null
         }
     },
+    "page_for_privacy_policy": {
+        "option": "wp_page_for_privacy_policy",
+        "schema": {
+            "type": "integer",
+            "default": null
+        }
+    },
     "default_ping_status": {
         "option": "default_ping_status",
         "schema": {

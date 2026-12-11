@@ -214,7 +214,7 @@ pub async fn sanitize_option(
             }
             string(url.into_bytes())
         }
-        // WordPress 7.1.5 treats any value other than `page` as `posts`.
+        // WordPress 7.2 treats any value other than `page` as `posts`.
         "show_on_front" if value.as_bytes() != Some(b"page") => string(b"posts".to_vec()),
         "default_role" => {
             let role = text(&value)?;

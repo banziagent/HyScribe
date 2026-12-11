@@ -1264,7 +1264,7 @@
         "requires_php": "7.2",
         "requires_wp": "6.7",
         "textdomain": "twentytwentyfive",
-        "version": "1.5",
+        "version": "1.6",
         "screenshot": "%siteurl%/wp-content/themes/twentytwentyfive/screenshot.png",
         "author": {
             "raw": "the WordPress team",
@@ -1539,7 +1539,7 @@
             "block": null,
             "handle": "twentytwentyfive-style",
             "src": "style.min.css",
-            "ver": "1.5"
+            "ver": "1.6"
         }
     ],
     "template_files": [
@@ -1580,7 +1580,7 @@
         "author": "the WordPress team",
         "authorAndUri": "<a href=\"https://wordpress.org\">the WordPress team</a>",
         "tags": "One Column, Custom Colors, custom-menu, Custom Logo, Editor Style, Featured Images, Site Editor, Block Editor Patterns, rtl-language-support, Sticky Post, threaded-comments, translation-ready, Wide Blocks, Block Editor Styles, Style Variations, Accessibility Ready, Blog, Portfolio, News",
-        "version": "1.5"
+        "version": "1.6"
     },
     "block_variations": {
         "core/template-part": [
