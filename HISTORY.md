@@ -58,6 +58,10 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed
 - A query block with enhanced pagination now enqueues its view module, marks its pagination links and numbers for the client router, and its first router region adds the router's state, loading bar styles, footer markup and messages, with the `@wordpress/a11y` live regions that module loads
 - Checked against PHP 7.2 on 93 new cases of `reference/interactivity/golden.php` and four pages of `reference/router-region/page-golden.sh`
+## 2026-12-11: Notes in the trash follow WordPress 7.2
+
+- Trashing a note takes its approved reactions with it at any depth, and a top level note records the replying notes it took as `_wp_trash_meta_children`; restoring the note (`wp_untrash_comment()`) brings back each recorded reply that is still a note replying to it in the trash, while `wp_unspam_comment()` stays as it was; deleting a note deletes its reactions of every status, and the comment count of a post leaves notes and reactions out
+- The scratch database of the writing tests (`wordpress_saves`) is the 7.2 install `db.sh up` loads, the fixture the goldens are recorded on, in place of the upgraded 7.1.3 install; the write goldens of the posts, cron, comments and save hooks tests are re-recorded over it by `reference/writes/golden.sh` and `reference/save-hooks/golden.sh`
 
 ## 2026-12-11: The database upgrade to WordPress 7.2
 
@@ -92,6 +96,14 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The pinned release is WordPress 7.2: the build embeds its `wp-includes` and `wp-admin`, and `wordpress/` and the bundled themes (Ipsum new, Twenty Twenty-Five, Twenty Twenty-Four and Twenty Twenty-Three) are re-exported from the 7.2 oracle
 - 7.2 no longer concatenates styles and scripts (`load-styles.php` and `load-scripts.php` answer 410) and no longer ships `wp-admin/includes/noop.php`, so the export of the registered files boots from a kept copy of 7.1.5's; it dropped `css/dist/block-editor/default-editor-styles.css`, whose two rules `get_default_block_editor_settings()` now holds itself, so the editor settings carry them as a constant and the assets crate reads no file for PHP
 - New in the data: the `/wp/v2/entity-actions` route, the `page_for_privacy_policy` setting and the `author` field of the post types
+## 2026-12-11: WordPress 7.2 random content
+
+- Random content URLs and the `random` query var are served as PHP 7.2 serves them: a 302 to the permalink of a random published post of the home page or archive asked for, a 404 with none, a 301 that drops `random` from a search
+- The redirect cannot leave the site: its target is a post's permalink, and the search's goes through `wp_validate_redirect()` and `wp_sanitize_redirect()`; a test sends hostile searches and paths and checks every `Location`
+- The rewrite rule generator moved from `hyscribe-http` to `hyscribe-render` so the write crate flushes the stored rules when a page or post at the base is saved or deleted, as `wp_random_content_flush_rewrite_rules_for_post()` does
+- The sitemap stylesheet rules `wp-sitemap.xsl` and `wp-sitemap-index.xsl` are no longer in the rewrite rules, as in 7.2's `rewrite_rules()`
+- The ID sample's pool cache of 7.2 is not ported; with ID gaps the lookup falls back to reading all eligible posts in random order
+
 ## 2026-12-11: WordPress 7.2 admin chrome, part two
 
 - hs-admin follows 7.2's SVG icon system: `hyscribe_admin::icons` answers `wp_get_icon()` over the `core-admin` collection and the Dashicons each icon replaces (`wordpress/wp-includes/admin-icons.json`, exported by `reference/wordpress/export.sh`)

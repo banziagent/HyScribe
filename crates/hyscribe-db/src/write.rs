@@ -854,12 +854,32 @@ impl<'w> Write<'w> {
         self.ids(query.bind(parent)).await
     }
 
+    /// The reactions to `parent`, newest first: the approved ones, as
+    /// `wp_trash_comment()` finds a note's reactions, or those of every
+    /// status, as `wp_delete_comment()` does.
+    pub async fn reaction_ids(
+        &mut self,
+        parent: u64,
+        approved_only: bool,
+    ) -> Result<Vec<u64>, DbError> {
+        let mut sql = Sql::new(
+            "SELECT comment_ID FROM {prefix}comments WHERE comment_parent = ? \
+             AND comment_type = 'reaction'",
+        );
+        sql.bind(Bind::Int(parent));
+        if approved_only {
+            sql.push(" AND comment_approved = '1'");
+        }
+        sql.push(" ORDER BY comment_date_gmt DESC");
+        self.ids(sql.query(&self.writer.prefix)).await
+    }
+
     /// `wp_update_comment_count_now()`'s count: the approved comments of
-    /// `post`, notes left out.
+    /// `post`, notes and reactions left out.
     pub async fn approved_comment_count(&mut self, post: u64) -> Result<u64, DbError> {
         let query = self.sql(
             "SELECT COUNT(*) FROM {prefix}comments WHERE comment_post_ID = ? \
-             AND comment_approved = '1' AND comment_type != 'note'",
+             AND comment_approved = '1' AND comment_type NOT IN ( 'note', 'reaction' )",
         );
         self.count(query.bind(post)).await
     }

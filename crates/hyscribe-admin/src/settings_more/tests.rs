@@ -27,7 +27,15 @@ fn pages_are_php_s() {
             _ => privacy,
         };
         let canonical = format!("{SITE}{path}");
-        let ours = screen(&Role(role), &request(&canonical, &path, &BROWSER));
+        let asked = request(&canonical, &path, &BROWSER);
+        // x72off: an extension turned the random content redirect off.
+        let off: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> =
+            std::sync::Arc::new(RandomOff);
+        let ours = if f[0] == "x72off" {
+            hyscribe_model::hooks::scoped(&off, || screen(&Role(role), &asked))
+        } else {
+            screen(&Role(role), &asked)
+        };
         let recorded = String::from_utf8(unhex(f[3])).unwrap();
         let Answer::Page(ours) = ours else {
             let refusal = "Sorry, you are not allowed to access this page.";
@@ -43,5 +51,51 @@ fn pages_are_php_s() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(pages, 20);
+    assert_eq!(pages, 22);
+}
+
+/// A dispatcher turning `wp_enable_random_content_redirect` off.
+struct RandomOff;
+
+impl hyscribe_model::hooks::Dispatch for RandomOff {
+    fn attached(&self, hook: &str) -> bool {
+        hook == "wp_enable_random_content_redirect"
+    }
+    fn filter(
+        &self,
+        _hook: &str,
+        _value: hyscribe_phpser::Value,
+        _args: &[hyscribe_phpser::Value],
+    ) -> hyscribe_phpser::Value {
+        hyscribe_phpser::Value::Bool(false)
+    }
+    fn action(&self, _hook: &str, _args: &[hyscribe_phpser::Value]) {}
+}
+
+/// The Random base row of the Permalinks screen shows the option's value
+/// as the screen escapes it, and is gone while the redirect is off.
+#[test]
+fn the_random_base_row_follows_the_option_and_the_filter() {
+    let path = "/hs-admin/options-permalink";
+    let canonical = format!("{SITE}{path}");
+    let page = |variant: &'static str| {
+        let asked = request(&canonical, path, &BROWSER);
+        let role = Role(variant);
+        let Answer::Page(page) = permalink(&role, &asked) else {
+            panic!("{variant}: no page");
+        };
+        page
+    };
+    let row = "<label for=\"wp_random_base\">";
+    let default = page("administrator");
+    assert!(
+        default.contains(row)
+            && default.contains("id=\"wp_random_base\" type=\"text\"\n\t\t\t\tvalue=\"\"")
+    );
+    let set = page("x72random:administrator");
+    assert!(set.contains("value=\"any&quot;&lt;\""));
+    let off: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> = std::sync::Arc::new(RandomOff);
+    let hidden = hyscribe_model::hooks::scoped(&off, || page("administrator"));
+    assert!(!hidden.contains("wp_random_base"));
+    assert!(hidden.contains("</table>"));
 }

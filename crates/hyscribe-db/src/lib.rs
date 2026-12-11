@@ -121,6 +121,27 @@ fn select_posts(rest: &'static str) -> Sql {
     sql
 }
 
+/// The posts of `types` named one of `names`, in `get_page_by_path()`'s
+/// order: published first, then any but a draft, a pending or an auto draft.
+fn named_sql(names: &[Vec<u8>], types: &'static str) -> Sql {
+    let mut sql = select_posts(" FROM {prefix}posts WHERE post_type IN (");
+    sql.push(types);
+    sql.push(") AND post_name IN (");
+    list(
+        &mut sql,
+        std::iter::once(Bind::Text(String::new())).chain(
+            names
+                .iter()
+                .map(|n| Bind::Text(String::from_utf8_lossy(n).into_owned())),
+        ),
+    );
+    sql.push(
+        " ORDER BY post_status = 'publish' DESC, \
+         post_status IN ('draft', 'pending', 'auto-draft') ASC, ID ASC",
+    );
+    sql
+}
+
 /// The columns of a term in its taxonomy, with its post count, and the
 /// tables they come from, `t` and `tt`.
 macro_rules! terms_from {
@@ -448,19 +469,15 @@ impl Db {
     }
 
     /// `get_page_by_path()`'s candidates: the pages and attachments of any
-    /// status named one of `names`.
+    /// status named one of `names`, a published one first.
     pub async fn named_pages(&self, names: &[Vec<u8>]) -> Result<Vec<Post>, DbError> {
-        let mut sql = select_posts(" FROM {prefix}posts WHERE ");
-        sql.push("post_type IN ('page', 'attachment') AND post_name IN (");
-        list(
-            &mut sql,
-            std::iter::once(Bind::Text(String::new())).chain(
-                names
-                    .iter()
-                    .map(|n| Bind::Text(String::from_utf8_lossy(n).into_owned())),
-            ),
-        );
-        self.select(sql).await
+        self.select(named_sql(names, "'page', 'attachment'")).await
+    }
+
+    /// `get_page_by_path( $name, OBJECT, 'post' )`'s candidates: the posts
+    /// and attachments named one of `names`, in the same order.
+    pub async fn named_posts(&self, names: &[Vec<u8>]) -> Result<Vec<Post>, DbError> {
+        self.select(named_sql(names, "'post', 'attachment'")).await
     }
 
     /// `redirect_guess_404_permalink()`'s guess: the first published post
@@ -513,6 +530,15 @@ impl Db {
     /// `found_posts`: how many posts `query` matches on every page.
     pub async fn count_posts(&self, query: &PostQuery) -> Result<u64, DbError> {
         let row = count_sql(query).one(self).await?;
+        integer(&row, "found").map_err(db_error)
+    }
+
+    /// `SELECT MAX(ID) FROM {$wpdb->posts}`: the highest post ID, 0 with no
+    /// posts, which `wp_get_random_content_sample_ids()` samples below.
+    pub async fn max_post_id(&self) -> Result<u64, DbError> {
+        let row = Sql::new("SELECT COALESCE(MAX(ID), 0) AS found FROM {prefix}posts")
+            .one(self)
+            .await?;
         integer(&row, "found").map_err(db_error)
     }
 
@@ -2618,5 +2644,6 @@ pub use accounts::{Accounts, Granted};
 pub use install::{Installer, Rows};
 pub use statement::Column;
 pub use write::{
-    CommentFields, DB_VERSION, DB_VERSION_BEFORE, DB_VERSIONS, Meta, PostFields, TermRow, Unapproved, UserFields, Write, Writer,
+    CommentFields, DB_VERSION, DB_VERSION_BEFORE, DB_VERSIONS, Meta, PostFields, TermRow,
+    Unapproved, UserFields, Write, Writer,
 };

@@ -294,6 +294,7 @@ async fn delete_one(write: &mut Write<'_>, ctx: &Context, (id, kind): (u64, Kind
         fired::post_action(write, "clean_post_cache", (child, &value), &[]);
     }
     cron::wp_clear_scheduled_hook(write, "publish_future_post", id).await?;
+    crate::rewrite::random_content_flush(write, id, None, Some(&post)).await?;
     Ok(())
 }
 

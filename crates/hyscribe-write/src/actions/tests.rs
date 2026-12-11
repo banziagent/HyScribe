@@ -16,7 +16,7 @@ use hyscribe_testkit::fixture_database;
 use super::{Firing, Job, do_action, firing, redacted, run_in_firing_write};
 
 use crate::comments::{
-    CommentEdit, delete_comment, restore_comment, set_comment_status, spam_comment, trash_comment,
+    CommentEdit, delete_comment, set_comment_status, spam_comment, trash_comment, untrash_comment,
     update_comment,
 };
 use crate::options::{
@@ -496,7 +496,7 @@ async fn other_case(
             trash_comment(write, comments, 1).await.map_err(boxed)?;
         }
         "comment-untrash" => {
-            restore_comment(write, 1).await.map_err(boxed)?;
+            untrash_comment(write, 1).await.map_err(boxed)?;
         }
         "comment-spam" => {
             spam_comment(write, comments, 1).await.map_err(boxed)?;
