@@ -1979,6 +1979,7 @@ fn request_context(ctx: &str) -> Result<(), SdkError> {
         ("is_search", context::is_search()),
         ("is_404", context::is_404()),
         ("is_feed", context::is_feed()),
+        ("is_embed", context::is_embed()),
         ("in_the_loop", context::in_the_loop()),
     ] {
         lines.push(format!("{name}={}", is?));

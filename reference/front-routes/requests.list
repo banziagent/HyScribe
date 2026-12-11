@@ -29,6 +29,7 @@ plain	/?robots=1
 plain	/?rest_route=/ext/v1/closed&ext_early=1
 plain	/?ext_ctx=show
 plain	/?p=1&ext_ctx=show
+plain	/?p=1&embed=true&ext_ctx=show
 plain	/?page_id=2&ext_ctx=show
 plain	/?cat=1&ext_ctx=show
 plain	/?s=hello&ext_ctx=show

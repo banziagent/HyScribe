@@ -1448,7 +1448,7 @@ add_action(
 		}
 		header( 'Content-Type: text/plain; charset=UTF-8' );
 		$lines = array( "REQUEST_URI=$uri", 'get_locale=' . get_locale() );
-		foreach ( array( 'is_front_page', 'is_home', 'is_singular', 'is_single', 'is_page', 'is_archive', 'is_category', 'is_search', 'is_404', 'is_feed', 'in_the_loop' ) as $tag ) {
+		foreach ( array( 'is_front_page', 'is_home', 'is_singular', 'is_single', 'is_page', 'is_archive', 'is_category', 'is_search', 'is_404', 'is_feed', 'is_embed', 'in_the_loop' ) as $tag ) {
 			$lines[] = $tag . '=' . var_export( $tag(), true );
 		}
 		$lines[] = 'get_the_ID=' . var_export( get_the_ID(), true );

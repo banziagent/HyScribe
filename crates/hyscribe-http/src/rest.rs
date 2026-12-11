@@ -316,7 +316,6 @@ fn answer(shared: &Arc<Site>, asked: &Asked, now: i64, handle: Handle) -> Respon
     };
     let request = hyscribe_render::site::Request {
         uri: request_uri(&asked.uri),
-        get: parse_str(asked.uri.query().unwrap_or_default().as_bytes()),
         ..Default::default()
     };
     running.theme.begin_request((shared, &request), None);
