@@ -392,6 +392,8 @@ impl Renderer<'_> {
         let block = styled.as_ref().unwrap_or(block);
         let varied = self.style_variation(block);
         let block = varied.as_ref().unwrap_or(block);
+        let custom = self.custom_css(block);
+        let block = custom.as_ref().unwrap_or(block);
         let root_interactive = !self.in_interactive
             && block.name.as_deref().and_then(block_type).is_some_and(|t| {
                 t.supports.get_str("interactivity") == Some(&Value::Bool(true))
@@ -534,13 +536,16 @@ impl Renderer<'_> {
     fn supports(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
         let html = elements_class(html, block);
         let html = self.layout(block, html);
+        let html = self.position(block, html);
         let html = crate::dimensions::dimensions(html, block);
         let html = self.duotone(block, html);
         // The block visibility support hides a block set not to show.
         let types = block.name.as_deref().and_then(block_type);
         let hidden = types.is_some() && !visible(block);
         let html = if hidden { Vec::new() } else { html };
-        variation_class(html, block)
+        let html = variation_class(html, block);
+        let html = self.custom_css_class(block, html);
+        self.states(block, html)
     }
 
     /// Core's `render_block_{$name}` callbacks.
@@ -597,6 +602,43 @@ impl Renderer<'_> {
             first_chunk,
         };
         let (html, rules) = render_layout(&layout_block, &self.context.theme.global, html);
+        self.assets.rules.extend(rules);
+        html
+    }
+
+    /// The block states support's `render_block` filter.
+    fn states(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
+        let (Some(name), Some(block_type)) = (
+            block.name.as_deref(),
+            block.name.as_deref().and_then(block_type),
+        ) else {
+            return html;
+        };
+        let attributes = Value::Array(block.attrs.clone().unwrap_or_default());
+        let (html, rules) = crate::states::render(
+            html,
+            &attributes,
+            name,
+            block_type,
+            &self.context.theme.global,
+        );
+        self.assets.rules.extend(rules);
+        html
+    }
+
+    /// The position support's `render_block` filter.
+    fn position(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
+        let Some(block_type) = block.name.as_deref().and_then(block_type) else {
+            return html;
+        };
+        let attributes = Value::Array(block.attrs.clone().unwrap_or_default());
+        let global = &self.context.theme.global;
+        let mut counter = self.unique_id;
+        let (html, rules) = crate::position::render(html, &attributes, block_type, global, || {
+            counter += 1;
+            format!("wp-container-{counter}")
+        });
+        self.unique_id = counter;
         self.assets.rules.extend(rules);
         html
     }

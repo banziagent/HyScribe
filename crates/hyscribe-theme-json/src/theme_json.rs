@@ -54,7 +54,7 @@ pub(crate) struct Preset {
 }
 
 /// `PRESETS_METADATA`.
-pub(crate) const PRESETS: [Preset; 10] = [
+pub(crate) const PRESETS: [Preset; 11] = [
     Preset {
         path: ["dimensions", "aspectRatios"],
         prevent_override: Some(["dimensions", "defaultAspectRatios"]),
@@ -108,6 +108,14 @@ pub(crate) const PRESETS: [Preset; 10] = [
         value: PresetValue::Key("fontFamily"),
         css_vars: "--wp--preset--font-family--$slug",
         classes: &[(".has-$slug-font-family", "font-family")],
+    },
+    Preset {
+        path: ["typography", "textShadowPresets"],
+        prevent_override: Some(["typography", "defaultTextShadowPresets"]),
+        use_default_names: false,
+        value: PresetValue::Key("textShadow"),
+        css_vars: "--wp--preset--text-shadow--$slug",
+        classes: &[(".has-$slug-text-shadow", "text-shadow")],
     },
     Preset {
         path: ["spacing", "spacingSizes"],

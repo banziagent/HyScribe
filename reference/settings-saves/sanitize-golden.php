@@ -58,6 +58,7 @@ $cases  = array(
 	'timezone_string'              => array( 'Europe/London', 'europe/london', 'Mars/Base', '', 'UTC', 'US/Eastern', 'Asia/Calcutta', null, 'Etc/GMT+5', 'Factory', '0' ),
 	'permalink_structure'          => array( '/%postname%/', '/archives/', '', '/%year%/<x>/%postname%/', '/%year% %postname%/', 'http://x/%postname%/', '/%%/', "/%year%/\xff%postname%/", '/%a/b%/', '/x/%postname', array( 'x' ) ),
 	'category_base'                => array( 'topics', '/topics/', 'a b', '', '/topics/ ', 'http://x/y', "a\"b'c" ),
+	'wp_random_base'               => array( 'surprise', '/surprise/', 'a b', '', '/surprise/ ', 'http://x/y', "a\"b'c" ),
 	'tag_base'                     => array( '/#tags//' ),
 	'default_role'                 => array( 'editor', 'king', '', null, 'administrator', 'Editor', array( 'x' ) ),
 	'moderation_keys'              => $lines,

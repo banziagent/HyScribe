@@ -63,12 +63,17 @@ fn json(text: &str) -> Value {
 
 /// The CSS of one theme.json with a single made-up block registered.
 fn block_css(block: &str, metadata: &str, theme_json: &str) -> Vec<String> {
+    block_css_with(block, metadata, theme_json, false)
+}
+
+fn block_css_with(block: &str, metadata: &str, theme_json: &str, variations: bool) -> Vec<String> {
+    let styles = [(block.to_owned(), "v".to_owned())];
     let blocks = Blocks::new(
         &[crate::BlockType {
             name: block.to_owned(),
             metadata: json(metadata),
         }],
-        &[],
+        &styles,
     );
     let data = new(json(theme_json), Origin::Theme, &blocks);
     let tree = Tree {
@@ -76,7 +81,7 @@ fn block_css(block: &str, metadata: &str, theme_json: &str) -> Vec<String> {
         blocks: &blocks,
         global: &Value::Null,
     };
-    tree.block_nodes(false)
+    tree.block_nodes(variations)
         .iter()
         .map(|n| tree.styles_for_block(n))
         .collect()
@@ -96,6 +101,42 @@ fn custom_css_selectors() {
     assert_eq!(
         block_css("test/a", r#"{"selectors": {"css": {"x": ".y"}}}"#, theme),
         [":root :where(.wp-block-test-a){color: red}"]
+    );
+}
+
+#[test]
+fn variation_custom_css_follows_the_css_selector() {
+    let theme = r#"{"version": 3, "styles": {"blocks": {"test/a": {"variations": {"v": {"color": {"text": "red"}, "css": "color: red", "@mobile": {"css": "color: blue"}}}}}}}"#;
+    let own = block_css_with("test/a", r#"{"styles": [{"name": "v"}]}"#, theme, true).concat();
+    assert!(
+        own.contains(":root :where(.wp-block-test-a.is-style-v){color: red}"),
+        "{own}"
+    );
+    let styled = block_css_with(
+        "test/a",
+        r#"{"styles": [{"name": "v"}], "selectors": {"css": ".x"}}"#,
+        theme,
+        true,
+    )
+    .concat();
+    assert!(
+        styled.contains(":root :where(.x.is-style-v){color: red}"),
+        "{styled}"
+    );
+    assert!(
+        styled.contains("{:root :where(.x.is-style-v){color: blue}}"),
+        "{styled}"
+    );
+    let nested = block_css_with(
+        "test/a",
+        r#"{"styles": [{"name": "v"}], "selectors": {"css": ".is-style-v .y, .z"}}"#,
+        theme,
+        true,
+    )
+    .concat();
+    assert!(
+        nested.contains(":root :where(.y.is-style-v, .z.is-style-v){color: red}"),
+        "{nested}"
     );
 }
 

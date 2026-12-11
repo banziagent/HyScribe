@@ -68,6 +68,9 @@ const TYPOGRAPHY_SETTINGS: &[(&str, S)] = &[
     ("textDecoration", Any),
     ("textIndent", Any),
     ("textTransform", Any),
+    ("textShadow", Any),
+    ("defaultTextShadowPresets", Any),
+    ("textShadowPresets", Any),
     ("writingMode", Any),
 ];
 
@@ -78,6 +81,7 @@ const SETTINGS: &[(&str, S)] = &[
     (
         "background",
         Map(&[
+            ("backgroundClip", Any),
             ("backgroundImage", Any),
             ("backgroundSize", Any),
             ("gradient", Any),
@@ -165,6 +169,7 @@ const STYLES: &[(&str, S)] = &[
     (
         "background",
         Map(&[
+            ("backgroundClip", Any),
             ("backgroundImage", Any),
             ("backgroundPosition", Any),
             ("backgroundRepeat", Any),
@@ -260,10 +265,22 @@ const LINK_PSEUDO: &[&str] = &[
     ":active",
 ];
 const STATE_PSEUDO: &[&str] = &[":hover", ":focus", ":focus-visible", ":active"];
+const TEXT_INPUT_PSEUDO: &[&str] = &[
+    ":required",
+    ":user-valid",
+    ":user-invalid",
+    ":focus",
+    ":focus-visible",
+    "::placeholder",
+];
 
 /// Pseudo-classes elements may style.
-pub(crate) const ELEMENT_PSEUDO: [(&str, &[&str]); 2] =
-    [("link", LINK_PSEUDO), ("button", LINK_PSEUDO)];
+pub(crate) const ELEMENT_PSEUDO: [(&str, &[&str]); 4] = [
+    ("link", LINK_PSEUDO),
+    ("button", LINK_PSEUDO),
+    ("textInput", TEXT_INPUT_PSEUDO),
+    ("select", STATE_PSEUDO),
+];
 
 /// Pseudo-classes blocks may style.
 pub(crate) const BLOCK_PSEUDO: [(&str, &[&str]); 2] = [
@@ -303,6 +320,8 @@ enum Node<'a> {
     Variations(&'a str),
     Variation(&'a str),
     VariationBreakpoint(&'a str),
+    /// A viewport state of a style variation partial (`blockTypes`).
+    PartialBreakpoint,
 }
 
 /// The schema under one key.
@@ -316,6 +335,9 @@ enum Kind<'a> {
 struct Ctx<'a> {
     blocks: &'a Blocks,
     breakpoints: Vec<String>,
+    /// The pseudo-classes the `blockTypes` of a block style variation
+    /// partial allow at its root; `None` for a regular theme.json.
+    partial: Option<Vec<&'static str>>,
 }
 
 fn table(entries: &'static [(&'static str, S)], key: &str) -> Option<Kind<'static>> {
@@ -332,6 +354,13 @@ fn table(entries: &'static [(&'static str, S)], key: &str) -> Option<Kind<'stati
 impl Ctx<'_> {
     fn breakpoint(&self, key: &str) -> bool {
         self.breakpoints.iter().any(|b| b == key)
+    }
+
+    /// Whether `key` is a pseudo-class a variation partial's blocks allow.
+    fn partial_pseudo(&self, key: &str) -> bool {
+        self.partial
+            .as_ref()
+            .is_some_and(|pseudos| pseudos.contains(&key))
     }
 
     fn block(&self, key: &str) -> bool {
@@ -358,7 +387,14 @@ impl Ctx<'_> {
             Node::Styles => match key {
                 "blocks" => some(Node::Blocks(true)),
                 "elements" => some(Node::Elements),
-                _ => table(STYLES, key),
+                _ if self.partial.is_some() && self.breakpoint(key) => {
+                    some(Node::PartialBreakpoint)
+                }
+                _ => table(STYLES, key).or_else(|| self.partial_pseudo(key).then_some(styles)),
+            },
+            Node::PartialBreakpoint => match key {
+                "elements" => some(Node::Elements),
+                _ => table(STYLES, key).or_else(|| self.partial_pseudo(key).then_some(styles)),
             },
             Node::Elements => element_selector(key).map(|_| Kind::Node(Node::Element(key))),
             Node::Element(element) => table(STYLES, key).or_else(|| {
@@ -394,7 +430,6 @@ impl Ctx<'_> {
                 _ => table(STYLES, key).or_else(|| pseudo(block).then_some(styles)),
             },
             Node::VariationBreakpoint(block) => match key {
-                "blocks" => some(Node::Blocks(false)),
                 "elements" => some(Node::Elements),
                 _ => table(STYLES, key).or_else(|| pseudo(block).then_some(styles)),
             },
@@ -439,6 +474,27 @@ impl Ctx<'_> {
     }
 }
 
+/// The pseudo-classes of the `blockTypes` of a block style variation partial,
+/// each once; `None` when `input` is no partial.
+fn partial_pseudos(input: &Value) -> Option<Vec<&'static str>> {
+    let types = php::get(input, &["blockTypes"]).filter(|t| !php::empty(Some(t)))?;
+    let Value::Array(types) = types else {
+        return None;
+    };
+    let mut pseudos: Vec<&'static str> = Vec::new();
+    for (_, block_type) in types {
+        let Some(name) = php::as_str(block_type) else {
+            continue;
+        };
+        for pseudo in lookup(&BLOCK_PSEUDO, name) {
+            if !pseudos.contains(pseudo) {
+                pseudos.push(pseudo);
+            }
+        }
+    }
+    Some(pseudos)
+}
+
 /// `sanitize( $input, ... )` with the block names and variations of `blocks`.
 pub(crate) fn sanitize(input: &Value, blocks: &Blocks) -> Value {
     let mut output = Value::Array(
@@ -455,6 +511,7 @@ pub(crate) fn sanitize(input: &Value, blocks: &Blocks) -> Value {
             .into_iter()
             .map(|(k, _)| k)
             .collect(),
+        partial: partial_pseudos(input),
     };
     for (subtree, root) in [("styles", Node::Styles), ("settings", Node::Settings)] {
         let value = match php::get(input, &[subtree]) {
@@ -469,6 +526,9 @@ pub(crate) fn sanitize(input: &Value, blocks: &Blocks) -> Value {
         if let (Some(viewport), "settings") = (viewport_settings, subtree) {
             php::set(&mut result, &["viewport"], viewport::sanitize(viewport));
         }
+        if subtree == "settings" {
+            keep_valid_presets(&mut result);
+        }
         if php::empty(Some(&result)) {
             php::unset(&mut output, &[subtree]);
         } else {
@@ -476,6 +536,79 @@ pub(crate) fn sanitize(input: &Value, blocks: &Blocks) -> Value {
         }
     }
     output
+}
+
+/// Drops the preset leaves of `settings` whose slug is not a scalar, or that
+/// are no arrays: consumers read `$preset['slug']` as a string.
+fn keep_valid_presets(settings: &mut Value) {
+    let valid = |preset: &Value| {
+        matches!(preset, Value::Array(_))
+            && matches!(
+                php::get(preset, &["slug"]),
+                None | Some(
+                    Value::Null
+                        | Value::Bool(_)
+                        | Value::Int(_)
+                        | Value::Float(_)
+                        | Value::String(_)
+                )
+            )
+    };
+    let mut nodes: Vec<Vec<String>> = vec![Vec::new()];
+    for (name, _) in php::entries(php::get(settings, &["blocks"]).unwrap_or(&Value::Null)) {
+        nodes.push(vec!["blocks".to_owned(), key_str(name)]);
+    }
+    for node in nodes {
+        for preset in &crate::theme_json::PRESETS {
+            let path: Vec<&str> = node
+                .iter()
+                .map(String::as_str)
+                .chain(preset.path.iter().copied())
+                .collect();
+            let Some(presets) = php::get(settings, &path).cloned() else {
+                continue;
+            };
+            let Value::Array(entries) = presets else {
+                continue;
+            };
+            let filtered = if php::isset(
+                entries
+                    .iter()
+                    .find(|(k, _)| *k == Key::Int(0))
+                    .map(|(_, v)| v),
+            ) {
+                Value::Array(
+                    entries
+                        .into_iter()
+                        .filter(|(_, v)| valid(v))
+                        .enumerate()
+                        .map(|(i, (_, v))| (Key::Int(i as i64), v))
+                        .collect(),
+                )
+            } else {
+                Value::Array(
+                    entries
+                        .into_iter()
+                        .map(|(k, v)| match v {
+                            Value::Array(list)
+                                if crate::theme_json::ORIGINS.iter().any(|o| php::key(o) == k) =>
+                            {
+                                let kept = list
+                                    .into_iter()
+                                    .filter(|(_, item)| valid(item))
+                                    .enumerate()
+                                    .map(|(i, (_, item))| (Key::Int(i as i64), item))
+                                    .collect();
+                                (k, Value::Array(kept))
+                            }
+                            v => (k, v),
+                        })
+                        .collect(),
+                )
+            };
+            php::set(settings, &path, filtered);
+        }
+    }
 }
 
 /// `resolve_custom_css_format()`: `var:preset|color|x` becomes
@@ -489,9 +622,15 @@ fn resolve_custom_css_format(tree: Value) -> Value {
                 .collect(),
         ),
         Value::String(ref bytes) if bytes.starts_with(b"var:") => {
-            let name =
-                String::from_utf8_lossy(bytes.get(4..).unwrap_or_default()).replace('|', "--");
-            php::string(&format!("var(--wp--{name})"))
+            let rest = String::from_utf8_lossy(bytes.get(4..).unwrap_or_default()).into_owned();
+            let mut parts: Vec<String> = rest.split('|').map(str::to_owned).collect();
+            // A preset slug is kebab cased, as its variable is.
+            if let [kind, _, slug] = parts.as_mut_slice()
+                && kind == "preset"
+            {
+                *slug = crate::kebab::kebab_case(slug);
+            }
+            php::string(&format!("var(--wp--{})", parts.join("--")))
         }
         other => other,
     }

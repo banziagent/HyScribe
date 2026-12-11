@@ -68,12 +68,12 @@ fn nesting_and_inner_content() {
             "html[after]{}",
         ]
     );
-    // HTML that PHP's empty() calls empty, "0", is dropped between blocks.
+    // WordPress 7.2 keeps "0" between blocks, as any non-empty HTML.
     assert_eq!(
         parse("<!-- wp:a -->0<!-- wp:b /-->0<!-- /wp:a -->"),
-        ["core/a[*]{core/b[]{}}"]
+        ["core/a[0|*|0]{core/b[]{}}"]
     );
-    // ...but kept when a nested block closes, which has no empty() check.
+    // Nothing between a nested block's delimiters leaves no chunk.
     assert_eq!(
         parse("<!-- wp:a --><!-- wp:b --><!-- /wp:b --><!-- /wp:a -->"),
         ["core/a[*]{core/b[]{}}"]
@@ -96,19 +96,20 @@ fn void_blocks() {
 
 #[test]
 fn malformed_documents() {
-    // Unclosed blocks close at the end, each straight into the output.
     assert_eq!(parse("<!-- wp:a -->x"), ["core/a[x]{}"]);
-    // Each keeps the rest of the document, after a chunk of the HTML
-    // before it, as WordPress does.
+    // Blocks the document ends inside close into one another, each with
+    // the HTML after its opener, and the HTML before the first stays out.
     assert_eq!(
         parse("<!-- wp:a -->1<!-- wp:b -->2<!-- wp:c -->3"),
-        [
-            "html[2]{}",
-            "core/c[3]{}",
-            "html[1]{}",
-            "core/b[2<!-- wp:c -->3]{}",
-            "core/a[1<!-- wp:b -->2<!-- wp:c -->3]{}",
-        ]
+        ["core/a[1|*]{core/b[2|*]{core/c[3]{}}}"]
+    );
+    assert_eq!(
+        parse("lead<!-- wp:a -->1<!-- wp:b /-->2<!-- wp:c -->3"),
+        ["html[lead]{}", "core/a[1|*|2|*]{core/b[]{},core/c[3]{}}"]
+    );
+    assert_eq!(
+        parse("<!-- wp:a --><!-- wp:b --><!-- wp:c -->"),
+        ["core/a[*]{core/b[*]{core/c[]{}}}"]
     );
     // A closer with nothing open turns the rest into one HTML chunk.
     assert_eq!(
@@ -134,6 +135,28 @@ fn delimiter_syntax() {
         one("my-plugin/block_1")
     );
     assert_eq!(names("<!--\twp:a\x0c/-->"), one("core/a"));
+    assert_eq!(names("<!--\n/wp:a\r-->"), [None]);
+    // An ordinary comment ends at its first `-->` or `--!>`, and a block
+    // comment never at a `--!>`.
+    for comment in [
+        "<!-->",
+        "<!--->",
+        "<!---->",
+        "<!--x-->",
+        "<!--x--!>",
+        "<!--x-- y -->",
+        "<!--x--->",
+        "<!-- x -->",
+        "<!-- wp:a --!>",
+        "<!-- wp:a {\"x\":1} --!>",
+    ] {
+        let document = format!("{comment}<!-- wp:b /-->");
+        assert_eq!(
+            names(&document),
+            [None, Some("core/b".to_string())],
+            "{comment:?}"
+        );
+    }
     for not_a_block in [
         "<!--\x0bwp:a /-->",
         "<!-- wp:a\x0b/-->",
@@ -153,6 +176,23 @@ fn delimiter_syntax() {
         "<!-- wp:",
         "<!-- /",
         "<!--",
+        "<!-- ",
+        "<!-- w",
+        "<!-- wp",
+        "<!-- wp:a",
+        "<!-- wp:a ",
+        "<!-- wp:a/",
+        "<!-- wp:a/b",
+        "<!-- wp:a/b ",
+        "<!-- wp:a {",
+        "<!-- wp:a {}",
+        "<!-- wp:a {} /",
+        "<!-- wp:a {--> x",
+        "<!--x",
+        "<!--x--",
+        "<!-- wp:a <!-- wp:b /-->",
+        "<!-- wp:a b -->",
+        "<!-- wp:a b /-->",
     ] {
         assert_eq!(names(not_a_block), [None], "{not_a_block:?}");
     }
@@ -168,10 +208,6 @@ fn attributes() {
         x(Value::String(b"}".to_vec()))
     );
     assert_eq!(
-        attrs("<!-- wp:a {\"x\":\"-->\"} /-->"),
-        x(Value::String(b"-->".to_vec()))
-    );
-    assert_eq!(
         attrs("<!-- wp:a {\"x\":{\"y\":{}}} /-->"),
         x(Value::Array(vec![(
             Key::String(b"y".to_vec()),
@@ -179,8 +215,22 @@ fn attributes() {
         )]))
     );
     assert_eq!(attrs("<!-- wp:a {\"x\":1}\n /-->"), x(Value::Int(1)));
-    // PCRE's \s takes \f into the JSON, which JSON rejects.
-    assert_eq!(attrs("<!-- wp:a {\"x\":1}\x0c/-->"), None);
+    // The whitespace after the JSON is the delimiter's, form feed too.
+    assert_eq!(attrs("<!-- wp:a {\"x\":1}\x0c/-->"), x(Value::Int(1)));
+    assert_eq!(attrs("<!-- wp:a {\"x\":1}\x0c-->"), x(Value::Int(1)));
+    // A `-->` inside the JSON ends the comment, so there is no delimiter.
+    assert_eq!(attrs("<!-- wp:a {\"x\":\"-->\"} /-->"), Some(Vec::new()));
+    // Bytes that are not UTF-8 become U+FFFD, one for each.
+    assert_eq!(
+        parse_blocks(b"<!-- wp:a {\"x\":\"\xff\xe2\x82\"} /-->")
+            .remove(0)
+            .attrs,
+        x(Value::String(
+            "\u{fffd}\u{fffd}\u{fffd}".as_bytes().to_vec()
+        ))
+    );
+    assert_eq!(attrs("<!-- wp:a {} /-->"), Some(Vec::new()));
+    assert_eq!(attrs("<!-- wp:a {\"x\":1}\t/-->"), x(Value::Int(1)));
     assert_eq!(attrs("<!-- wp:a {\"x\":1}} /-->"), None);
     // Everything up to the last `} /-->` is one attribute text.
     assert_eq!(attrs("<!-- wp:a {\"x\":1} {\"y\":2} /-->"), None);
@@ -191,23 +241,14 @@ fn attributes() {
 }
 
 #[test]
-fn a_failed_attribute_scan_is_not_repeated() {
-    let document = "<!-- wp:a {\"x\": <!-- wp:b {\"y\": tail".as_bytes();
-    let mut parser = Parser {
-        doc: document,
-        offset: 0,
-        output: Vec::new(),
-        stack: Vec::new(),
-        no_terminator_from: None,
-    };
-    assert!(matches!(parser.next_token(), Token::NoMore));
-    // The first scan found no terminator, so the second never ran.
-    assert_eq!(parser.no_terminator_from, Some(10));
-    assert_eq!(parser.attributes(30), None);
-    assert_eq!(parser.no_terminator_from, Some(10));
-    // Many unterminated delimiters still parse.
+fn hostile_documents_parse_in_linear_time() {
+    // Neither unterminated delimiters nor comments rescan each other.
     let hostile = "<!-- wp:a {\"x\":".repeat(500);
     assert_eq!(parse_blocks(hostile.as_bytes()).len(), 1);
+    let comments = "<!-- x ".repeat(5_000);
+    assert_eq!(parse_blocks(comments.as_bytes()).len(), 1);
+    let unclosed = "<!-- wp:a -->x".repeat(100);
+    assert_eq!(parse_blocks(unclosed.as_bytes()).len(), 1);
 }
 
 #[test]
@@ -237,15 +278,4 @@ fn nesting_past_the_limit_gives_no_blocks() {
     assert_eq!(parse_blocks(&nested_groups(MAX_BLOCK_DEPTH)).len(), 1);
     let past = [&b"<!-- wp:a /-->"[..], &nested_groups(MAX_BLOCK_DEPTH + 1)].concat();
     assert_eq!(parse_blocks(&past), [] as [Block; 0]);
-}
-
-#[test]
-fn unclosed_blocks_past_the_memory_limit_give_no_blocks() {
-    // An unclosed opener copies all the text after it.
-    let unclosed = |text| [&b"<!-- wp:a /--><!-- wp:p -->"[..], &vec![b'x'; text]].concat();
-    assert_eq!(parse_blocks(&unclosed(MAX_UNCLOSED_BYTES)).len(), 2);
-    assert_eq!(
-        parse_blocks(&unclosed(MAX_UNCLOSED_BYTES + 1)),
-        [] as [Block; 0]
-    );
 }
