@@ -92,6 +92,7 @@ fn frame(
         scripts: &[],
         body,
         input_id,
+        requested: request.requested_redirect(),
     }
     .render(site)
 }
@@ -364,6 +365,7 @@ fn reset_password(
         scripts: &[],
         body: &body,
         input_id: "pass1",
+        requested: request.requested_redirect(),
     };
     Action::Page(page.render(site))
 }

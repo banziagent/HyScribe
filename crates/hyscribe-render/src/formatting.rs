@@ -10,6 +10,8 @@
 //! `\s` and `\b`). Each pass is linear in the input: no scan restarts from
 //! a position an earlier failed scan already covered.
 
+use hyscribe_phpser::{rawurlencode, urldecode};
+
 /// The shortcodes WordPress core registers, in registration order.
 pub const CORE_SHORTCODE_TAGS: [&[u8]; 7] = [
     b"wp_caption",
@@ -1237,7 +1239,7 @@ fn sanitize_title_with_dashes(title: &[u8], save: bool) -> Vec<u8> {
     // The octets come back from `---XX---`, those the title had too.
     let mut text = restore_octets(&text);
     if let Ok(utf8) = std::str::from_utf8(&text) {
-        text = utf8_uri_encode(&utf8.to_lowercase(), 200);
+        text = utf8_uri_encode(utf8.to_lowercase().as_bytes(), 200, false);
     }
     text.make_ascii_lowercase();
     if save {
@@ -1312,31 +1314,65 @@ fn restore_octets(text: &[u8]) -> Vec<u8> {
     out
 }
 
-/// `utf8_uri_encode( $text, $length )`: each byte of a multibyte
-/// character as `%xx`, stopping before the character that would take the
-/// result past `length` bytes.
-fn utf8_uri_encode(text: &str, length: usize) -> Vec<u8> {
+/// `utf8_uri_encode( $text, $length, $encode_ascii_characters )`: each byte
+/// of a multibyte character as `%xx` (and every ASCII byte as `rawurlencode()`
+/// writes it when `encode_ascii`), stopping before the character that would
+/// take the result past `length` bytes, where a `length` of 0 sets no limit.
+fn utf8_uri_encode(text: &[u8], length: usize, encode_ascii: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
-    for c in text.chars() {
-        let mut bytes = [0; 4];
-        let bytes = c.encode_utf8(&mut bytes).as_bytes();
-        let encoded = if c.is_ascii() {
-            bytes.len()
+    let mut values: Vec<u8> = Vec::new();
+    let mut num_octets = 1;
+    for &value in text {
+        if value < 128 {
+            let encoded = if encode_ascii {
+                rawurlencode(&[value])
+            } else {
+                vec![value]
+            };
+            if length != 0 && out.len() + encoded.len() > length {
+                break;
+            }
+            out.extend(encoded);
         } else {
-            bytes.len() * 3
-        };
-        if out.len() + encoded > length {
-            break;
-        }
-        if c.is_ascii() {
-            out.extend_from_slice(bytes);
-        } else {
-            for b in bytes {
-                out.extend(format!("%{b:x}").into_bytes());
+            if values.is_empty() {
+                num_octets = match value {
+                    ..224 => 2,
+                    224..240 => 3,
+                    _ => 4,
+                };
+            }
+            values.push(value);
+            if length != 0 && out.len() + num_octets * 3 > length {
+                break;
+            }
+            if values.len() == num_octets {
+                for byte in values.drain(..) {
+                    out.extend(format!("%{byte:x}").into_bytes());
+                }
+                num_octets = 1;
             }
         }
     }
     out
+}
+
+/// `wp_truncate_slug( $slug, $length )` (WordPress 7.2, once
+/// `_truncate_post_slug()`): a slug cut to `length` bytes, a percent-encoded
+/// one on a character boundary, with trailing dashes dropped.
+pub fn wp_truncate_slug(slug: &[u8], length: usize) -> Vec<u8> {
+    let mut slug = slug.to_vec();
+    if slug.len() > length {
+        let decoded = urldecode(&slug);
+        if decoded == slug {
+            slug.truncate(length);
+        } else {
+            slug = utf8_uri_encode(&decoded, length, true);
+        }
+    }
+    while slug.last() == Some(&b'-') {
+        slug.pop();
+    }
+    slug
 }
 
 /// `str_replace( $search, $with, $subject )` for one search string.

@@ -79,6 +79,8 @@ pub struct Assets {
     pub(crate) modules: Vec<String>,
     /// The inline CSS of `block-style-variation-styles`.
     pub(crate) variations: Vec<String>,
+    /// The inline CSS of `wp-block-custom-css`.
+    pub(crate) custom_css: Vec<String>,
     /// Script handles, in the order they were enqueued.
     pub(crate) scripts: Vec<String>,
     /// The Interactivity API's server state, by store namespace.
@@ -430,16 +432,24 @@ impl Head<'_> {
             global.after.push(assets.global_presets.clone());
         }
         let emoji = Style::inline("wp-emoji-styles", EMOJI_CSS);
-        if assets.variations.is_empty() {
+        if assets.variations.is_empty() && assets.custom_css.is_empty() {
             queue.extend([emoji, library, global]);
         } else {
-            // The variation styles, enqueued before emoji styles, print
-            // after what they depend on.
-            let variations = Style {
-                after: assets.variations.clone(),
-                ..Style::inline("block-style-variation-styles", "")
-            };
-            queue.extend([library, global, variations, emoji]);
+            // The variation styles and the custom CSS, enqueued before emoji
+            // styles, print after what they depend on.
+            queue.extend([library, global]);
+            for (handle, after) in [
+                ("block-style-variation-styles", &assets.variations),
+                ("wp-block-custom-css", &assets.custom_css),
+            ] {
+                if !after.is_empty() {
+                    queue.push(Style {
+                        after: after.clone(),
+                        ..Style::inline(handle, "")
+                    });
+                }
+            }
+            queue.push(emoji);
         }
         queue.push(Style::inline(
             "core-block-supports",

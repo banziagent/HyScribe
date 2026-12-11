@@ -8,7 +8,7 @@ use crate::php::{
 use crate::protocol::{ALLOWED_PROTOCOLS, wp_kses_bad_protocol, wp_kses_no_null};
 
 /// The default `safe_style_css` list, duplicates included.
-const SAFE_STYLE_CSS: [&str; 191] = [
+const SAFE_STYLE_CSS: [&str; 194] = [
     "background",
     "background-color",
     "background-image",
@@ -17,6 +17,9 @@ const SAFE_STYLE_CSS: [&str; 191] = [
     "background-size",
     "background-attachment",
     "background-blend-mode",
+    "background-clip",
+    "-webkit-background-clip",
+    "-webkit-text-fill-color",
     "border",
     "border-radius",
     "border-width",

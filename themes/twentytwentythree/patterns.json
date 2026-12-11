@@ -15,6 +15,14 @@
             "footer"
         ]
     },
+    "twentytwentythree/header": {
+        "title": "Header",
+        "content": "\n<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\">\n\t<!-- wp:group {\"align\":\"wide\",\"style\":{\"spacing\":{\"padding\":{\"bottom\":\"var:preset|spacing|40\"}}},\"layout\":{\"type\":\"flex\",\"justifyContent\":\"space-between\"}} -->\n\t<div class=\"wp-block-group alignwide\" style=\"padding-bottom:var(--wp--preset--spacing--40)\">\n\t\t<!-- wp:site-title {\"level\":0} /-->\n\t\t<!-- wp:group {\"layout\":{\"type\":\"flex\",\"flexWrap\":\"wrap\",\"justifyContent\":\"left\"}} -->\n\t\t<div class=\"wp-block-group\">\n\t\t\t<!-- wp:navigation {\"ariaLabel\":\"Primary\",\"layout\":{\"type\":\"flex\",\"setCascadingProperties\":true,\"justifyContent\":\"right\"}} /-->\n\t\t</div>\n\t\t<!-- /wp:group -->\n\t</div>\n\t<!-- /wp:group -->\n</div>\n<!-- /wp:group -->\n",
+        "description": "Site header with site title and navigation.",
+        "categories": [
+            "header"
+        ]
+    },
     "twentytwentythree/hidden-404": {
         "title": "Hidden 404",
         "content": "\n<!-- wp:spacer {\"height\":\"var(\\u002d\\u002dwp\\u002d\\u002dpreset\\u002d\\u002dspacing\\u002d\\u002d30)\"} -->\n<div style=\"height:var(--wp--preset--spacing--30)\" aria-hidden=\"true\" class=\"wp-block-spacer\"></div>\n<!-- /wp:spacer -->\n\n<!-- wp:heading {\"level\":1,\"align\":\"wide\"} -->\n<h1 class=\"alignwide\">404</h1>\n<!-- /wp:heading -->\n\n<!-- wp:group {\"align\":\"wide\",\"layout\":{\"type\":\"default\"},\"style\":{\"spacing\":{\"margin\":{\"top\":\"5px\"}}}} -->\n<div class=\"wp-block-group alignwide\" style=\"margin-top:5px\">\n\t<!-- wp:paragraph -->\n\t<p>This page could not be found.</p>\n\t<!-- /wp:paragraph -->\n\n\t<!-- wp:search {\"label\":\"Search\",\"placeholder\":\"Search...\",\"showLabel\":false,\"width\":100,\"widthUnit\":\"%\",\"buttonText\":\"Search\",\"buttonUseIcon\":true,\"align\":\"center\"} /-->\n</div>\n<!-- /wp:group -->\n\n<!-- wp:spacer {\"height\":\"var(\\u002d\\u002dwp\\u002d\\u002dpreset\\u002d\\u002dspacing\\u002d\\u002d70)\"} -->\n<div style=\"height:var(--wp--preset--spacing--70)\" aria-hidden=\"true\" class=\"wp-block-spacer\"></div>\n<!-- /wp:spacer -->\n",

@@ -61,6 +61,6 @@ fn style_variations_match_php() {
             ));
         }
     }
-    assert!(golden.lines().count() == 81, "case count");
+    assert!(golden.lines().count() == 83, "case count");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

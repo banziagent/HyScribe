@@ -91,7 +91,7 @@ fn color_picker(site: &dyn ProfileSite, current: &[u8]) -> String {
             })
             .collect();
         out.push_str(&format!(
-            "{}\t\t\t<div class=\"color-option {}\">\n\t\t\t\t<input name=\"admin_color\" id=\"admin_color_{name}\" type=\"radio\" value=\"{name}\" {} />\n\t\t\t\t<input type=\"hidden\" class=\"css_url\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" class=\"icon_colors\" value=\"{}\" />\n\t\t\t\t<label for=\"admin_color_{name}\">{}</label>\n\t\t\t\t<div class=\"color-palette\">\n{shades}\t\t\t\t\t\t\t\t\t</div>\n\t\t\t</div>\n",
+            "{}\t\t\t<div class=\"color-option {}\">\n\t\t\t\t<input name=\"admin_color\" id=\"admin_color_{name}\" type=\"radio\" value=\"{name}\" {} />\n\t\t\t\t<input type=\"hidden\" class=\"css_url\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" class=\"icon_colors\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" class=\"menu_icon_styles\" value=\"\" />\n\t\t\t\t<label for=\"admin_color_{name}\">{}</label>\n\t\t\t\t<div class=\"color-palette\">\n{shades}\t\t\t\t\t\t\t\t\t</div>\n\t\t\t</div>\n",
             if i > 0 { "\t\t\t" } else { "" },
             if chosen { "selected" } else { "" },
             checked(chosen),

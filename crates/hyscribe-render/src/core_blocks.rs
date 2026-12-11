@@ -353,7 +353,7 @@ fn comment_date(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
             date::format(&String::from_utf8_lossy(&site_format), &comment.date, zone).into_bytes()
         }
     };
-    // Escaped as WordPress 7.1.5 escapes it.
+    // Escaped as WordPress 7.2 escapes it.
     date = esc_html(&date).into_bytes();
     if block.attribute("isLink").is_some_and(|v| !v.is_empty()) {
         date = [

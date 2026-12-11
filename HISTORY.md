@@ -12,6 +12,52 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The REST index answers `generate_animated_image_subsizes` with the other client-side media settings, and the block editor no longer preloads the post author's user
 - Icon registry data re-exported: `icons.json` holds every registered icon, `icon-library.json` the collections (with the `public` flag) and each icon's keywords
 - The 7.2 AI client (embeddings) adds nothing a default install exercises: no routes, no outbound calls
+## 2026-12-11: The database upgrade to WordPress 7.2
+
+- ADR 0003 amended: HyScribe writes what PHP 7.2's upgrade writes (`wp_random_base`, the unused options deleted, `db_version` 61833 to 64486, `db_upgraded`), never a table change
+- hs-admin shows Database Update Required (`/hs-admin/upgrade`, `wp-admin/upgrade.php`'s steps) and sends every admin screen that posts nothing there while the database is at 61833; the next admin page after it flushes the rewrite rules and clears `db_upgraded`, as `admin.php` does; `hyscribe upgrade` does the same from the command line; the service never upgrades on its own
+- Writes are accepted at 61833 and 64486; after the upgrade switching back needs PHP WordPress 7.2 or later
+- New installs write 7.2's rows (`wp_random_base`, `db_version` and `initial_db_version` 64486, the default theme `ipsum`); `wp_random_base` is sanitized and untrailingslashed like the taxonomy bases
+- The test database is now the 7.1.3 install after PHP 7.2's upgrade (`fixtures/default-install/7.1.3-upgraded-7.2`), checked against PHP by `reference/upgrade/golden.sh`; the 7.2 install is a fixture too
+## 2026-12-11: dbDelta follows WordPress 7.2
+
+- The `dbDelta()` port of ADR 0025 reads `INTEGER` as `INT` and, on MariaDB and on MySQL before 8.0.17, takes an integer type written without a display width as equal to the width the server stores (tinyint 4 and 3, smallint 6 and 5, mediumint 9 and 8, int 11 and 10, bigint 20, signed and unsigned), so a repeated call no longer alters those columns, as in WordPress 7.2
+- `delta.tsv` and `delta-mysql.tsv` re-recorded over PHP 7.2 on both engines, with a case of bare, aliased and changed integer columns
+## 2026-12-11: WordPress 7.2 admin loaders and inline scripts
+
+- `load-styles.php` and `load-scripts.php` answer 410 with a line of plain text, whatever the query or method, as 7.2's do; the admin and login screens print each style and script as its own tag, so the asset printer no longer concatenates
+- The admin header and footer print their scripts as inline script tags (`addLoadEvent()`, the globals as `Object.assign( window, ... )`, the `no-js` swap and `wpOnload`), `wp-view-transitions-admin` joins the styles after the colours, and the render-blocking `expect` link prints first in the head
+- `wp_prefetch_admin_assets()` is ported: the Dashboard and the post lists prefetch the block editor's styles for users who can edit that post type, and every login screen prefetches the admin's assets (the editor's too when `redirect_to` opens the block editor) when the destination is this site's admin; the `wp_prefetch_admin_assets` filter applies
+- The compression test is gone with 7.2's: the footer prints none and `wp-compression-test` is an Ajax action nothing answers
+- `settings_errors()` prints through `wp_admin_notice()`, notices put the class before the id as 7.2's tag builder does, the login notices follow, the Remember Me toggletip gains its hint, and a failed upload prints 7.2's notice and inline script
+## 2026-12-11: WordPress 7.2 block supports and theme.json
+
+- theme.json and the style engine follow 7.2: text shadow presets (`typography.textShadow`, `--wp--preset--text-shadow--<slug>`, `has-<slug>-text-shadow`), the `background.backgroundClip` style with its vendor prefixed declarations, the `label` element, `:required`, `:user-valid`, `:user-invalid` and `::placeholder` states on text inputs and `:hover`, `:focus`, `:focus-visible` and `:active` on selects, and the text clip escapes of states over a text clipped base
+- The style engine takes string values only, preset leaves with a non-scalar slug are dropped when sanitizing, and a variation partial's `blockTypes` decide its pseudo-class keys
+- Alignment rules use `margin-left` and `margin-right`, a block gap with one side set gives the missing side `0`, and the layout support rejects non-string gaps except zero
+- The typography support serializes the text shadow, and the colors support leaves out `has-background` for a color clipped to the text
+- The position support (sticky and fixed rules for the default and viewport states, with a unique container class), the custom CSS support (a class per block, rules in the `wp-block-custom-css` style) and the block states support (`wp-states-<hash>` rules for pseudo-classes and viewport states, always `!important`, with border style, background image, dimension and text clip fallbacks) render as PHP does; the kses list allows `background-clip` and its vendor prefixed forms
+- A variation's custom CSS, and that of its breakpoints, follows the block's `css` selector under the variation's class
+- The theme.json, layout, supports, core block and gallery goldens were recorded again from 7.2 with Twenty Twenty-Five
+
+## 2026-12-11: WordPress 7.2 data and assets
+
+- The pinned release is WordPress 7.2: the build embeds its `wp-includes` and `wp-admin`, and `wordpress/` and the bundled themes (Ipsum new, Twenty Twenty-Five, Twenty Twenty-Four and Twenty Twenty-Three) are re-exported from the 7.2 oracle
+- 7.2 no longer concatenates styles and scripts (`load-styles.php` and `load-scripts.php` answer 410) and no longer ships `wp-admin/includes/noop.php`, so the export of the registered files boots from a kept copy of 7.1.5's; it dropped `css/dist/block-editor/default-editor-styles.css`, whose two rules `get_default_block_editor_settings()` now holds itself, so the editor settings carry them as a constant and the assets crate reads no file for PHP
+- New in the data: the `/wp/v2/entity-actions` route, the `page_for_privacy_policy` setting and the `author` field of the post types
+## 2026-12-11: WordPress 7.2 admin chrome, part two
+
+- hs-admin follows 7.2's SVG icon system: `hyscribe_admin::icons` answers `wp_get_icon()` over the `core-admin` collection and the Dashicons each icon replaces (`wordpress/wp-includes/admin-icons.json`, exported by `reference/wordpress/export.sh`)
+- The admin menu prints inline SVG icons as `menu-header.php` does and the collapse button's chevron, with Add Theme in the Appearance submenu at position 6 and Customize before Fonts
+- The admin bar prints each node's icon (`_wp_admin_bar_icon()`), drops the greeting from the account item (the display name, the login for an empty name, the people icon without an avatar) and keeps HyScribe's own mark where WordPress's logo was
+- The dashboard's At a Glance shows icons and `comments-count-text`, an empty Quick Draft says "There are no recent drafts.", the Events and News widget and Site Health drop their no-script notice and `hide-if-no-js`, and Screen Options offers meta box reordering; the colour scheme picker carries a `menu_icon_styles` field (empty for every scheme HyScribe offers, as for core's own)
+## 2026-12-11: WordPress 7.2, the HTML API, interactivity and the block parser
+
+- The tag processor skips the contents of special atomic elements in a column group only while the current node is `COLGROUP`, as 7.2's HTML processor does (`get_inserted_special_atomic_elements`)
+- Interactivity renders `data-wp-html` as 7.2 does (the content of an element that holds one is emptied, as nothing here creates the trusted markup it would print), and removes `data-wp-bind--on*` attributes
+- `parse_blocks` follows the 7.2 parser built on `WP_Block_Processor`: a comment ends where an HTML parser ends it (`-->`, `--!>`, `<!-->`), a delimiter's JSON may be followed by form feed, attributes decode with invalid UTF-8 replaced by U+FFFD byte for byte, `"0"` between blocks is kept, and the blocks a document ends inside nest into one another. The size guard for unclosed blocks is gone with the quadratic copying it bounded
+- Excerpts remove footnote references with the tag processor and count the items of `core/list`
+- `wp_truncate_slug()` (once `_truncate_post_slug()`) cuts post, trashed and term slugs, so a long percent-encoded slug is cut on a character instead of being refused; a term slug takes its parent suffix and numeric suffix as 7.2's `wp_unique_term_slug()` does
 
 ## 2026-12-11: Operator test fixes
 

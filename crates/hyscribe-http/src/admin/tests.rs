@@ -1741,7 +1741,6 @@ async fn the_user_s_data() {
     };
     let mut terms = site("wordpress_terms").await;
     Arc::make_mut(&mut terms.options).insert("_transient_x".into(), b"v".to_vec());
-    Arc::make_mut(&mut terms.options).insert("can_compress_scripts".into(), b"1".to_vec());
     let ttd = site("wordpress_ttd").await;
     let handle = Handle::current();
     tokio::task::spawn_blocking(move || {
@@ -1768,7 +1767,6 @@ async fn the_user_s_data() {
                 .starts_with(b"a:2:{s:4:\"core\"")
         );
         assert_eq!(first.transient("x").as_deref(), Some(&b"v"[..]));
-        assert!(first.compression_tested());
         assert_eq!(admin(&terms, &reads, 7).user_id(), 7);
         // Another user's, though they did not log in.
         assert!(first.user_can(1, "edit_users") && !first.user_can(99, "read"));

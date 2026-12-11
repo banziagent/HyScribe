@@ -38,7 +38,7 @@ trap cleanup EXIT
 echo "DELETE FROM wp_posts WHERE post_type = 'wp_navigation'; ALTER TABLE wp_posts AUTO_INCREMENT = 4;" | sql
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 # User 1's nonces, without a session as the requests have none.
-actions=(log-out heartbeat-nonce wp_rest update_can_compress_scripts welcome-panel-nonce screen-options-nonce
+actions=(log-out heartbeat-nonce wp_rest welcome-panel-nonce screen-options-nonce
   replyto-comment add-post closedpostboxes meta-box-order internal-linking community_events
   health-check-site-status health-check-site-status-result inlineeditnonce bulk-posts bulk-comments
   approve-comment_1 delete-comment_1 update-user_1 profile-update-user_1 destroy_sessions_1 save-color-scheme

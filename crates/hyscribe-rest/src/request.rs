@@ -457,7 +457,7 @@ pub(crate) fn content_type(header: Option<&[u8]>) -> Option<Vec<u8>> {
     value.contains(&b'/').then(|| php_trim(&value).to_vec())
 }
 
-/// `wp_is_json_media_type()` of WordPress 7.1.5: `application/json`, or a
+/// `wp_is_json_media_type()` of WordPress 7.2: `application/json`, or a
 /// `+json` subtype, with `+oembed` or not, after the start, white space or a comma.
 pub fn is_json_media_type(media: &[u8]) -> bool {
     // PCRE's `\s`, and its class `[\w!#\$&\-\^\.\+]`.

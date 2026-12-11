@@ -9,18 +9,24 @@ use crate::tests::Role;
 struct Fake {
     color: Option<&'static [u8]>,
     preferences: Option<&'static [u8]>,
-    tested: bool,
     home: &'static str,
     site: &'static str,
     /// The stored user settings.
     stored: Option<&'static [u8]>,
     /// The settings cookie.
     settings: Option<&'static str>,
+    /// The user's role, an administrator when empty.
+    role: &'static str,
 }
 
 impl MenuUser for Fake {
     fn can(&self, cap: &str) -> bool {
-        Role("administrator").can(cap)
+        Role(if self.role.is_empty() {
+            "administrator"
+        } else {
+            self.role
+        })
+        .can(cap)
     }
     fn moderated_comments(&self) -> u64 {
         0
@@ -64,9 +70,6 @@ impl Urls for Fake {
     fn fill(&self, text: &str) -> String {
         text.into()
     }
-    fn can_compress_scripts(&self) -> bool {
-        false
-    }
 }
 
 impl PageSite for Fake {
@@ -92,9 +95,6 @@ impl PageSite for Fake {
     }
     fn preferences(&self) -> Option<Vec<u8>> {
         self.preferences.map(<[u8]>::to_vec)
-    }
-    fn compression_tested(&self) -> bool {
-        self.tested
     }
     fn login_url(&self) -> String {
         format!("{}/hs-login", self.site)
@@ -181,8 +181,16 @@ fn hyscribe_is_the_default() {
 fn the_title_the_head_script_and_the_body() {
     let html = render(&site(), &page(&[], "", "page"));
     assert!(html.contains("<title>Tools &#8212; HyScribe</title>"));
-    assert!(html.contains("var ajaxurl = '/wp/hs-admin/admin-ajax',"));
-    assert!(html.contains("pagenow = 'x\\'y',\n\ttypenow = 'page',"));
+    assert!(html.contains(
+        "\"ajaxurl\":\"/wp/hs-admin/admin-ajax\",\"pagenow\":\"x'y\",\"typenow\":\"page\""
+    ));
+    assert!(html.contains("<script>\nfunction addLoadEvent( func ) {"));
+    assert!(html.contains("<script>\nObject.assign( window, {"));
+    assert!(html.contains("<link rel=\"expect\" href=\"#wpcontent\" blocking=\"render\""));
+    assert!(html.contains("<script>\ndocument.body.className = document.body.className.replace( 'no-js', 'js' );\n</script>"));
+    assert!(html.contains(
+        "<script>\nif ( typeof wpOnload === 'function' ) {\n\twpOnload();\n}\n</script>\n</body>"
+    ));
     assert!(html.contains("tools-php auto-fold admin-bar post-type-page branch-"));
     assert!(html.contains(" wp-theme-ab\">"));
     assert!(html.contains("\"url\":\"/wp/\",\"uid\":\"7\""));
@@ -258,7 +266,6 @@ fn stored_preferences() {
 fn another_home_host_and_origin() {
     let other = Fake {
         home: "https://Other.test:8080",
-        tested: true,
         ..site()
     };
     let html = render(
@@ -273,13 +280,11 @@ fn another_home_host_and_origin() {
     assert!(html.contains("<div id=\"wp-auth-check-wrap\" class=\"hidden fallback\">"));
     assert!(!html.contains("wp-auth-check-form"));
     assert!(html.contains("</span></button>\n\t\t<div class=\"wp-auth-fallback\">"));
-    assert!(!html.contains("compressionNonce"));
     let same = render(&site(), &page(&[], "", ""));
     assert!(same.contains("request = true;"));
     assert!(same.contains(
         "data-src=\"https://example.test/wp/hs-login?interim-login=1&#038;wp_lang=en_US\""
     ));
-    assert!(same.contains("var compressionNonce = \"\\u003Cupdate_can_compress_scripts\\u003E\";"));
 }
 
 #[test]
@@ -397,4 +402,41 @@ fn localhost_is_a_secure_context() {
     assert!(!localhost("http://localhost.example.test"));
     assert!(!localhost("http://127.0.0.1:8081"));
     assert!(!localhost("http://"));
+}
+
+/// `wp_prefetch_admin_assets()` on the Dashboard and the post lists fetches
+/// the block editor's styles for whoever may edit that post type, and only
+/// there.
+#[test]
+fn the_editor_is_prefetched_from_its_entrances() {
+    let screen = |site: &Fake, pagenow: &'static str, typenow: &'static str| {
+        let mut page = page(&[], "", typenow);
+        page.screen.pagenow = pagenow;
+        render(site, &page)
+    };
+    let admin = site();
+    for (pagenow, typenow) in [("index.php", ""), ("edit.php", ""), ("edit.php", "post")] {
+        let html = screen(&admin, pagenow, typenow);
+        assert!(
+            html.contains("<link rel='prefetch' href='https://example.test/wp/wp-includes/css/dist/edit-post/style.min.css"),
+            "{pagenow} {typenow}"
+        );
+        assert!(html.contains("//# sourceURL=wp_prefetch_admin_assets"));
+    }
+    assert!(screen(&admin, "edit.php", "page").contains("rel='prefetch'"));
+    // Other screens, and post types with no editor entrance here, none.
+    assert!(!screen(&admin, "tools.php", "").contains("rel='prefetch'"));
+    assert!(!screen(&admin, "edit.php", "product").contains("rel='prefetch'"));
+    // A subscriber cannot edit posts, nor a contributor pages.
+    let subscriber = Fake {
+        role: "subscriber",
+        ..site()
+    };
+    assert!(!screen(&subscriber, "index.php", "").contains("rel='prefetch'"));
+    let contributor = Fake {
+        role: "contributor",
+        ..site()
+    };
+    assert!(screen(&contributor, "edit.php", "post").contains("rel='prefetch'"));
+    assert!(!screen(&contributor, "edit.php", "page").contains("rel='prefetch'"));
 }

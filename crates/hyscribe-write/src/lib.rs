@@ -28,6 +28,7 @@ pub mod roles;
 mod steps;
 pub mod terms;
 pub mod themes;
+pub mod upgrade;
 pub mod users;
 
 /// Why a write function stopped.

@@ -2474,3 +2474,62 @@ fn browser_installs_follow_the_switch() {
     assert_eq!(on.registry.as_deref(), Some("https://pages.test/"));
     assert!(browser_install(&config("on", "RWQx"), home).is_err());
 }
+
+/// `hyscribe upgrade` upgrades a 7.1.3 install once, in primary mode only.
+#[test]
+fn upgrade_brings_the_database_to_7_2() {
+    let _saves = SAVES.lock().unwrap_or_else(|e| e.into_inner());
+    let load = |version: &str| {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let db = hyscribe_config::Database {
+            name: "wordpress_saves".into(),
+            ..hyscribe_testkit::fixture_database()
+        };
+        runtime
+            .block_on(hyscribe_testkit::writes::load_install(&db, version))
+            .unwrap();
+    };
+    load("7.1.3");
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let upgrade = |extra: &[(&str, &str)]| {
+        let mut env = site_env(home);
+        env.insert("DB_NAME".into(), "wordpress_saves".into());
+        env.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        run_as(&["upgrade"], env, home, USER, child_server())
+    };
+    let shadow = upgrade(&[]);
+    assert_eq!(
+        shadow.err,
+        "error: shadow mode writes nothing: set MODE=primary to upgrade\n"
+    );
+    assert_eq!(shadow.code, 1);
+    let primary = [("MODE", "primary")];
+    let done = upgrade(&primary);
+    assert_eq!(done.code, 0, "{}", done.err);
+    assert!(
+        done.out.starts_with("Upgraded the database from db_version 61833 to 64486.\n"),
+        "{}",
+        done.out
+    );
+    assert_eq!(
+        upgrade(&primary).out,
+        "The database is already at db_version 64486: nothing to upgrade.\n"
+    );
+    let unreachable = upgrade(&[("MODE", "primary"), ("DB_PORT", "1")]);
+    assert!(
+        unreachable.err.starts_with("error: cannot open the writer: "),
+        "{}",
+        unreachable.err
+    );
+    // A database at a version this release does not write to is refused.
+    saves_with(&["UPDATE wp_options SET option_value = '1' WHERE option_name = 'db_version'".into()]);
+    let refused = upgrade(&primary);
+    assert!(refused.err.starts_with("error: cannot upgrade: "), "{}", refused.err);
+    let root = run_as(&["upgrade"], site_env(home), home, 0, child_server());
+    assert!(root.err.starts_with("error: refusing to run as root"));
+    load("7.1.3");
+}

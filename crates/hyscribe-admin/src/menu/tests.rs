@@ -628,3 +628,79 @@ fn extension_pages_take_php_s_places() {
         Some("/x/options-general?page=ext-first")
     );
 }
+
+#[test]
+fn the_menu_image_follows_the_icon() {
+    let image = |icon| menu_image(icon);
+    assert_eq!(
+        image(""),
+        (" dashicons-before".into(), String::new(), String::new())
+    );
+    for icon in ["none", "div"] {
+        assert_eq!(
+            image(icon),
+            (" dashicons-before".into(), String::new(), "<br />".into())
+        );
+    }
+    let (class, style, content) = image("data:image/svg+xml;base64,PHN2Zy8+");
+    assert_eq!(class, " svg");
+    assert_eq!(
+        style,
+        " style=\"background-image:url('data:image/svg+xml;base64,PHN2Zy8+')\""
+    );
+    assert_eq!(content, "<br />");
+    // A Dashicon with a replacement, and a namespaced name itself.
+    for icon in ["dashicons-dashboard", "core-admin/dashboard"] {
+        let (class, style, content) = image(icon);
+        assert_eq!(class, " dashicons-before svg-icon");
+        assert_eq!(style, "");
+        assert!(content.starts_with("<svg aria-hidden=\"true\""), "{icon}");
+    }
+    // Without a replacement the Dashicons font draws it; an unregistered
+    // name leaves the image empty.
+    assert_eq!(
+        image("dashicons-awards"),
+        (
+            " dashicons-before dashicons-awards".into(),
+            String::new(),
+            "<br />".into()
+        )
+    );
+    assert_eq!(
+        image("plugin/icon"),
+        (" dashicons-before".into(), String::new(), "<br />".into())
+    );
+    assert_eq!(
+        image("http://example.org/a.png"),
+        (
+            " dashicons-before".into(),
+            String::new(),
+            "<img src=\"http://example.org/a.png\" alt=\"\" />".into()
+        )
+    );
+}
+
+#[test]
+fn add_theme_is_offered_to_those_who_may_install() {
+    let mut menu = Registry::default();
+    menu.appearance(&Role("administrator"), Look::Block);
+    let sub = menu.submenu.get("themes.php");
+    let names: Vec<_> = sub.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(names, ["Themes ", "Add Theme", "Editor", "Fonts"]);
+    assert_eq!(sub[1].class, "hide-if-no-js");
+}
+
+#[test]
+fn a_classic_theme_customizes_before_its_fonts() {
+    let mut menu = Registry::default();
+    menu.appearance(
+        &Role("administrator"),
+        Look::Classic("customize.php", false),
+    );
+    let sub = menu.submenu.get("themes.php");
+    let names: Vec<_> = sub.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Themes ", "Add Theme", "Patterns", "Customize", "Fonts"]
+    );
+}
