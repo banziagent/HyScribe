@@ -64,8 +64,8 @@ mod install;
 mod media;
 pub(crate) mod saves;
 pub(crate) mod toolbar;
-mod uploads;
 mod upgrade;
+mod uploads;
 mod views;
 
 pub(crate) use install::takes_package;

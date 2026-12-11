@@ -9,8 +9,8 @@ use hyscribe_phpser::Value;
 use hyscribe_testkit::writes::{check_writes, load_install};
 
 use super::*;
-use crate::options::{Autoload, set_transient, update_option};
 use crate::now;
+use crate::options::{Autoload, set_transient, update_option};
 use crate::tests::SAVES;
 
 /// `wordpress_saves`, holding the install `version` afresh.
@@ -24,7 +24,9 @@ async fn saves(version: &str) -> Database {
     // caches and the core block CSS list, which the cases set when needed.
     let clean = "DELETE FROM wp_options WHERE option_name LIKE '%wp\\_theme\\_files\\_patterns-%' \
          OR option_name LIKE '%wp\\_core\\_block\\_css\\_files'";
-    hyscribe_testkit::writes::run_sql(&db, clean.to_string()).await.unwrap();
+    hyscribe_testkit::writes::run_sql(&db, clean.to_string())
+        .await
+        .unwrap();
     db
 }
 
@@ -33,7 +35,9 @@ fn lived(options: &[(String, Vec<u8>)]) -> Vec<String> {
     let mut names: Vec<String> = options
         .iter()
         .map(|(name, _)| name.clone())
-        .filter(|name| !name.contains("wp_theme_files_patterns-") && !name.ends_with("wp_core_block_css_files"))
+        .filter(|name| {
+            !name.contains("wp_theme_files_patterns-") && !name.ends_with("wp_core_block_css_files")
+        })
         .collect();
     names.sort();
     names
@@ -41,12 +45,7 @@ fn lived(options: &[(String, Vec<u8>)]) -> Vec<String> {
 
 /// The golden `name`: `setup`, then the upgrade at the oracle's time, each
 /// as one action over `db`.
-async fn check_case(
-    db: &Database,
-    name: &str,
-    setup: impl AsyncFnOnce(&mut Write<'_>),
-    run: bool,
-) {
+async fn check_case(db: &Database, name: &str, setup: impl AsyncFnOnce(&mut Write<'_>), run: bool) {
     let writer = Writer::open(db, Mode::Primary).await.unwrap().unwrap();
     let setup = async |conn: &mut Connection| {
         let mut write = writer.begin_on(conn).await.unwrap();
@@ -59,7 +58,9 @@ async fn check_case(
         if run {
             upgrade(&mut write, now()).await.unwrap();
         } else {
-            delete_site_transient(&mut write, "update_core").await.unwrap();
+            delete_site_transient(&mut write, "update_core")
+                .await
+                .unwrap();
         }
         write.commit().await.unwrap();
         Ok(())
@@ -75,27 +76,54 @@ async fn legacy(write: &mut Write<'_>) {
     let one = Value::String(b"1".to_vec());
     let cache = Value::String(b"cache".to_vec());
     let rss = |letter: &str| format!("rss_{}", letter.repeat(32));
-    update_option(write, "can_compress_scripts", &one, None).await.unwrap();
+    update_option(write, "can_compress_scripts", &one, None)
+        .await
+        .unwrap();
     update_option(write, &rss("a"), &cache, None).await.unwrap();
-    update_option(write, &format!("{}_ts", rss("b")), &cache, None).await.unwrap();
-    update_option(write, "rss_other", &Value::String(b"kept".to_vec()), None).await.unwrap();
-    update_option(write, "use_bbcode", &one, None).await.unwrap();
-    update_option(write, "link_manager_enabled", &Value::Int(1), None).await.unwrap();
+    update_option(write, &format!("{}_ts", rss("b")), &cache, None)
+        .await
+        .unwrap();
+    update_option(write, "rss_other", &Value::String(b"kept".to_vec()), None)
+        .await
+        .unwrap();
+    update_option(write, "use_bbcode", &one, None)
+        .await
+        .unwrap();
+    update_option(write, "link_manager_enabled", &Value::Int(1), None)
+        .await
+        .unwrap();
     let plugins = ["a/a.php", "widgets.php", "b/b.php"];
     let plugins = plugins.iter().zip(0..);
     let plugins = plugins.map(|(name, at)| (Key::Int(at), Value::String(name.as_bytes().to_vec())));
     let plugins = Value::Array(plugins.collect());
-    update_option(write, "active_plugins", &plugins, None).await.unwrap();
+    update_option(write, "active_plugins", &plugins, None)
+        .await
+        .unwrap();
     let files = Value::Array(vec![(Key::Int(0), Value::String(b"a.css".to_vec()))]);
-    set_transient(write, "wp_core_block_css_files", &files, 86_400).await.unwrap();
+    set_transient(write, "wp_core_block_css_files", &files, 86_400)
+        .await
+        .unwrap();
     let x = Value::String(b"x".to_vec());
-    update_option(write, "_transient_old", &x, Some(Autoload::Off)).await.unwrap();
+    update_option(write, "_transient_old", &x, Some(Autoload::Off))
+        .await
+        .unwrap();
     let past = Value::Int(now() - 100);
-    update_option(write, "_transient_timeout_old", &past, Some(Autoload::Off)).await.unwrap();
+    update_option(write, "_transient_timeout_old", &past, Some(Autoload::Off))
+        .await
+        .unwrap();
     let y = Value::String(b"y".to_vec());
-    update_option(write, "_transient_new", &y, Some(Autoload::Off)).await.unwrap();
+    update_option(write, "_transient_new", &y, Some(Autoload::Off))
+        .await
+        .unwrap();
     let future = Value::Int(now() + 1000);
-    update_option(write, "_transient_timeout_new", &future, Some(Autoload::Off)).await.unwrap();
+    update_option(
+        write,
+        "_transient_timeout_new",
+        &future,
+        Some(Autoload::Off),
+    )
+    .await
+    .unwrap();
     for name in [
         "blogdescription",
         "comment_previously_approved",
@@ -128,7 +156,10 @@ async fn a_site_at_7_2_is_left_alone() {
     let db = saves("7.1.3").await;
     let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
     let mut write = writer.begin().await.unwrap();
-    assert_eq!(upgrade(&mut write, now()).await.unwrap(), Upgraded::From(61833));
+    assert_eq!(
+        upgrade(&mut write, now()).await.unwrap(),
+        Upgraded::From(61833)
+    );
     assert_eq!(upgrade(&mut write, now()).await.unwrap(), Upgraded::Current);
     write.commit().await.unwrap();
     check_case(&db, "admin-upgrade-current", async |_| {}, true).await;
@@ -161,7 +192,10 @@ async fn every_install_upgrades_to_the_fixture() {
         let db = saves(version).await;
         let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
         let mut write = writer.begin().await.unwrap();
-        assert_eq!(upgrade(&mut write, now()).await.unwrap(), Upgraded::From(61833));
+        assert_eq!(
+            upgrade(&mut write, now()).await.unwrap(),
+            Upgraded::From(61833)
+        );
         write.commit().await.unwrap();
         let mut ours = options_of_db(&db).await;
         // The install's own rows: its version and its time's.
@@ -178,13 +212,24 @@ async fn every_install_upgrades_to_the_fixture() {
         // 7.0 and 7.1 installs carry the same option names.
         assert_eq!(names(&ours), names(&fixture), "{version}");
         let version_of = |options: &[(String, Vec<u8>)]| {
-            options.iter().find(|(n, _)| n == "db_version").map(|(_, v)| v.clone())
+            options
+                .iter()
+                .find(|(n, _)| n == "db_version")
+                .map(|(_, v)| v.clone())
         };
         assert_eq!(version_of(&ours), Some(b"64486".to_vec()), "{version}");
         let random = ours.iter().find(|(n, _)| n == "wp_random_base");
-        assert_eq!(random.map(|(_, v)| v.as_slice()), Some(&b""[..]), "{version}");
+        assert_eq!(
+            random.map(|(_, v)| v.as_slice()),
+            Some(&b""[..]),
+            "{version}"
+        );
         let initial = ours.iter().find(|(n, _)| n == "initial_db_version");
-        assert_eq!(initial.map(|(_, v)| v.as_slice()), Some(&b"61833"[..]), "{version}");
+        assert_eq!(
+            initial.map(|(_, v)| v.as_slice()),
+            Some(&b"61833"[..]),
+            "{version}"
+        );
     }
 }
 

@@ -25,6 +25,15 @@ $posts_html = array(
 	'post_excerpt'          => '<em>&#153;</em><iframe src="https://example.test/"></iframe>',
 );
 
+// Pretty permalinks with their rules stored, as a request on such a site
+// starts: the taxonomies registered again add their archives' structures.
+$posts_pretty = function () {
+	global $wp_rewrite;
+	$wp_rewrite->set_permalink_structure( '/%postname%/' );
+	create_initial_taxonomies();
+	flush_rewrite_rules( false );
+};
+
 $posts_update = function ( $args ) {
 	return wp_update_post( wp_slash( $args ), true );
 };
@@ -183,6 +192,52 @@ return array(
 					)
 				);
 			}
+		},
+	),
+	// A page, or a post as the permalinks are the post name alone, at the
+	// random content base flushes the rules (query.php's
+	// wp_random_content_flush_rewrite_rules_for_post()), on insert and
+	// delete; one elsewhere does not.
+	'insert-page-at-random-base'             => array(
+		'setup'  => $posts_pretty,
+		'action' => function () use ( $posts_insert ) {
+			$posts_insert(
+				array(
+					'post_type' => 'page',
+					'post_name' => 'random',
+				)
+			);
+		},
+	),
+	'insert-post-at-random-base'             => array(
+		'setup'  => $posts_pretty,
+		'action' => function () use ( $posts_insert ) {
+			$posts_insert( array( 'post_name' => 'random' ) );
+		},
+	),
+	'insert-page-beside-random-base'         => array(
+		'setup'  => $posts_pretty,
+		'action' => function () use ( $posts_insert ) {
+			$posts_insert(
+				array(
+					'post_type' => 'page',
+					'post_name' => 'elsewhere',
+				)
+			);
+		},
+	),
+	'delete-page-at-random-base'             => array(
+		'setup'  => function () use ( $posts_pretty, $posts_insert ) {
+			$posts_pretty();
+			return $posts_insert(
+				array(
+					'post_type' => 'page',
+					'post_name' => 'random',
+				)
+			);
+		},
+		'action' => function ( $id ) {
+			wp_delete_post( $id, true );
 		},
 	),
 	'update-post-to-draft'                   => array(
