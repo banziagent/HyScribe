@@ -51,6 +51,7 @@ The compatibility report lists each such difference for the site being scanned.
 | Embeds | oEmbed results cached in postmeta (`_oembed_*`) reused as stored |
 | Sanitization | kses-equivalent allowed HTML per role/capability |
 | Excerpts | `the_excerpt` rules, `<!--more-->` and `<!--nextpage-->` |
+| Abilities API | `/wp-abilities/v1` with the core abilities for the site, the current user, settings, users and content; `core/get-environment-info` answers 501, as HyScribe claims neither a PHP version nor a PHP driver's server info |
 
 ## URLs and HTTP
 
