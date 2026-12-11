@@ -54,9 +54,10 @@ fn decode(text: &[u8], attribute: bool) -> Vec<u8> {
     decoded
 }
 
-/// The character reference at `at` (an `&`), as its UTF-8 bytes and the
-/// length it spans.
-pub(crate) fn read_character_reference(
+/// `WP_HTML_Decoder::read_character_reference()`: the character reference
+/// at `at` (an `&`), in an attribute value or in text, as its UTF-8 bytes
+/// and the length it spans.
+pub fn read_character_reference(
     text: &[u8],
     at: usize,
     attribute: bool,

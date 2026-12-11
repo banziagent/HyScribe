@@ -192,7 +192,7 @@ fn undo(site: &dyn MediaSite, args: &LibraryArgs) -> String {
     let url = [&b"upload.php?doaction=undo&action=untrash&ids="[..], &ids].concat();
     format!(
         " <a href=\"{}\">Undo</a>",
-        nonce_url(&url, &site.nonce("bulk-media")).replace("&#038;", "&amp;")
+        nonce_url(&url, &site.nonce("bulk-media")).replace("&#038;", "&#38;")
     )
 }
 

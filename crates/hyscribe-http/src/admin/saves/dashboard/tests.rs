@@ -132,7 +132,9 @@ async fn quick_drafts_keep_pdfs_from_the_site_url() {
             .is_ok()
     );
     let content = write.post(id).await.unwrap().unwrap().content;
-    let paragraph = format!("<!-- wp:paragraph -->{pdf}<!-- /wp:paragraph -->");
+    // PHP 7.2's kses writes the attributes sorted by their text.
+    let kept = "<object data=\"http://127.0.0.1:8081/a.pdf\" type=\"application/pdf\"></object>";
+    let paragraph = format!("<!-- wp:paragraph -->{kept}<!-- /wp:paragraph -->");
     assert_eq!(String::from_utf8(content).unwrap(), paragraph);
 }
 
