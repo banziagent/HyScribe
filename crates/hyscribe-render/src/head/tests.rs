@@ -1142,3 +1142,20 @@ fn script_text_escapes_only_whole_tags() {
     assert_eq!(script_text(b"<abcdef>"), b"<abcdef>");
     assert_eq!(script_text(b"1 < 2 <"), b"1 < 2 <");
 }
+
+/// The lightbox overlay is kept from the first image, and goes ahead of the
+/// router's markup only when no router region came first.
+#[test]
+fn the_overlay_is_added_once() {
+    let mut assets = Assets::default();
+    assets.add_overlay(|| b"first".to_vec());
+    assets.add_overlay(|| unreachable!());
+    assert_eq!(assets.overlay.as_deref(), Some(&b"first"[..]));
+    assert!(assets.overlay_first);
+    let mut after_router = Assets {
+        router_region: true,
+        ..Assets::default()
+    };
+    after_router.add_overlay(Vec::new);
+    assert!(!after_router.overlay_first);
+}

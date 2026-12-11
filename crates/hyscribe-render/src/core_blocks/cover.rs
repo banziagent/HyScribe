@@ -27,8 +27,10 @@ pub(super) fn cover(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     let text = |name| attribute(name).map(Value::to_php_string);
     let truthy = |name| attribute(name).is_some_and(|v| !v.is_empty());
     if text("backgroundType").as_deref() == Some(b"embed-video") {
+        // An empty or `0` URL is no embed to PHP; neither names a host, so
+        // the fetch refuses it as well.
         let url = attribute("url").and_then(|url| match url {
-            Value::String(url) if !url.is_empty() && url != b"0" => Some(url),
+            Value::String(url) => Some(url),
             _ => None,
         });
         return match url {
@@ -317,7 +319,7 @@ fn embed_figure(content: &[u8]) -> Option<(usize, usize)> {
         else {
             continue;
         };
-        let mut at = after + 1;
+        let mut at = after;
         let class = loop {
             match find(&lower, at, CLASS).filter(|found| found + CLASS.len() <= end) {
                 Some(found) => {
@@ -334,7 +336,7 @@ fn embed_figure(content: &[u8]) -> Option<(usize, usize)> {
         if !class {
             continue;
         }
-        if let Some(close) = find(&lower, end + 1, b"</figure>") {
+        if let Some(close) = find(&lower, end, b"</figure>") {
             return Some((start, close + b"</figure>".len()));
         }
     }

@@ -218,6 +218,12 @@ fn the_embed_figure_is_found_as_the_pattern_finds_it() {
         Some((0, 57))
     );
     assert_eq!(at("<figure class=\"wp-block-embed\">no close"), None);
+    // The class has to be in the opening tag, not after it.
+    assert_eq!(at("<figure x>wp-block-embed</figure>"), None);
+    assert_eq!(
+        at("<figure x>a</figure><figure class=\"wp-block-embed\">b</figure>"),
+        Some((20, 61))
+    );
     assert_eq!(
         at("<figure class=\"a\">x</figure><FIGURE\tCLASS=wp-block-embed>y</FIGURE>"),
         Some((28, 67))
