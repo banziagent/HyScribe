@@ -63,6 +63,10 @@ enum Command {
         #[command(subcommand)]
         command: CronCommand,
     },
+    /// Upgrade the database from WordPress 7.0 or 7.1's version to 7.2's, as
+    /// hs-admin's Database Update Required screen does. Afterwards PHP
+    /// WordPress must be 7.2 or later to serve the site.
+    Upgrade,
     /// The object cache of database reads (ADR 0026).
     Cache {
         #[command(subcommand)]
@@ -327,6 +331,10 @@ pub fn run(ctx: Context<'_>) -> u8 {
         } => refuse_root(euid)
             .and_then(|()| configured(&home, &env))
             .and_then(|config| cron::run(&config, &home, &mut *term.out))
+            .map(Reply::text),
+        Command::Upgrade => refuse_root(euid)
+            .and_then(|()| configured(&home, &env))
+            .and_then(|config| upgrade::run(&config))
             .map(Reply::text),
         Command::Cache {
             command: CacheCommand::Flush,
@@ -1085,6 +1093,7 @@ mod registry;
 mod setup;
 mod signed;
 mod updates;
+mod upgrade;
 
 use setup::web::{Ended, SETUP_TIMEOUT, setup_mode};
 

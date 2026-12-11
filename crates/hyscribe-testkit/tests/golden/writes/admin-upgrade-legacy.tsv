@@ -1,0 +1,78 @@
+# The rows PHP WordPress writes for the action admin-upgrade-legacy (reference/writes/golden.sh).
+# %now% and %unix% stand for times from 2026-12-11 10:34:06 to 2026-12-11 10:34:06 UTC.
+# %wp_options:1% is 161.
+# %wp_options:2% is 162.
+# %wp_options:3% is 163.
+# %wp_options:4% is 164.
+# %wp_options:5% is 165.
+# %wp_options:6% is 166.
+# %wp_options:7% is 167.
+# %wp_options:8% is 168.
+# %wp_options:9% is 169.
+# %wp_options:10% is 170.
+# %wp_options:11% is 171.
+# %wp_options:12% is 172.
+# %wp_options:13% is 173.
+# %wp_options:14% is 174.
+# %wp_options:15% is 175.
+# %wp_options:16% is 176.
+# %wp_options:17% is 177.
+wp_options	_transient_old	-	autoload	off
+wp_options	_transient_old	-	option_id	%wp_options:8%
+wp_options	_transient_old	-	option_name	_transient_old
+wp_options	_transient_old	-	option_value	x
+wp_options	_transient_timeout_old	-	autoload	off
+wp_options	_transient_timeout_old	-	option_id	%wp_options:9%
+wp_options	_transient_timeout_old	-	option_name	_transient_timeout_old
+wp_options	_transient_timeout_old	-	option_value	%expiry%
+wp_options	_transient_timeout_wp_core_block_css_files	-	autoload	off
+wp_options	_transient_timeout_wp_core_block_css_files	-	option_id	%wp_options:6%
+wp_options	_transient_timeout_wp_core_block_css_files	-	option_name	_transient_timeout_wp_core_block_css_files
+wp_options	_transient_timeout_wp_core_block_css_files	-	option_value	%expiry%
+wp_options	_transient_wp_core_block_css_files	-	autoload	off
+wp_options	_transient_wp_core_block_css_files	-	option_id	%wp_options:7%
+wp_options	_transient_wp_core_block_css_files	-	option_name	_transient_wp_core_block_css_files
+wp_options	_transient_wp_core_block_css_files	-	option_value	a:1:{i:0;s:5:"a.css";}
+wp_options	active_plugins	~	option_value	a:3:{i:0;s:7:"a/a.php";i:1;s:11:"widgets.php";i:2;s:7:"b/b.php";}	a:2:{i:0;s:7:"a/a.php";i:1;s:7:"b/b.php";}
+wp_options	blogdescription	+	autoload	on
+wp_options	blogdescription	+	option_id	%wp_options:12%
+wp_options	blogdescription	+	option_name	blogdescription
+wp_options	blogdescription	+	option_value	
+wp_options	can_compress_scripts	-	autoload	auto
+wp_options	can_compress_scripts	-	option_id	%wp_options:1%
+wp_options	can_compress_scripts	-	option_name	can_compress_scripts
+wp_options	can_compress_scripts	-	option_value	1
+wp_options	comment_previously_approved	+	autoload	on
+wp_options	comment_previously_approved	+	option_id	%wp_options:13%
+wp_options	comment_previously_approved	+	option_name	comment_previously_approved
+wp_options	comment_previously_approved	+	option_value	1
+wp_options	db_upgraded	+	autoload	auto
+wp_options	db_upgraded	+	option_id	%wp_options:17%
+wp_options	db_upgraded	+	option_name	db_upgraded
+wp_options	db_upgraded	+	option_value	1
+wp_options	db_version	~	option_value	61833	64486
+wp_options	initial_db_version	+	autoload	on
+wp_options	initial_db_version	+	option_id	%wp_options:16%
+wp_options	initial_db_version	+	option_name	initial_db_version
+wp_options	initial_db_version	+	option_value	61833
+wp_options	link_manager_enabled	~	option_value	1	0
+wp_options	rss_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-	autoload	auto
+wp_options	rss_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-	option_id	%wp_options:2%
+wp_options	rss_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-	option_name	rss_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+wp_options	rss_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-	option_value	cache
+wp_options	rss_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_ts	-	autoload	auto
+wp_options	rss_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_ts	-	option_id	%wp_options:3%
+wp_options	rss_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_ts	-	option_name	rss_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_ts
+wp_options	rss_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_ts	-	option_value	cache
+wp_options	use_bbcode	-	autoload	auto
+wp_options	use_bbcode	-	option_id	%wp_options:5%
+wp_options	use_bbcode	-	option_name	use_bbcode
+wp_options	use_bbcode	-	option_value	1
+wp_options	wp_attachment_pages_enabled	+	autoload	on
+wp_options	wp_attachment_pages_enabled	+	option_id	%wp_options:14%
+wp_options	wp_attachment_pages_enabled	+	option_name	wp_attachment_pages_enabled
+wp_options	wp_attachment_pages_enabled	+	option_value	0
+wp_options	wp_random_base	+	autoload	on
+wp_options	wp_random_base	+	option_id	%wp_options:15%
+wp_options	wp_random_base	+	option_name	wp_random_base
+wp_options	wp_random_base	+	option_value	

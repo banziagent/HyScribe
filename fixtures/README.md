@@ -26,3 +26,7 @@ The first test target ([docs/TESTING.md](../docs/TESTING.md#first-test-target-de
 | 7.0.7 | 61833 |
 | 7.1.3 | 61833 |
 | 7.1.5 | 61833 |
+| 7.1.3-upgraded-7.2 | 64486 |
+| 7.2 | 64486 |
+
+`7.1.3-upgraded-7.2` is the 7.1.3 install after WordPress 7.2's database upgrade (`reference/upgrade/fixture.sh`, checked against PHP by `reference/upgrade/golden.sh`): the default of `db.sh up`, the site every test runs over, upgraded in place. It is not built by `build.sh`.

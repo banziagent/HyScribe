@@ -334,6 +334,8 @@ async fn writes_are_refused_unless_db_version_is_supported() {
         ("70000", true),
         ("new", true),
         ("61833", false),
+        ("64486", false),
+        ("64487", true),
     ] {
         let mut tx = writer.pool.begin().await.unwrap();
         sqlx::query(set)
@@ -348,7 +350,7 @@ async fn writes_are_refused_unless_db_version_is_supported() {
                 err.to_string(),
                 format!(
                     "the database's db_version ({value}) is not one this release writes to \
-                     (61833 to 61833), so HyScribe writes nothing to it"
+                     (61833 or 64486), so HyScribe writes nothing to it"
                 )
             );
         }

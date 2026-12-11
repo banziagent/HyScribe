@@ -83,7 +83,7 @@ pub async fn get_option(write: &mut Write<'_>, name: &str) -> Result<Value, DbEr
     let Some(mut raw) = raw else {
         return Ok(Value::Bool(false));
     };
-    if ["siteurl", "home", "category_base", "tag_base"].contains(&name) {
+    if ["siteurl", "home", "category_base", "tag_base", "wp_random_base"].contains(&name) {
         let end = raw
             .iter()
             .rposition(|b| !b"/\\".contains(b))

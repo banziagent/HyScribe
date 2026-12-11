@@ -66,9 +66,11 @@ mod media;
 pub(crate) mod saves;
 pub(crate) mod toolbar;
 mod uploads;
+mod upgrade;
 mod views;
 
 pub(crate) use install::takes_package;
+pub(crate) use upgrade::next_load;
 
 /// Whether `path` is an hs-admin screen: its files have an extension and
 /// are served, or missing, as Apache serves `wp-admin`'s.
@@ -2172,6 +2174,19 @@ fn answer(site: &Site, asking: &Asking, now: i64, handle: Handle) -> Response {
         let held = (asking.headers, asking.ip.clone());
         let globals = crate::extensions::globals(site, held, (uri, form), Value::Array(Vec::new()));
         running.superglobals.set((globals, Vec::new()));
+    }
+    if upgrade::is(uri.path()) {
+        let get = parse_str(uri.query().unwrap_or_default().as_bytes());
+        let answer = upgrade::screen(site, &reads, asking, entries(Some(&get)));
+        return match reads.reads.finish() {
+            Ok(()) => answer,
+            Err(err) => crate::html(crate::database_error(site, &err)),
+        };
+    }
+    if uri.path() != "/hs-admin/admin-ajax"
+        && let Some(upgrading) = upgrade::gate(site, asking)
+    {
+        return upgrading;
     }
     if uri.path() == "/hs-admin/admin-ajax" {
         let answer = ajax_answer(site, asking, &mut reads, &cookies);
