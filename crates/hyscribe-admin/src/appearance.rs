@@ -140,8 +140,13 @@ impl Grid<'_> {
         let (stylesheet, template) = (self.stylesheet, self.template);
         let slug = theme.slug;
         let is_active = self.active && slug.as_bytes() == stylesheet;
+        // `WP_Theme::get_screenshot()` takes the first of these a theme has.
+        let extension = ["png", "gif", "jpg", "jpeg", "webp", "avif"]
+            .into_iter()
+            .find(|extension| theme::theme_file(slug, &format!("screenshot.{extension}")).is_some())
+            .unwrap_or("png");
         let screenshot = format!(
-            "{}/wp-content/themes/{slug}/screenshot.png",
+            "{}/wp-content/themes/{slug}/screenshot.{extension}",
             crate::assets::Urls::site_url(site)
         );
         let customize = self.options.then(|| {
@@ -264,15 +269,15 @@ fn themes_notice(site: &dyn PostsSite, asked: Notice, installed: bool) -> String
         String::from_utf8_lossy(&url).into_owned()
     };
     if asked == Notice::Broken || !installed {
-        "<div id=\"message1\" class=\"notice is-dismissible updated\"><p>The active theme is broken. Reverting to the default theme.</p></div>".to_string()
+        "<div class=\"notice is-dismissible updated\" id=\"message1\"><p>The active theme is broken. Reverting to the default theme.</p></div>".to_string()
     } else if asked == Notice::Previewed {
         format!(
-            "<div id=\"message2\" class=\"notice is-dismissible updated\"><p>Settings saved and theme activated. <a href=\"{}\">Visit site</a></p></div>",
+            "<div class=\"notice is-dismissible updated\" id=\"message2\"><p>Settings saved and theme activated. <a href=\"{}\">Visit site</a></p></div>",
             visit()
         )
     } else if asked == Notice::Activated {
         format!(
-            "<div id=\"message2\" class=\"notice is-dismissible updated\"><p>New theme activated. <a href=\"{}\">Visit site</a></p></div>",
+            "<div class=\"notice is-dismissible updated\" id=\"message2\"><p>New theme activated. <a href=\"{}\">Visit site</a></p></div>",
             visit()
         )
     } else {

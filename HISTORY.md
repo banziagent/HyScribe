@@ -2,6 +2,24 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: The extension host on WordPress 7.2
+
+- `wp_kses_force_legacy_parser`, the 7.2 filter that picks the sanitizer, is a sensitive hook (ADR 0022 amended): an extension needs the sensitive grant to attach to it; `wp_upgrade`, `after_db_upgrade` and `wp_inline_script_attributes` reach extensions under their WordPress names
+- The save hooks, the Plugins screen, the extension's admin pages, front end URLs, reads, content and REST routes were re-recorded from PHP 7.2 with the plugin the test extension stands in for, which loads unchanged; only the rewrite rules (the random rules, no sitemap stylesheets), 7.2's block styles and the version texts differ
+## 2026-12-12: The front end follows WordPress 7.2
+
+- The front end's goldens (pages of the default install and of the bundled themes, titles, authors, comments, site edits, pretty permalinks, attachment and duotone pages, loaders, files, private views, the toolbar, previews, comment posts, lost password and confirmation links) are recorded again over the 7.2 fixture with its pinned dates, so `?m=2026102` is October 2026's archive as PHP 7.2 answers it
+- `absint()` caps a finite float beyond the integers at `PHP_INT_MAX` (7.2), so `?paged=9223372036854775807` asks for an offset no post has and is a 404 as PHP's
+- Atom feeds print `xml:lang` before `xmlns:thr`, as 7.2's namespace helper does
+- The post excerpt block puts no space before an empty or absent more link, and none before the more link of an empty excerpt
+- The stylesheets of the comments pagination next and previous blocks and of the query no results block are printed with their blocks; `jquery-migrate` is 3.6.0
+- The bundled themes' pattern exports name the oracle's address as the other exports do
+## 2026-12-12: The admin screens' 7.2 markup
+
+- The dashboard, comments and media screens print `list_args` as 7.2 does, the media frame and its templates (title id, "Close", aria-disabled paging), the uploader script, the profile (heading, described-by ids, the pending email notices, the application passwords hint and row headers), General and Reading settings (blank line, RSS and visibility fieldsets, the pending admin email notices) and Media settings' full-width cell
+- The Appearance menu lists Fonts before Customize, the Themes screen lists Ipsum with its own screenshot extension and prints the theme overlay as 7.2 does, the block editor's settings carry `autoAttachMediaEnabled` and the core/icon binding, and a theme without `theme.json` loads the classic layout styles
+- The `pages` and `appearance` goldens were recorded again on the pinned fixture (a post's date is the install date, not the test day, and the auto-update message is masked)
+
 ## 2026-12-11: WordPress 7.2 subsystems
 
 - The entity actions and fields registries, the view config and the Abilities API answer as PHP 7.2 does: their definitions are exported from the oracle (`entities.json`, `abilities.json`) and the routes replay goldens recorded for a visitor and each role
@@ -12,6 +30,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The REST index answers `generate_animated_image_subsizes` with the other client-side media settings, and the block editor no longer preloads the post author's user
 - Icon registry data re-exported: `icons.json` holds every registered icon, `icon-library.json` the collections (with the `public` flag) and each icon's keywords
 - The 7.2 AI client (embeddings) adds nothing a default install exercises: no routes, no outbound calls
+
 ## 2026-12-11: The Interactivity API's each and router region directives
 
 - `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed

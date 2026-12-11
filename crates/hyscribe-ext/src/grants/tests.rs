@@ -49,6 +49,7 @@ fn sensitive_hooks_by_name_and_by_option() {
     for hook in SENSITIVE {
         assert!(grants.is_sensitive(hook), "{hook}");
     }
+    assert!(grants.is_sensitive("wp_kses_force_legacy_parser"));
     assert!(grants.is_sensitive("option_siteurl"));
     assert!(grants.is_sensitive("pre_option_siteurl"));
     assert!(grants.is_sensitive("pre_update_option_siteurl"));

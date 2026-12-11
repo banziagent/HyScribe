@@ -197,7 +197,7 @@ pub fn media(site: &dyn SettingsSite, request: &Request) -> Answer {
             ],
         )
     } else {
-        "<tr>\n<td class=\"td-full\">\n".into()
+        "<tr>\n<td colspan=\"2\" class=\"td-full\">\n".into()
     };
     let mut values = vec![
         ("fields", settings_fields(site, "media", request.uri)),

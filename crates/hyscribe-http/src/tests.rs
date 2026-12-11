@@ -1691,10 +1691,10 @@ async fn a_child_theme_s_files_match_php() {
 async fn theme_files_match_php() {
     let site = fixture_site(None).await;
     let goldens = [
-        (include_str!("../tests/golden/theme-files.tsv"), 137),
+        (include_str!("../tests/golden/theme-files.tsv"), 138),
         (
             include_str!("../tests/golden/theme-files-twentytwentyfour.tsv"),
-            49,
+            50,
         ),
         (
             include_str!("../tests/golden/theme-files-twentytwentythree.tsv"),
@@ -1816,7 +1816,7 @@ async fn wp_includes_files_match_php() {
         let expected = [fields[1], fields[2], fields[3], fields[4], &etag];
         assert_eq!(served, expected, "{path}");
     }
-    assert_eq!((golden.lines().count(), unminified), (1670, 640));
+    assert_eq!((golden.lines().count(), unminified), (1753, 658));
     for path in [
         "/wp-includes/version.php",
         "/wp-includes/nope.js",
@@ -1860,7 +1860,7 @@ async fn wp_admin_files_match_php() {
         assert_eq!(served, expected, "{path}");
     }
     assert!(unminified > 0);
-    assert_eq!(golden.lines().count(), 351);
+    assert_eq!(golden.lines().count(), 357);
 }
 
 /// Every request of `reference/loaders/golden.sh`: `load-styles.php` and
@@ -3906,14 +3906,9 @@ async fn folder_site_serves_its_own_files() {
             .unwrap()
             .contains("javascript")
     );
+    // 7.2 concatenates nothing: the loader is Gone, under the folder too.
     let styles = get("/blog/hs-admin/load-styles?c=0&load[]=dashicons").await;
-    assert_eq!(styles.status, StatusCode::OK);
-    assert!(
-        styles.headers["content-type"]
-            .to_str()
-            .unwrap()
-            .contains("css")
-    );
+    assert_eq!(styles.status, StatusCode::GONE);
     let admin = get("/blog/hs-admin/").await;
     assert_eq!(admin.status, StatusCode::FOUND);
     assert!(
