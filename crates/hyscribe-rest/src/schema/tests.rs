@@ -122,3 +122,25 @@ fn ip_addresses_are_read_as_php_reads_them() {
         Err(Refusal(None))
     );
 }
+
+/// An anchor the byte matcher cannot hold at the pattern's ends is refused
+/// as unported, as is an opening one with an alternation.
+#[test]
+fn anchors_off_the_ends_are_refused() {
+    for source in ["^a|b", "a\\$", "a^b", "a$b", "$", "^$|x"] {
+        let schema = object([("type", text("string")), ("pattern", text(source))]);
+        assert_eq!(
+            validate_value_from_schema(&text("a"), &schema, "p"),
+            Err(Refusal(None)),
+            "{source}"
+        );
+    }
+    for source in ["^a", "a$", "^a$", "a|b$"] {
+        let schema = object([("type", text("string")), ("pattern", text(source))]);
+        assert_eq!(
+            validate_value_from_schema(&text("a"), &schema, "p"),
+            Ok(()),
+            "{source}"
+        );
+    }
+}

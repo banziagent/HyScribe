@@ -19,9 +19,12 @@
 #   wordpress/wp-includes/rest-settings.json        the settings the REST API settings route shows, with their options and schemas
 #   wordpress/wp-includes/rest-widget-types.json    the widget types, as the REST API widget types route gives them
 #   wordpress/wp-includes/rest-registered.json      the block types and core pattern categories, as the REST API gives them (reference/rest/registered.php)
+#   wordpress/wp-includes/entities.json             the entity actions and fields core registers, as their REST routes give them (reference/rest/entities-registered.php)
+#   wordpress/wp-includes/abilities.json            the abilities API's categories, abilities (with their schemas) and the settings `core/settings-get` exposes (reference/rest/abilities-registered.php)
 #   wordpress/wp-includes/dependencies.json         the styles and scripts load-styles.php and load-scripts.php serve
 #   wordpress/wp-includes/registry.json             the styles and scripts an admin request registers, with placeholders for its URLs and nonces
 #   wordpress/wp-includes/icons.json                the registered icons' sanitized SVG
+#   wordpress/wp-includes/icon-library.json         the icon collections (label, description, public) and each registered icon's label, collection and keywords
 #   wordpress/wp-includes/blocks/<name>/*.min.css   core block styles (LTR)
 #   wordpress/wp-includes/css/dist/block-library/*.min.css
 #   wordpress/wp-includes/css/wp-block-template-skip-link.min.css
@@ -31,6 +34,7 @@
 #     and js/wp-embed.min.js                         the embed template's style and scripts
 #   wordpress/wp-includes/script-modules.json      the registered script modules
 #   wordpress/wp-includes/admin-icons.json         the core-admin icons and the Dashicons they replace
+#   wordpress/wp-includes/build-pages.json         the boot module and the routes of the Font Library and Connectors screens (reference/wordpress/build-pages.php)
 #   wordpress/VERSION
 # All GPL-2.0-or-later (ADR 0004). Re-run when the pinned version changes.
 set -euo pipefail
@@ -66,6 +70,9 @@ mkdir -p "$OUT"
 # The MIME types a visitor may upload, which Atom enclosures are checked
 # against.
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $out = array(); foreach ( WP_Icons_Registry::get_instance()->get_registered_icons() as $icon ) { $out[ $icon["name"] ] = $icon["content"]; } ksort( $out ); echo wp_json_encode( $out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );' > "$OUT/wp-includes/icons.json"
+# The icon collections and what each icon carries besides its SVG: its label,
+# collection and keywords, in registration order.
+"$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $collections = array(); foreach ( WP_Icon_Collections_Registry::get_instance()->get_all_registered() as $slug => $collection ) { $collections[ $slug ] = $collection; } $icons = array(); foreach ( WP_Icons_Registry::get_instance()->get_registered_icons() as $icon ) { $icons[] = array( "name" => $icon["name"], "label" => $icon["label"], "collection" => $icon["collection"], "keywords" => $icon["keywords"] ?? array() ); } echo wp_json_encode( array( "collections" => $collections, "icons" => $icons ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT );' > "$OUT/wp-includes/icon-library.json"
 # The admin icons (the core-admin collection, which the menu, the admin bar
 # and the dashboard print inline) as WP_Icons_Registry gives them, and the
 # Dashicons each replaces (get_admin_icon_name_for_dashicon()).
@@ -119,6 +126,12 @@ for context in post data; do
 done
 "$DOCKER" cp "$ROOT/reference/rest/registered.php" "$NAME:/tmp/registered.php"
 "$DOCKER" exec "$NAME" php /tmp/registered.php core > "$OUT/wp-includes/rest-registered.json"
+"$DOCKER" cp "$ROOT/reference/rest/entities-registered.php" "$NAME:/tmp/entities-registered.php"
+"$DOCKER" exec "$NAME" php /tmp/entities-registered.php > "$OUT/wp-includes/entities.json"
+"$DOCKER" cp "$ROOT/reference/rest/abilities-registered.php" "$NAME:/tmp/abilities-registered.php"
+"$DOCKER" exec "$NAME" php /tmp/abilities-registered.php > "$OUT/wp-includes/abilities.json"
+"$DOCKER" cp "$ROOT/reference/wordpress/build-pages.php" "$NAME:/tmp/build-pages.php"
+"$DOCKER" exec "$NAME" php /tmp/build-pages.php > "$OUT/wp-includes/build-pages.json"
 cat > "$OUT/README.md" <<'README'
 # WordPress core data
 

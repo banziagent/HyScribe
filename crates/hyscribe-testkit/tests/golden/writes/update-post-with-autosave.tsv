@@ -1,11 +1,11 @@
 # The rows PHP WordPress writes for the action update-post-with-autosave (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:36 to 2026-12-04 02:55:36 UTC.
-# %wp_posts:1% is 9927.
-# %wp_posts:2% is 9928.
-# %wp_posts:3% is 9929.
-# %wp_postmeta:1% is 10684.
-# %wp_postmeta:2% is 10685.
-# %wp_options:1% is 269.
+# %now% and %unix% stand for times from 2026-12-11 16:50:05 to 2026-12-11 16:50:05 UTC.
+# %wp_posts:1% is 9934.
+# %wp_posts:2% is 9935.
+# %wp_posts:3% is 9936.
+# %wp_postmeta:1% is 10693.
+# %wp_postmeta:2% is 10694.
+# %wp_options:1% is 295.
 wp_posts	%wp_posts:1%	~	post_title	A write oracle post	A renamed post
 wp_posts	%wp_posts:3%	+	ID	%wp_posts:3%
 wp_posts	%wp_posts:3%	+	comment_count	0

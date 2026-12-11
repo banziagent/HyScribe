@@ -1,15 +1,15 @@
 # The rows PHP WordPress writes for the action admin-themes-pattern-caches (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-11-20 09:17:16 to 2026-11-20 09:17:16 UTC.
-# %wp_options:1% is 172.
-# %wp_options:2% is 173.
-# %wp_options:3% is 174.
-# %wp_options:4% is 175.
-# %wp_options:5% is 176.
-# %wp_options:6% is 177.
-# %wp_options:7% is 178.
-# %wp_options:8% is 179.
-# %wp_options:9% is 180.
-# %wp_options:10% is 181.
+# %now% and %unix% stand for times from 2026-12-11 16:50:32 to 2026-12-11 16:50:32 UTC.
+# %wp_options:1% is 542.
+# %wp_options:2% is 543.
+# %wp_options:3% is 544.
+# %wp_options:4% is 545.
+# %wp_options:5% is 546.
+# %wp_options:6% is 547.
+# %wp_options:7% is 548.
+# %wp_options:8% is 549.
+# %wp_options:9% is 550.
+# %wp_options:10% is 551.
 wp_options	_site_transient_timeout_wp_theme_files_patterns-93f4f3a30109443b1f1ec1699edabcdc	-	autoload	off
 wp_options	_site_transient_timeout_wp_theme_files_patterns-93f4f3a30109443b1f1ec1699edabcdc	-	option_id	%wp_options:4%
 wp_options	_site_transient_timeout_wp_theme_files_patterns-93f4f3a30109443b1f1ec1699edabcdc	-	option_name	_site_transient_timeout_wp_theme_files_patterns-93f4f3a30109443b1f1ec1699edabcdc

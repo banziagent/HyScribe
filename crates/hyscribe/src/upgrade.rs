@@ -28,7 +28,9 @@ pub(crate) fn run(config: &Config) -> Result<String, String> {
             .map_err(|err| format!("cannot upgrade: {err}"))?;
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or_default());
+            .map_or(0, |since| {
+                i64::try_from(since.as_secs()).unwrap_or_default()
+            });
         let done = upgrade(&mut write, now)
             .await
             .map_err(|err| format!("the upgrade failed and changed nothing: {err:?}"))?;
@@ -39,9 +41,9 @@ pub(crate) fn run(config: &Config) -> Result<String, String> {
             .await
             .map_err(|err| format!("the upgrade failed and changed nothing: {err}"))?;
         Ok(match done {
-            Upgraded::Current => format!(
-                "The database is already at db_version {DB_VERSION}: nothing to upgrade.\n"
-            ),
+            Upgraded::Current => {
+                format!("The database is already at db_version {DB_VERSION}: nothing to upgrade.\n")
+            }
             Upgraded::From(old) => format!(
                 "Upgraded the database from db_version {old} to {}.\n\
                  The next hs-admin page flushes the rewrite rules.\n\

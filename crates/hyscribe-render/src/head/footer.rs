@@ -7,8 +7,8 @@ use hyscribe_kses::esc_url_raw;
 use hyscribe_phpser::{Key, Value};
 
 use super::{
-    Assets, Modules, WP_VERSION, inline_script, json_hex_tag, registered_modules, script_source,
-    tag,
+    Assets, Modules, ROUTER_MARKUP, WP_VERSION, inline_script, json_hex_tag, registered_modules,
+    script_source, tag,
 };
 use crate::site::Site;
 
@@ -21,9 +21,33 @@ const COMMENT_REPLY: &str = "/wp-includes/js/comment-reply.min.js";
 
 /// What `wp_footer()` prints after the template.
 pub fn wp_footer(site: &dyn Site, assets: &Assets) -> Vec<u8> {
-    let mut out = footer_actions(site, &siteurl(site), assets);
+    let siteurl = siteurl(site);
+    let mut out = footer_actions(site, &siteurl, assets);
     out.extend(footer_scripts(site, assets));
+    out.extend(a11y_container(&siteurl, assets));
     out
+}
+
+/// The live regions of `print_a11y_script_module_html()`.
+pub const A11Y_REGIONS: &str = r#"<div style="position:absolute;margin:-1px;padding:0;height:1px;width:1px;overflow:hidden;clip-path:inset(50%);border:0;word-wrap:normal !important;"><p id="a11y-speak-intro-text" class="a11y-speak-intro-text" hidden>Notifications</p><div id="a11y-speak-assertive" class="a11y-speak-region" aria-live="assertive" aria-relevant="additions text" aria-atomic="true"></div><div id="a11y-speak-polite" class="a11y-speak-region" aria-live="polite" aria-relevant="additions text" aria-atomic="true"></div></div>"#;
+
+/// `print_a11y_script_module_html()`, at priority 20 after the footer
+/// scripts: the live regions the `@wordpress/a11y` module speaks into, for
+/// a page that loads it.
+pub(super) fn a11y_container(siteurl: &str, assets: &Assets) -> Vec<u8> {
+    let registry = registered_modules(siteurl);
+    let modules = Modules {
+        registry: &registry,
+        queue: &assets.modules,
+    };
+    let available = modules
+        .dependencies(&assets.modules, false)
+        .iter()
+        .any(|id| id == "@wordpress/a11y");
+    if !available {
+        return Vec::new();
+    }
+    A11Y_REGIONS.as_bytes().to_vec()
 }
 
 pub(crate) fn siteurl(site: &dyn Site) -> String {
@@ -42,6 +66,9 @@ pub(crate) fn footer_actions(site: &dyn Site, siteurl: &str, assets: &Assets) ->
     };
     out.extend(modules.footer());
     out.extend(modules.data(&assets.state));
+    if assets.router_region {
+        out.extend_from_slice(ROUTER_MARKUP.as_bytes());
+    }
     out
 }
 
@@ -123,7 +150,7 @@ pub(crate) fn head_scripts(siteurl: &str, scripts: &[String]) -> Vec<u8> {
     let mut out = Vec::new();
     for (id, path, version) in [
         ("jquery-core", "jquery.min.js", "3.7.1"),
-        ("jquery-migrate", "jquery-migrate.min.js", "3.4.1"),
+        ("jquery-migrate", "jquery-migrate.min.js", "3.6.0"),
     ] {
         let url = format!("{siteurl}/wp-includes/js/jquery/{path}?ver={version}");
         let src = esc_url_raw(url.as_bytes());

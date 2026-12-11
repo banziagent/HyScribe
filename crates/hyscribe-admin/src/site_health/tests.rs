@@ -114,6 +114,7 @@ fn the_info_tab_is_php_s() {
 fn the_info_tab_of_another_theme_is_php_s() {
     info_tab_is_php_s("tt4:administrator");
     info_tab_is_php_s("tt3:administrator");
+    info_tab_is_php_s("ip7:administrator");
 }
 
 fn info_tab_is_php_s(role: &'static str) {
@@ -190,7 +191,7 @@ fn info_tab_is_php_s(role: &'static str) {
             "{id}"
         );
     }
-    assert!(clipboard.starts_with("`\n### wp-core ###\n\nversion: 7.1.5\n"));
+    assert!(clipboard.starts_with("`\n### wp-core ###\n\nversion: 7.2\n"));
     assert!(clipboard.ends_with("server_version: 11.8.10-MariaDB-ubu2404\n\n`"));
     // The database's own row and the drop-ins, plugins and other themes,
     // of which HyScribe has none.
@@ -311,6 +312,7 @@ fn the_status_tab_is_php_s() {
     status_tab_is_php_s("administrator");
     status_tab_is_php_s("tt4:administrator");
     status_tab_is_php_s("tt3:administrator");
+    status_tab_is_php_s("ip7:administrator");
 }
 
 fn status_tab_is_php_s(role: &'static str) {

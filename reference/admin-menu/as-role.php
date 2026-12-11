@@ -41,12 +41,14 @@ if ( 0 === strpos( $_COOKIE['hyscribe_variant'] ?? '', 'e0' ) ) {
 }
 
 // The variants tt4 and tt3 are a site whose active theme is Twenty Twenty-Four
-// or Twenty Twenty-Three, and kid5 one whose active theme is the fixture
+// or Twenty Twenty-Three, ip7 one whose active theme is Ipsum, and kid5 one
+// whose active theme is the fixture
 // child of Twenty Twenty-Five (reference/themes/fixtures), as an option
 // filter has it (nothing is written): the stylesheet, then the template.
 $hyscribe_themes = array(
 	'tt4'  => array( 'twentytwentyfour', 'twentytwentyfour' ),
 	'tt3'  => array( 'twentytwentythree', 'twentytwentythree' ),
+	'ip7'  => array( 'ipsum', 'ipsum' ),
 	'kid5' => array( 'hyscribe-fixture-child', 'twentytwentyfive' ),
 );
 $hyscribe_theme  = $hyscribe_themes[ $_COOKIE['hyscribe_variant'] ?? '' ] ?? array();

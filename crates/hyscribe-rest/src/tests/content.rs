@@ -212,8 +212,15 @@ pub(crate) fn default_install() -> &'static Content {
 /// The default install with the rows of `state`, a dump's inserts.
 pub(crate) fn default_install_with(state: &str) -> Content {
     let mut dump = hyscribe_testkit::default_install(hyscribe_testkit::TEST_INSTALL).unwrap();
+    let added = Dump::parse(state.as_bytes()).unwrap();
+    // The state's options replace the install's, as its `DELETE` does.
+    let names: Vec<String> = added
+        .table("wp_options")
+        .map(|row| string(&row[1]))
+        .collect();
     dump.rows
-        .extend(Dump::parse(state.as_bytes()).unwrap().rows);
+        .retain(|row| row.table != "wp_options" || !names.contains(&string(&row.values[1])));
+    dump.rows.extend(added.rows);
     let dump: &'static Dump = Box::leak(Box::new(dump));
     let fixture = |pretty| super::site::Fixture {
         ttd: false,
@@ -251,7 +258,7 @@ pub(super) fn theme_test_data() -> &'static Content {
     CONTENT.get_or_init(|| {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../target/fixtures/theme-test-data/7.1.3/database.sql"
+            "/../../target/fixtures/theme-test-data/7.2-twentytwentyfive/database.sql"
         );
         let sql = std::fs::read(path).expect("build it with reference/theme-test-data/build.sh");
         Content {

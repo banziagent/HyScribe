@@ -936,7 +936,15 @@ pub fn dashboard(site: &dyn DashboardSite, request: &Request) -> Option<String> 
     }
     let screen_options = SCREEN_OPTIONS
         .replace("%labels%", &labels)
-        .replace("%nonce%", &site.nonce("screen-options-nonce"));
+        .replace("%nonce%", &site.nonce("screen-options-nonce"))
+        .replace(
+            "%reordering%",
+            if crate::page::meta_box_reordering(site) {
+                " checked='checked'"
+            } else {
+                ""
+            },
+        );
     // `WP_List_Table::_js_vars()` of each comments list table the Activity
     // widget made: the counts' and the reply form's.
     let tables = if data.comments.is_empty() {
@@ -1033,7 +1041,7 @@ fn dashboard_page(
         "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/dashboard-screen/\">Documentation on Dashboard</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p><p><a href=\"https://wordpress.org/documentation/wordpress-version/version-{}/\">Version {version}</a></p>",
         version.replace('.', "-")
     );
-    let admin_footer = "<script>list_args = {\"class\":\"WP_Comments_List_Table\",\"screen\":{\"id\":\"dashboard\",\"base\":\"dashboard\"}};</script>\n".repeat(tables);
+    let admin_footer = "<script>\nvar list_args = {\"class\":\"WP_Comments_List_Table\",\"screen\":{\"id\":\"dashboard\",\"base\":\"dashboard\"}};\n</script>\n".repeat(tables);
     let (styles, scripts, script_data) = dashboard_assets(site, request.browser);
     let footer_scripts = if tables > 0 {
         editor_footer(site)

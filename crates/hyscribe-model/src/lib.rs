@@ -618,6 +618,8 @@ pub struct UserQuery {
     pub published: Option<Vec<String>>,
     /// `nicename__in`, when not empty.
     pub nicenames: Vec<Vec<u8>>,
+    /// `login__in`, when not empty.
+    pub logins: Vec<Vec<u8>>,
     /// `get_search_sql()` of the REST API's `*text*`: the columns of
     /// `USER_SEARCH_COLUMNS`, `ID` equal to the text and the others
     /// containing it.

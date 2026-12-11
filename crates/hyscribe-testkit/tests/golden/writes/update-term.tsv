@@ -1,9 +1,9 @@
 # The rows PHP WordPress writes for the action update-term (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:52 to 2026-12-04 02:55:52 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:50:26 to 2026-12-11 16:50:26 UTC.
 # %wp_terms:1% is 9675.
 # %wp_term_taxonomy:1% is 9675.
-# %wp_options:1% is 331.
-# %wp_options:2% is 332.
+# %wp_options:1% is 357.
+# %wp_options:2% is 358.
 wp_options	category_children	~	option_id	%wp_options:1%	%wp_options:2%
 wp_term_taxonomy	%wp_term_taxonomy:1%	~	description		<em>What</em> is new.
 wp_terms	%wp_terms:1%	~	name	News	Renamed &amp; new

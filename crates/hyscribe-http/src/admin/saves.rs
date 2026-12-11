@@ -255,6 +255,7 @@ pub(super) fn ajax_handler(action: &[u8]) -> Option<Handler<Ajax>> {
         b"closed-postboxes" => Some(screen::closed_postboxes),
         b"hidden-columns" => Some(screen::hidden_columns),
         b"meta-box-order" => Some(screen::meta_box_order),
+        b"meta-box-reordering" => Some(screen::meta_box_reordering),
         b"heartbeat" => Some(heartbeat::heartbeat),
         b"save-attachment" => Some(media::save_attachment),
         b"save-attachment-compat" => Some(media::save_attachment_compat),

@@ -72,6 +72,7 @@ pub fn admin_links(text: &str, placeholder: &str, base: &str) -> String {
 }
 
 /// A registered style or script.
+#[derive(Clone)]
 struct Item {
     /// A path or URL; `None` for an alias.
     src: Option<String>,
@@ -240,6 +241,8 @@ struct Dependencies {
     to_do: Vec<(String, Arc<Item>)>,
     done: Vec<String>,
     groups: HashMap<String, i64>,
+    /// What a request adds to the needs of a registered handle, by handle.
+    needs: HashMap<String, Vec<String>>,
 }
 
 /// A page's styles and scripts.
@@ -271,11 +274,29 @@ impl Assets {
         self.styles.queue.push(handle.to_string());
     }
 
+    /// What `wp_default_styles()` adds to the styles `handle` needs for the
+    /// active theme.
+    pub fn style_needs(&mut self, handle: &str, dep: &str) {
+        self.styles
+            .needs
+            .entry(handle.to_string())
+            .or_default()
+            .push(dep.to_string());
+    }
+
     /// `wp_register_style( $handle, $src, array(), $ver )` of a file of the
     /// theme, `$src` a path under the site's address.
     pub fn register_style(&mut self, handle: &str, src: &str, ver: &str) {
         let item = made(src, &[], ver);
         self.styles.added.insert(handle.to_string(), item);
+    }
+
+    /// `wp_register_style( $handle, false, $deps, $ver )`: a style that is
+    /// only the group of the styles `deps`.
+    pub fn register_style_group(&mut self, handle: &str, deps: &[String], ver: &str) {
+        self.styles
+            .added
+            .insert(handle.to_string(), made("", deps, ver));
     }
 
     /// `wp_register_script( $handle, $src, $deps, $ver )` of a theme's or
@@ -286,6 +307,16 @@ impl Assets {
             let item = made(src, deps, ver);
             self.scripts.added.insert(handle.to_string(), item);
         }
+    }
+
+    /// `wp_register_script( $handle, '', $deps, $ver, true )`: a script of no
+    /// file, printed in the footer, for the code added to it.
+    pub fn register_footer_script(&mut self, handle: &str, deps: &[String], ver: &str) {
+        let item = Arc::new(Item {
+            footer: true,
+            ..(*made("", deps, ver)).clone()
+        });
+        self.scripts.added.insert(handle.to_string(), item);
     }
 
     /// Whether the script `handle` would need itself through `deps`, where
@@ -372,6 +403,34 @@ impl Assets {
             Value::String(script.as_bytes().to_vec()),
         ));
         self.set_script_data(handle, position, Value::Array(list));
+    }
+
+    /// `_wp_add_entity_modules_to_editor_script()`'s addition to the
+    /// `module_dependencies` of `handle`: each of `modules` as a dynamic
+    /// import, unless it is declared already.
+    pub fn add_module_dependencies(&mut self, handle: &str, modules: &[String]) {
+        let mut list = self
+            .scripts
+            .data(handle, "module_dependencies")
+            .and_then(Value::as_array)
+            .unwrap_or_default()
+            .to_vec();
+        let declared = |list: &[(Key, Value)], id: &str| {
+            list.iter().any(|(_, module)| {
+                module.get_str("id").unwrap_or(module).to_php_string() == id.as_bytes()
+            })
+        };
+        let before = list.len();
+        for id in modules {
+            if !declared(&list, id) {
+                let entry = [("id", id.as_str()), ("import", "dynamic")]
+                    .map(|(key, value)| (Key::String(key.into()), Value::String(value.into())));
+                list.push((Key::Int(list.len() as i64), Value::Array(entry.to_vec())));
+            }
+        }
+        if list.len() > before {
+            self.set_script_data(handle, "module_dependencies", Value::Array(list));
+        }
     }
 
     /// `wp_enqueue_script()` of a registered handle.
@@ -474,7 +533,13 @@ impl Assets {
     /// order `WP_Script_Modules::get_import_map()` finds them.
     pub fn module_dependencies(&self) -> Vec<String> {
         let scripts = &self.scripts;
-        let mut handles: Vec<String> = scripts.queue.iter().chain(&scripts.done).cloned().collect();
+        let mut handles: Vec<String> = scripts
+            .queue
+            .iter()
+            .chain(scripts.to_do.iter().map(|(handle, _)| handle))
+            .chain(&scripts.done)
+            .cloned()
+            .collect();
         let mut processed: Vec<String> = Vec::new();
         let mut found = Vec::new();
         while let Some(handle) = handles.pop() {
@@ -648,7 +713,15 @@ impl Dependencies {
     }
 
     fn item(&self, handle: &str) -> Option<Arc<Item>> {
-        self.registered(handle).cloned().or_else(|| {
+        let item = self.registered(handle).cloned().map(|item| {
+            let Some(needs) = self.needs.get(handle) else {
+                return item;
+            };
+            let mut item = (*item).clone();
+            item.deps.extend(needs.iter().cloned());
+            Arc::new(item)
+        });
+        item.or_else(|| {
             let added = !self.scripts && self.extra.keys().any(|(h, _)| h == handle);
             let block_styles = self.scripts && handle == "wp-block-styles";
             (added || block_styles).then(|| alias(block_styles))

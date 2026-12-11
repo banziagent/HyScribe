@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action admin-profile (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:54:47 to 2026-12-04 02:54:47 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:02 to 2026-12-11 16:49:02 UTC.
 # %wp_usermeta:1% is 147.
 wp_usermeta	%wp_usermeta:1%	+	meta_key	_new_email
 wp_usermeta	%wp_usermeta:1%	+	meta_value	a:2:{s:4:"hash";s:32:"%hash%";s:8:"newemail";s:22:"new-admin@example.test";}

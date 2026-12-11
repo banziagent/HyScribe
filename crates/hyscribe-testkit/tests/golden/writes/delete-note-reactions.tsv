@@ -1,0 +1,84 @@
+# The rows PHP WordPress writes for the action delete-note-reactions (reference/writes/golden.sh).
+# %now% and %unix% stand for times from 2026-12-11 17:23:48 to 2026-12-11 17:23:48 UTC.
+# %wp_comments:1% is 41.
+# %wp_comments:2% is 42.
+# %wp_comments:3% is 43.
+# %wp_comments:4% is 44.
+# %wp_comments:5% is 45.
+# %wp_comments:6% is 46.
+wp_comments	%wp_comments:1%	-	comment_ID	%wp_comments:1%
+wp_comments	%wp_comments:1%	-	comment_agent	Oracle
+wp_comments	%wp_comments:1%	-	comment_approved	1
+wp_comments	%wp_comments:1%	-	comment_author	A reader
+wp_comments	%wp_comments:1%	-	comment_author_IP	192.0.2.1
+wp_comments	%wp_comments:1%	-	comment_author_email	reader@example.test
+wp_comments	%wp_comments:1%	-	comment_author_url	https://reader.example.test
+wp_comments	%wp_comments:1%	-	comment_content	A comment.
+wp_comments	%wp_comments:1%	-	comment_date	%now%
+wp_comments	%wp_comments:1%	-	comment_date_gmt	%now%
+wp_comments	%wp_comments:1%	-	comment_karma	0
+wp_comments	%wp_comments:1%	-	comment_parent	0
+wp_comments	%wp_comments:1%	-	comment_post_ID	1
+wp_comments	%wp_comments:1%	-	comment_type	note
+wp_comments	%wp_comments:1%	-	user_id	0
+wp_comments	%wp_comments:2%	~	comment_parent	%wp_comments:1%	0
+wp_comments	%wp_comments:3%	-	comment_ID	%wp_comments:3%
+wp_comments	%wp_comments:3%	-	comment_agent	Oracle
+wp_comments	%wp_comments:3%	-	comment_approved	1
+wp_comments	%wp_comments:3%	-	comment_author	A reader
+wp_comments	%wp_comments:3%	-	comment_author_IP	192.0.2.1
+wp_comments	%wp_comments:3%	-	comment_author_email	reader@example.test
+wp_comments	%wp_comments:3%	-	comment_author_url	https://reader.example.test
+wp_comments	%wp_comments:3%	-	comment_content	A comment.
+wp_comments	%wp_comments:3%	-	comment_date	2026-01-01 00:00:00
+wp_comments	%wp_comments:3%	-	comment_date_gmt	2026-01-01 00:00:00
+wp_comments	%wp_comments:3%	-	comment_karma	0
+wp_comments	%wp_comments:3%	-	comment_parent	%wp_comments:1%
+wp_comments	%wp_comments:3%	-	comment_post_ID	1
+wp_comments	%wp_comments:3%	-	comment_type	reaction
+wp_comments	%wp_comments:3%	-	user_id	0
+wp_comments	%wp_comments:4%	-	comment_ID	%wp_comments:4%
+wp_comments	%wp_comments:4%	-	comment_agent	Oracle
+wp_comments	%wp_comments:4%	-	comment_approved	0
+wp_comments	%wp_comments:4%	-	comment_author	A reader
+wp_comments	%wp_comments:4%	-	comment_author_IP	192.0.2.1
+wp_comments	%wp_comments:4%	-	comment_author_email	reader@example.test
+wp_comments	%wp_comments:4%	-	comment_author_url	https://reader.example.test
+wp_comments	%wp_comments:4%	-	comment_content	A comment.
+wp_comments	%wp_comments:4%	-	comment_date	2026-01-01 00:00:01
+wp_comments	%wp_comments:4%	-	comment_date_gmt	2026-01-01 00:00:01
+wp_comments	%wp_comments:4%	-	comment_karma	0
+wp_comments	%wp_comments:4%	-	comment_parent	%wp_comments:1%
+wp_comments	%wp_comments:4%	-	comment_post_ID	1
+wp_comments	%wp_comments:4%	-	comment_type	reaction
+wp_comments	%wp_comments:4%	-	user_id	0
+wp_comments	%wp_comments:5%	-	comment_ID	%wp_comments:5%
+wp_comments	%wp_comments:5%	-	comment_agent	Oracle
+wp_comments	%wp_comments:5%	-	comment_approved	spam
+wp_comments	%wp_comments:5%	-	comment_author	A reader
+wp_comments	%wp_comments:5%	-	comment_author_IP	192.0.2.1
+wp_comments	%wp_comments:5%	-	comment_author_email	reader@example.test
+wp_comments	%wp_comments:5%	-	comment_author_url	https://reader.example.test
+wp_comments	%wp_comments:5%	-	comment_content	A comment.
+wp_comments	%wp_comments:5%	-	comment_date	2026-01-01 00:00:02
+wp_comments	%wp_comments:5%	-	comment_date_gmt	2026-01-01 00:00:02
+wp_comments	%wp_comments:5%	-	comment_karma	0
+wp_comments	%wp_comments:5%	-	comment_parent	%wp_comments:1%
+wp_comments	%wp_comments:5%	-	comment_post_ID	1
+wp_comments	%wp_comments:5%	-	comment_type	reaction
+wp_comments	%wp_comments:5%	-	user_id	0
+wp_comments	%wp_comments:6%	-	comment_ID	%wp_comments:6%
+wp_comments	%wp_comments:6%	-	comment_agent	Oracle
+wp_comments	%wp_comments:6%	-	comment_approved	trash
+wp_comments	%wp_comments:6%	-	comment_author	A reader
+wp_comments	%wp_comments:6%	-	comment_author_IP	192.0.2.1
+wp_comments	%wp_comments:6%	-	comment_author_email	reader@example.test
+wp_comments	%wp_comments:6%	-	comment_author_url	https://reader.example.test
+wp_comments	%wp_comments:6%	-	comment_content	A comment.
+wp_comments	%wp_comments:6%	-	comment_date	2026-01-01 00:00:03
+wp_comments	%wp_comments:6%	-	comment_date_gmt	2026-01-01 00:00:03
+wp_comments	%wp_comments:6%	-	comment_karma	0
+wp_comments	%wp_comments:6%	-	comment_parent	%wp_comments:1%
+wp_comments	%wp_comments:6%	-	comment_post_ID	1
+wp_comments	%wp_comments:6%	-	comment_type	reaction
+wp_comments	%wp_comments:6%	-	user_id	0

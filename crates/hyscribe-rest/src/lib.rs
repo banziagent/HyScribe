@@ -8,13 +8,16 @@
 //! ported write is answered in two steps: [`answer`] checks it and gives
 //! the [`Plan`] to write, and [`written`] answers once it is written.
 
+mod abilities;
 mod batch;
 mod block_renderer;
 mod comments;
 mod editor;
 mod embed;
+mod entities;
 mod fields;
 mod hooks;
+mod icons;
 mod index;
 mod media;
 mod navigation;
@@ -35,6 +38,7 @@ mod terms;
 mod types;
 mod url_details;
 mod users;
+mod view_config;
 mod widgets;
 
 /// What the fuzz targets reach.
@@ -438,6 +442,10 @@ fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
         .or_else(|| oembed::endpoints(regex))
         .or_else(|| widgets::endpoints(regex))
         .or_else(|| batch::endpoints(regex))
+        .or_else(|| entities::endpoints(regex))
+        .or_else(|| view_config::endpoints(regex))
+        .or_else(|| icons::endpoints(regex))
+        .or_else(|| abilities::endpoints(regex))
 }
 
 /// The ported write of the route `regex`'s endpoint `index`, if any.
@@ -552,6 +560,25 @@ pub enum Preloaded {
     Left,
     /// What is not ported.
     NotPorted,
+}
+
+/// The script modules of the entity actions and fields `user` may use, in
+/// the order core adds them to the editor script's module dependencies.
+pub fn entity_script_modules(site: &dyn Site, (user, now): (u64, i64)) -> Vec<String> {
+    let context = Context {
+        site,
+        user,
+        head: false,
+        uri: b"",
+        parameters: false,
+        host: b"",
+        now,
+        given: (None, b""),
+        remote_addr: b"",
+        postpass: false,
+        user_agent: None,
+    };
+    entities::script_modules(&context)
 }
 
 /// `rest_preload_api_request()`'s request of `path` (its query included)
@@ -957,9 +984,10 @@ pub(crate) fn self_link_with(
 fn dispatch(
     context: &Context,
     (method, route): (&str, &[u8]),
-    (params, refused): (Params, Option<Option<JsonError>>),
+    (mut params, refused): (Params, Option<Option<JsonError>>),
     resumed: Option<(Pending, Outcome)>,
 ) -> Result<Response, Halt> {
+    params.method = method.to_string();
     if method == "OPTIONS" {
         // `rest_handle_options_request()`: the description of the first
         // route matched, with its URL parameters unchecked.
@@ -1063,7 +1091,8 @@ fn finish(
     if !allowed.is_empty() {
         response.header("Allow", &allowed.join(", "));
     }
-    if !response.is_error() {
+    // A route served as returned (`data_processing` false) keeps its data.
+    if !response.is_error() && !abilities::serves_as_returned(params.route) {
         response.data = fields::filter_fields(response.data, params);
     }
     response

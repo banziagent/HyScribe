@@ -81,6 +81,28 @@ impl Write<'_> {
         row.as_ref().map(post_fields).transpose()
     }
 
+    /// `get_page_by_path()`'s candidates as the action sees them: the pages
+    /// and attachments named one of `names`, a published one first.
+    pub async fn named_pages(
+        &mut self,
+        names: &[Vec<u8>],
+    ) -> Result<Vec<hyscribe_model::Post>, DbError> {
+        let sql = crate::named_sql(names, "'page', 'attachment'");
+        let rows = self.rows(sql.query(&self.writer.prefix)).await?;
+        rows.iter().map(crate::post).collect()
+    }
+
+    /// `get_page_by_path( $name, OBJECT, 'post' )`'s candidates as the
+    /// action sees them: the posts and attachments named one of `names`.
+    pub async fn named_posts(
+        &mut self,
+        names: &[Vec<u8>],
+    ) -> Result<Vec<hyscribe_model::Post>, DbError> {
+        let sql = crate::named_sql(names, "'post', 'attachment'");
+        let rows = self.rows(sql.query(&self.writer.prefix)).await?;
+        rows.iter().map(crate::post).collect()
+    }
+
     /// `wp_unique_post_slug()` for a flat type: whether another post of
     /// `post_type` has the name.
     pub async fn post_name_used(

@@ -178,6 +178,12 @@ fn prepare(context: &Context, params: &Params, block: &Value, partials: bool) ->
                     .find(|(block, _)| block.to_php_string() == name);
                 return (key.clone(), own.map_or(value, |(_, own)| own).clone());
             }
+            if matches!(key.to_php_string().as_slice(), b"attributes" | b"supports") {
+                let changed = context.site.theme().registered("block_types");
+                let own = changed.iter().find(|(block, _)| block.to_php_string() == name);
+                let own = own.and_then(|(_, fields)| fields.get(key));
+                return (key.clone(), own.unwrap_or(value).clone());
+            }
             if key.to_php_string() != b"styles" {
                 return (key.clone(), value.clone());
             }

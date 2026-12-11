@@ -648,8 +648,8 @@ pub fn atom(
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &option("blog_charset"),
         b"\"?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\
-          \txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\
-          \txml:lang=\"en-US\"\n\t>\n\t<title type=\"text\">",
+          \txml:lang=\"en-US\"\n\
+          \txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t>\n\t<title type=\"text\">",
         title,
         b"</title>\n\t<subtitle type=\"text\">",
         &bloginfo(&option("blogdescription")),
@@ -988,7 +988,7 @@ fn enclosure_element(field: &[u8]) -> Vec<u8> {
 }
 
 /// `get_self_link()`: the requested URI on the home URL's host.
-fn self_link(site: &dyn Site, request: &Request) -> Vec<u8> {
+pub(crate) fn self_link(site: &dyn Site, request: &Request) -> Vec<u8> {
     [b"http://".as_slice(), &host(&site.home_url()), &request.uri].concat()
 }
 

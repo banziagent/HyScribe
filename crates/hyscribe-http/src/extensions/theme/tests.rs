@@ -1270,7 +1270,7 @@ async fn the_front_end_renders_the_classic_theme_s_template() {
             href='http://127.0.0.1:8081/wp-content/themes/hyscribe-theme/style.css?ver=1.0' media='all' />\n";
         let reply = "<script async data-wp-strategy=\"async\" fetchpriority=\"low\" id=\"comment-reply-js\"";
         // The style enqueued in the footer, moved into the head.
-        let late = "late.css?ver=7.1.5' media='all' />\n\n</head>";
+        let late = "late.css?ver=7.2' media='all' />\n\n</head>";
         assert!(page.contains(late), "{page}");
         // Not the title tag; feed links from its `after_setup_theme`.
         assert!(!page.contains("<title>") && page.contains("application/rss+xml"));
@@ -1778,7 +1778,7 @@ async fn styles_are_served_as_far_as_ported() {
             panic!("no head");
         };
         let printed = String::from_utf8(printed).unwrap();
-        let href = "href='http://127.0.0.1:8081/wp-content/plugins/a-plugin/a.css?ver=7.1.5'";
+        let href = "href='http://127.0.0.1:8081/wp-content/plugins/a-plugin/a.css?ver=7.2'";
         assert!(printed.contains(href), "{printed}");
         assert!(!printed.contains("unknown"));
         // Core's styles the head enqueued are not the extensions'.
@@ -1994,13 +1994,13 @@ async fn scripts_are_taken_as_wp_scripts_takes_them() {
         let head = printed(false, &[]);
         let site = "http://127.0.0.1:8081";
         let lib = format!(
-            "<script id=\"lib-js-before\">\nvar a;\n//# sourceURL=lib-js-before\n</script>\n<script id=\"lib-js\" src=\"{site}/wp-content/plugins/a-plugin/lib.js?ver=7.1.5\"></script>\n"
+            "<script id=\"lib-js-before\">\nvar a;\n//# sourceURL=lib-js-before\n</script>\n<script id=\"lib-js\" src=\"{site}/wp-content/plugins/a-plugin/lib.js?ver=7.2\"></script>\n"
         );
         assert!(head.starts_with("<script id=\"jquery-core-js\""), "{head}");
         assert!(head.contains("jquery-migrate-js") && head.ends_with(&lib), "{head}");
         let footer = printed(true, &["comment-reply".into()]);
         let hello = format!(
-            "<script data-wp-strategy=\"defer\" defer id=\"hello-js\" src=\"{site}/wp-content/themes/hello-elementor/a.js?ver=7.1.5\"></script>\n"
+            "<script data-wp-strategy=\"defer\" defer id=\"hello-js\" src=\"{site}/wp-content/themes/hello-elementor/a.js?ver=7.2\"></script>\n"
         );
         assert!(footer.contains("wp-i18n-js") && footer.ends_with(&hello), "{footer}");
         assert!(!footer.contains("comment-reply"), "{footer}");
@@ -2947,6 +2947,7 @@ fn theme_supports_are_php_s() {
     let rows: Vec<Vec<&str>> = rows.map(Iterator::collect).collect();
     let (mut answered, mut refused) = (0, Vec::new());
     let themes = [
+        "ipsum",
         "twentytwentyfive",
         "twentytwentyfour",
         "twentytwentythree",
@@ -3006,7 +3007,7 @@ fn theme_supports_are_php_s() {
     ];
     let known = |refused: &String| known.iter().any(|known| refused.starts_with(known));
     assert!(refused.iter().all(known), "{refused:?}");
-    assert_eq!((answered, refused.len()), (1563, 32));
+    assert_eq!((answered, refused.len()), (1772, 32));
 }
 
 /// What `current_theme_supports()` answers from a classic theme's setup,
@@ -3085,12 +3086,14 @@ fn theme_supports_follow_the_setup() {
     // An embedded theme answers first; its logo's arguments are not exported.
     lock(&theme.0).embedded = Some(Embedded {
         features: vec!["custom-logo".into(), "html5".into()],
+        html5: vec!["script".into(), "navigation-widgets".into()],
         formats: Vec::new(),
     });
     assert_eq!(supports(&theme, &["custom-logo"]), yes);
     assert_eq!(supports(&theme, &["custom-logo", "width"]), unserved);
     assert_eq!(supports(&theme, &["html5", "script"]), yes);
-    assert_eq!(supports(&theme, &["html5", "navigation-widgets"]), no);
+    assert_eq!(supports(&theme, &["html5", "navigation-widgets"]), yes);
+    assert_eq!(supports(&theme, &["html5", "gallery"]), no);
     assert_eq!(supports(&theme, &["post-formats", "aside"]), no);
     assert_eq!(supports(&theme, &["align-wide"]), no);
 }

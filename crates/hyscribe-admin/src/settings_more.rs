@@ -197,7 +197,7 @@ pub fn media(site: &dyn SettingsSite, request: &Request) -> Answer {
             ],
         )
     } else {
-        "<tr>\n<td class=\"td-full\">\n".into()
+        "<tr>\n<td colspan=\"2\" class=\"td-full\">\n".into()
     };
     let mut values = vec![
         ("fields", settings_fields(site, "media", request.uri)),
@@ -238,6 +238,19 @@ pub fn media(site: &dyn SettingsSite, request: &Request) -> Answer {
     };
     settings_page(site, &form, request)
 }
+
+/// The Random base row, when `wp_is_random_content_redirect_enabled()`.
+fn random_row(site: &dyn SettingsSite) -> String {
+    if !hyscribe_model::hooks::apply_filters("wp_enable_random_content_redirect", true, &[]) {
+        return String::new();
+    }
+    let base =
+        hyscribe_render::rewrite_rules::taxonomy_base(option(site, "wp_random_base").as_bytes());
+    RANDOM_ROW.replace("%base%", &esc_attr(base.as_bytes()))
+}
+
+/// The Random base row of `options-permalink.php`.
+const RANDOM_ROW: &str = "\t\t<tr>\n\t\t<th>\n\t\t\t<label for=\"wp_random_base\">\n\t\t\t\tRandom base\t\t\t</label>\n\t\t</th>\n\t\t<td>\n\t\t\t\t\t<input name=\"wp_random_base\" id=\"wp_random_base\" type=\"text\"\n\t\t\t\tvalue=\"%base%\" class=\"regular-text code\"\n\t\t\t/>\n\t\t\t\t</td>\n\t</tr>\n";
 
 /// `options-permalink.php`, on a server that rewrites URLs and whose
 /// rewrite rules need no hand editing.
@@ -306,6 +319,7 @@ pub fn permalink(site: &dyn SettingsSite, request: &Request) -> Answer {
             ("base", base.into()),
             ("category_base", form_option(site, "category_base")),
             ("tag_base", form_option(site, "tag_base")),
+            ("random", random_row(site)),
         ],
     );
     let help = [

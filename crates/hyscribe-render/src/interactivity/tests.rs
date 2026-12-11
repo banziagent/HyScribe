@@ -12,7 +12,7 @@ fn matches_php() {
     for line in golden.lines() {
         let (markup, php) = line.split_once('\t').unwrap();
         let (markup, php) = (unhex(markup), unhex(php));
-        let ours = process_directives(&markup);
+        let ours = process_directives(&markup).html;
         if ours != php {
             failures.push(format!(
                 "{}\n  php:  {}\n  ours: {}",
@@ -31,14 +31,55 @@ fn matches_php() {
     assert!(golden.lines().count() > 100);
 }
 
-/// Markup using a directive that is not ported is left as rendered.
+/// An `each` on an element that is not a template does nothing, so its
+/// own context still ends with it and the next sibling reads the outer one.
 #[test]
-fn unported_directives_leave_the_markup_alone() {
+fn each_on_other_elements_leaves_the_context_exit_to_run() {
+    let markup = br#"<div data-wp-interactive="t" data-wp-context='{"n":"outer"}'><p data-wp-each="context.n" data-wp-context='{"n":"inner"}'>a</p><br data-wp-each="context.n" data-wp-context='{"n":"inner"}'><b data-wp-text="context.n">x</b></div>"#;
+    let html = String::from_utf8(process_directives(markup).html).unwrap();
+    assert!(
+        html.contains(r#"<b data-wp-text="context.n">outer</b>"#),
+        "{html}"
+    );
+}
+
+/// A `data-wp-router-region` is reported, even where the markup then proves
+/// unbalanced and is left as rendered; other markup does not report one.
+#[test]
+fn router_regions_are_reported() {
+    let region = br#"<div data-wp-interactive="t" data-wp-router-region="r"><b data-wp-bind--title="!state.x">x</b></div>"#;
+    let directed = process_directives(region);
+    assert!(directed.router_region);
+    assert!(String::from_utf8(directed.html).unwrap().contains("title"));
+    let unbalanced = br#"<div data-wp-router-region="r"><i></div>"#;
+    let directed = process_directives(unbalanced);
+    assert!(directed.router_region);
+    assert_eq!(directed.html, unbalanced);
     for markup in [
-        &br#"<div data-wp-interactive="t" data-wp-router-region="r"><b data-wp-bind--title="!state.x">x</b></div>"#[..],
-        br#"<div data-wp-interactive="t"><template data-wp-each="state.list"><b data-wp-bind--title="!state.x"></b></template></div>"#,
+        &br#"<div data-wp-interactive="t"><b data-wp-bind--title="!state.x">x</b></div>"#[..],
+        b"<p>no directives</p>",
     ] {
-        assert_eq!(process_directives(markup), markup);
+        assert!(!process_directives(markup).router_region);
+    }
+    // Any suffix is still the directive's prefix.
+    assert!(process_directives(br#"<div data-wp-router-region--x="r">x</div>"#).router_region);
+}
+
+/// `kebab_to_camel_case()`: lower case, dashes before a letter dropped and
+/// the letter capitalised, trailing dashes cut.
+#[test]
+fn kebab_names_become_camel_case() {
+    for (kebab, camel) in [
+        ("post", "post"),
+        ("my-post-item", "myPostItem"),
+        ("My-Post-", "myPost"),
+        ("a--b", "a-B"),
+        ("-a", "a"),
+        ("a-1", "a-1"),
+        ("--", ""),
+        ("", ""),
+    ] {
+        assert_eq!(kebab_to_camel_case(kebab.as_bytes()), camel.as_bytes());
     }
 }
 
@@ -46,7 +87,7 @@ fn unported_directives_leave_the_markup_alone() {
 #[test]
 fn text_needs_a_closer() {
     let markup = br#"<div data-wp-interactive="t"><b data-wp-text="state.y">x"#;
-    assert_eq!(process_directives(markup), markup);
+    assert_eq!(process_directives(markup).html, markup);
 }
 
 /// Each nested context copies its parent, which PHP shares until it is
@@ -68,7 +109,10 @@ fn copying_past_the_budget_leaves_the_markup_alone() {
             "</div>".into(),
         ]
         .concat();
-        assert_eq!(process_directives(markup.as_bytes()), markup.as_bytes());
+        assert_eq!(
+            process_directives(markup.as_bytes()).html,
+            markup.as_bytes()
+        );
         // Below the budget the same markup is processed.
         let few = markup
             .replace(r#"<i data-wp-context='{"n":1}'>"#, "")
@@ -79,7 +123,7 @@ fn copying_past_the_budget_leaves_the_markup_alone() {
                 r#"<i data-wp-context='{"n":1}'><b data-wp-bind"#,
             )
             .replace("</b>", "</b></i>");
-        let processed = String::from_utf8(process_directives(few.as_bytes())).unwrap();
+        let processed = String::from_utf8(process_directives(few.as_bytes()).html).unwrap();
         assert!(processed.contains(r#"title="1""#));
     }
 }
@@ -97,7 +141,7 @@ fn processing_stops_just_past_the_budget() {
             r#""}'><i data-wp-context='{}'></i><b data-wp-bind--hidden="!context.x">x</b></div>"#,
         ]
         .concat();
-        let out = process_directives(markup.as_bytes());
+        let out = process_directives(markup.as_bytes()).html;
         assert_eq!(out != markup.as_bytes(), processed, "{length}");
     }
 }
@@ -112,7 +156,10 @@ fn values_directives_copy_count_against_the_budget() {
         "</div>".into(),
     ]
     .concat();
-    assert_eq!(process_directives(markup.as_bytes()), markup.as_bytes());
+    assert_eq!(
+        process_directives(markup.as_bytes()).html,
+        markup.as_bytes()
+    );
 }
 
 /// A directive reads its path in place, copying only the value it ends on,
@@ -126,7 +173,7 @@ fn directives_read_a_large_context_in_place() {
         "</div>".into(),
     ]
     .concat();
-    let html = String::from_utf8(process_directives(markup.as_bytes())).unwrap();
+    let html = String::from_utf8(process_directives(markup.as_bytes()).html).unwrap();
     assert_eq!(html.matches(r#"title="1""#).count(), 1_000);
 }
 
@@ -145,6 +192,6 @@ fn contexts_with_many_keys_merge_in_linear_time() {
         keys("a"),
         keys("b")
     );
-    let html = String::from_utf8(process_directives(markup.as_bytes())).unwrap();
+    let html = String::from_utf8(process_directives(markup.as_bytes()).html).unwrap();
     assert!(html.contains(r#"<b lang="9" title="7" "#));
 }

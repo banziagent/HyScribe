@@ -9,7 +9,9 @@ use hyscribe_phpser::{
     Key, Maybe, Value, add_query_arg, is_empty_string, maybe_unserialize, parse_str, stripslashes,
     urlencode,
 };
-use hyscribe_render::head::{admin_script_modules, emoji_detection_script, json_hex_tag};
+use hyscribe_render::head::{
+    A11Y_REGIONS, PageModule, admin_script_modules, emoji_detection_script, json_hex_tag,
+};
 use hyscribe_render::kses::wp_kses_post;
 use hyscribe_render::post::sanitize_html_class;
 use hyscribe_render::theme::Theme;
@@ -53,9 +55,13 @@ pub const REMOVABLE: [&[u8]; 28] = [
 
 /// `wp_get_admin_notice( $message )` with an `id` (none when empty), its
 /// classes after `notice` (each once, as the tag processor adds them), and
-/// the message in a paragraph when `wrap`. The `id` follows the class, as
-/// WordPress 7.2 builds the tag.
+/// the message in a paragraph when `wrap`. The tag processor inserts the
+/// `id` right after the tag name, so it comes first.
 pub(crate) fn admin_notice(message: &str, id: &str, classes: &str, wrap: bool) -> String {
+    notice(message, id, classes, wrap, true)
+}
+
+fn notice(message: &str, id: &str, classes: &str, wrap: bool, id_first: bool) -> String {
     let mut names: Vec<&str> = vec!["notice"];
     for name in classes.split(' ').filter(|name| !name.is_empty()) {
         if !names.contains(&name) {
@@ -68,15 +74,21 @@ pub(crate) fn admin_notice(message: &str, id: &str, classes: &str, wrap: bool) -
     } else {
         format!(" id=\"{id}\"")
     };
-    if wrap {
-        format!("<div class=\"{class}\"{id}><p>{message}</p></div>")
+    let (first, second) = if id_first {
+        (id, format!(" class=\"{class}\""))
     } else {
-        format!("<div class=\"{class}\"{id}>{message}</div>")
+        (format!(" class=\"{class}\""), id)
+    };
+    if wrap {
+        format!("<div{first}{second}><p>{message}</p></div>")
+    } else {
+        format!("<div{first}{second}>{message}</div>")
     }
 }
 
-/// `wp_admin_notice()`: the notice through `wp_kses_post()`, then with
-/// `nonce` in the place of each `_wpnonce` argument's `NONCE`.
+/// `wp_admin_notice()`: the notice through `wp_kses_post()`, which writes
+/// the class before the `id`, then with `nonce` in the place of each
+/// `_wpnonce` argument's `NONCE`.
 pub(crate) fn wp_admin_notice(
     message: &str,
     id: &str,
@@ -84,7 +96,7 @@ pub(crate) fn wp_admin_notice(
     wrap: bool,
     nonce: &str,
 ) -> String {
-    let notice = admin_notice(message, id, classes, wrap);
+    let notice = notice(message, id, classes, wrap, false);
     let notice = String::from_utf8_lossy(&wp_kses_post(notice.as_bytes(), b"")).into_owned();
     notice.replace(
         &format!(";_wpnonce={}", crate::list_table::NONCE),
@@ -136,6 +148,18 @@ pub trait PageSite: BarSite + Urls {
     /// What the extensions' `admin_enqueue_scripts` callbacks registered
     /// and enqueued, added to `assets`: their styles, or their scripts.
     fn extension_assets(&self, _assets: &mut Assets, _styles: bool) {}
+    /// The script modules of the entity actions and fields the user may use
+    /// (`wp_get_all_registered_entity_action_modules()` and the fields'), in
+    /// the order the editor script declares them.
+    fn entity_modules(&self) -> Vec<String>;
+    /// The plugin files (`akismet/akismet.php`) an installed extension
+    /// stands in for.
+    fn plugin_files(&self) -> Vec<String>;
+}
+
+/// `wp_is_meta_box_reordering_enabled()`: on unless the user turned it off.
+pub(crate) fn meta_box_reordering(site: &dyn PageSite) -> bool {
+    site.user_option("meta_box_reordering").as_deref() != Some(b"disabled")
 }
 
 /// Whether the site's active theme is one of the embedded block themes, and
@@ -282,7 +306,7 @@ pub(crate) const SCHEMES: [Scheme; 9] = [
         name: "fresh",
         label: "Fresh",
         stylesheet: false,
-        icons: ["#a7aaad", "#72aee6", "#fff"],
+        icons: ["#c3c4c7", "#72aee6", "#fff"],
         palette: &["#1d2327", "#2c3338", "#2271b1", "#72aee6"],
     },
     Scheme {
@@ -423,6 +447,11 @@ pub struct Extras<'a> {
     pub block_editor: bool,
     /// Handles of the script modules its file enqueues.
     pub modules: &'a [String],
+    /// The script modules its file registers for itself.
+    pub own_modules: &'a [PageModule],
+    /// What the screen's own `admin_enqueue_scripts` callback registers and
+    /// enqueues, before the emoji styles and the page's scripts.
+    pub enqueued: Option<&'a dyn Fn(&mut Assets)>,
     /// The screen's inline scripts and styles, added to what is registered.
     pub assets: Option<&'a dyn Fn(&mut Assets)>,
     /// What the screen prints after the footer scripts, in place of the
@@ -447,12 +476,17 @@ pub fn admin_page_with(
     let urls: &dyn Urls = site;
     let scheme = scheme(&site.admin_color().unwrap_or_default());
     let mut assets = Assets::new();
+    // Only a theme without a `theme.json` gets the classic layout styles.
+    if matches!(look, Look::Classic(_, false)) {
+        assets.style_needs("wp-edit-blocks", "wp-editor-classic-layout-styles");
+    }
     enqueue(
         &mut assets,
         site,
         page,
         (scheme, browser),
         (look, extras.block_editor),
+        extras.enqueued,
     );
     for (handle, data) in page.script_data {
         assets.set_script_data(handle, "data", Value::String(data.as_bytes().to_vec()));
@@ -463,6 +497,10 @@ pub fn admin_page_with(
     }
     if let Some(more) = extras.assets {
         more(&mut assets);
+    }
+    // `_wp_add_entity_modules_to_editor_script()`, on `admin_footer`.
+    if assets.is(true, "wp-editor", "enqueued") == Some(true) {
+        assets.add_module_dependencies("wp-editor", &site.entity_modules());
     }
     let mut out = head(site, page);
     out.extend(assets.print_admin_styles(urls));
@@ -572,6 +610,7 @@ fn enqueue(
     page: &Page,
     (scheme, browser): (&Scheme, &Browser),
     (look, block_editor): (Look, bool),
+    enqueued: Option<&dyn Fn(&mut Assets)>,
 ) {
     // `admin.php` enqueues the admin bar's, the screen its own, then
     // `admin-header.php` and its hooks the rest.
@@ -593,6 +632,9 @@ fn enqueue(
     // The extensions' callbacks run after those of `default-filters.php`
     // and before those of `admin-filters.php`, which load after them.
     do_action("admin_enqueue_scripts", &[&hook_suffix(page).to_string()]);
+    if let Some(enqueued) = enqueued {
+        enqueued(assets);
+    }
     site.extension_assets(assets, true);
     assets.enqueue_style("wp-emoji-styles");
     assets.enqueue_script("common");
@@ -865,8 +907,9 @@ fn body(
     let template = site.template();
     let mobile = if browser.is_mobile() { " mobile" } else { "" };
     classes.push_str(&format!(
-        " branch-{branch} version-{version} admin-color-{color} locale-en-us{mobile} no-customize-support svg{} wp-theme-{}",
+        " branch-{branch} version-{version} admin-color-{color} locale-en-us{mobile} no-customize-support svg{}{} wp-theme-{}",
         if extras.block_editor { " block-editor-page wp-embed-responsive" } else { "" },
+        if meta_box_reordering(site) { "" } else { " meta-box-reordering-disabled" },
         String::from_utf8_lossy(&sanitize_html_class(template.as_bytes(), b""))
     ));
     let stylesheet = site.stylesheet();
@@ -1009,16 +1052,22 @@ fn footer(site: &dyn PageSite, (page, extras): (&Page, &Extras), assets: &mut As
         assets.enqueue_script(script);
     }
     let imports = assets.module_dependencies();
-    let mut tail = admin_script_modules(&siteurl, &imports, extras.modules);
+    let (mut tail, a11y) =
+        admin_script_modules(&siteurl, &imports, extras.modules, extras.own_modules);
     for style in page.late_styles {
         assets.enqueue_style(style);
     }
     tail.extend(assets.print_admin_styles(urls));
     tail.extend(assets.print_footer_scripts(urls));
-    match extras.footer {
-        Some(footer) => tail.extend(footer.as_bytes()),
-        None => tail.extend(emoji_detection_script(&siteurl)),
+    // The emoji detection script comes before `print_a11y_script_module_html()`
+    // at priority 20, and the editors' own footer scripts after it.
+    if extras.footer.is_none() {
+        tail.extend(emoji_detection_script(&siteurl));
     }
+    if a11y {
+        tail.extend(A11Y_REGIONS.as_bytes());
+    }
+    tail.extend(extras.footer.unwrap_or("").as_bytes());
     tail.extend(page.footer_scripts.as_bytes());
     out.push_str(&String::from_utf8_lossy(&tail));
     out.push_str("\n<div class=\"clear\"></div></div><!-- wpwrap -->\n");

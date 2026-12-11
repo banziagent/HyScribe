@@ -73,6 +73,12 @@ impl Urls for Fake {
 }
 
 impl PageSite for Fake {
+    fn entity_modules(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn plugin_files(&self) -> Vec<String> {
+        Vec::new()
+    }
     fn user_option(&self, _: &str) -> Option<Vec<u8>> {
         self.stored.map(<[u8]>::to_vec)
     }
@@ -161,7 +167,7 @@ fn a_scheme_without_a_stylesheet() {
     };
     let html = render(&site, &page(&[], "", ""));
     assert!(!html.contains("id='colors-css'"));
-    assert!(html.contains("\"base\":\"#a7aaad\",\"focus\":\"#72aee6\""));
+    assert!(html.contains("\"base\":\"#c3c4c7\",\"focus\":\"#72aee6\""));
     assert!(html.contains(" admin-color-fresh "));
 }
 
@@ -439,4 +445,23 @@ fn the_editor_is_prefetched_from_its_entrances() {
     };
     assert!(screen(&contributor, "edit.php", "post").contains("rel='prefetch'"));
     assert!(!screen(&contributor, "edit.php", "page").contains("rel='prefetch'"));
+}
+
+/// `wp_is_meta_box_reordering_enabled()`: on unless the option says
+/// `disabled`, which every screen's body class shows.
+#[test]
+fn meta_box_reordering_is_on_unless_disabled() {
+    let off = Fake {
+        stored: Some(b"disabled"),
+        ..site()
+    };
+    assert!(!meta_box_reordering(&off));
+    assert!(
+        render(&off, &page(&[], "", "")).contains(" svg meta-box-reordering-disabled wp-theme-")
+    );
+    for stored in [None, Some(&b"enabled"[..])] {
+        let on = Fake { stored, ..site() };
+        assert!(meta_box_reordering(&on));
+        assert!(!render(&on, &page(&[], "", "")).contains("meta-box-reordering-disabled"));
+    }
 }

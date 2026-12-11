@@ -854,37 +854,38 @@ impl<'w> Write<'w> {
         self.ids(query.bind(parent)).await
     }
 
-    /// The reactions to `parent`, newest first, all or the approved: as
-    /// `wp_delete_comment()` and `wp_trash_comment()` find a note's.
-    pub async fn child_reaction_ids(
+    /// The reactions to `parent`, newest first: the approved ones, as
+    /// `wp_trash_comment()` finds a note's reactions, or those of every
+    /// status, as `wp_delete_comment()` does.
+    pub async fn reaction_ids(
         &mut self,
         parent: u64,
         approved_only: bool,
     ) -> Result<Vec<u64>, DbError> {
-        let query = self.sql(if approved_only {
+        let mut sql = Sql::new(
             "SELECT comment_ID FROM {prefix}comments WHERE comment_parent = ? \
-             AND comment_type = 'reaction' AND comment_approved = '1' \
-             ORDER BY comment_date_gmt DESC, comment_ID DESC"
-        } else {
-            "SELECT comment_ID FROM {prefix}comments WHERE comment_parent = ? \
-             AND comment_type = 'reaction' \
-             ORDER BY comment_date_gmt DESC, comment_ID DESC"
-        });
-        self.ids(query.bind(parent)).await
+             AND comment_type = 'reaction'",
+        );
+        sql.bind(Bind::Int(parent));
+        if approved_only {
+            sql.push(" AND comment_approved = '1'");
+        }
+        sql.push(" ORDER BY comment_date_gmt DESC");
+        self.ids(sql.query(&self.writer.prefix)).await
     }
 
     /// `wp_update_comment_count_now()`'s count: the approved comments of
-    /// `post`, notes left out.
+    /// `post`, notes and reactions left out.
     pub async fn approved_comment_count(&mut self, post: u64) -> Result<u64, DbError> {
         let query = self.sql(
             "SELECT COUNT(*) FROM {prefix}comments WHERE comment_post_ID = ? \
-             AND comment_approved = '1' AND comment_type NOT IN ('note', 'reaction')",
+             AND comment_approved = '1' AND comment_type NOT IN ( 'note', 'reaction' )",
         );
         self.count(query.bind(post)).await
     }
 
     /// `get_comment_count( $post )`'s approved, held, spam, trashed and
-    /// post-trashed comments, notes left out, of every post for 0, counted
+    /// post-trashed comments, notes and reactions left out, of every post for 0, counted
     /// a status at a time as PHP counts them.
     pub async fn comment_counts(&mut self, post: u64) -> Result<[u64; 5], DbError> {
         let mut counts = [0; 5];
@@ -900,7 +901,7 @@ impl<'w> Write<'w> {
     }
 
     /// `edit_comment()`'s replies of `parents`, which are not empty, of any
-    /// status, notes left out: one level of the subtree that moves with a
+    /// status, notes and reactions left out: one level of the subtree that moves with a
     /// comment.
     pub async fn comment_child_ids(&mut self, parents: &[u64]) -> Result<Vec<u64>, DbError> {
         let mut sql = Sql::new(

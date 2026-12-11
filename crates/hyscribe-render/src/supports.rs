@@ -13,6 +13,7 @@ use hyscribe_theme_json::GlobalStyles;
 
 use crate::registry::{BlockType, block_type};
 use crate::style::{get_styles, preset_value_slug};
+use crate::theme::Theme;
 
 /// The block being rendered, as the supports see it.
 struct Block<'a> {
@@ -72,6 +73,17 @@ pub fn get_block_wrapper_attributes(
     global: &GlobalStyles,
 ) -> String {
     wrapper_attributes(name, block_type(name), attributes, extra, global)
+}
+
+/// [`get_block_wrapper_attributes`] with `theme` active: the block type is
+/// the one its `block_type_metadata` filter leaves.
+pub fn get_block_wrapper_attributes_in(
+    theme: &Theme,
+    name: &str,
+    attributes: &[(Key, Value)],
+    extra: &[(&str, Value)],
+) -> String {
+    wrapper_attributes(name, theme.block_type(name), attributes, extra, &theme.global)
 }
 
 /// [`get_block_wrapper_attributes`] for a given block type.

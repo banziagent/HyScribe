@@ -8,6 +8,74 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Posts, pages and attachments: the `action-trash`, `action-set-homepage` and `action-set-posts-page` links, attachments' `edit_root` and `edit-root` link, and deleting an attachment clears the edit root it was
 - Settings: `page_for_privacy_policy`, set only by a user who manages privacy options; revisions' `meta` holds the revisioned keys, which core registers for the `footnotes` of posts, pages and synced patterns, and synced patterns now carry `author`; CORS honours the methods a response names; a media upload naming a `url` answers 501; `absint()` caps what overflows at the largest integer, so a page past it reads as the empty page of terms, comments and search while users keep the offset PHP casts, and a note's move is checked on the update, not in the `Allow` header
 - The REST route data (`rest-routes.json`, `rest-descriptions.json`, `rest-settings.json`, `rest-post-types.json`) is exported from WordPress 7.2
+## 2026-12-12: Comment reactions and the 7.2 test fixture
+
+- Every read of comments leaves out reactions as well as notes, as PHP 7.2 does: the comment template, the held comments of a commenter, the comment feeds, the latest comments, the counts and pending counts, the comments list and a comment's replies. The last modified date of the comments leaves both out too (a 7.2 change)
+- `reference/comment-types/golden.sh` records the reads over comments of every type and status; the writer's test replays it
+- The tests that read the default install without caring about an upgrade run over the fresh 7.2 install with Twenty Twenty-Five (`TEST_INSTALL`); only the database upgrade tests start from `7.1.3-upgraded-7.2`
+- The cron test's lock follows the 7.2 fixture's
+
+## 2026-12-11: Ipsum, WordPress 7.2's default theme
+
+- A site without a theme of its own is served with Ipsum (`theme::default_theme()`, `DEFAULT`); Twenty Twenty-Five stays embedded for the sites upgraded from 7.0 and 7.1, which keep it
+- What Ipsum's `functions.php` does in code is ported: its block bindings source `ipsum/comments-cta` (the comments link, "Join the conversation" or "Be the first to comment" with the post title for screen readers, nothing when comments are closed), the Search block's ARIA label support from its `block_type_metadata` filter, and its sidebar template types from `default_template_types`; the source and the types exist only while the theme registering them is active
+- The theme export now carries the block types a theme's filter changes and the `html5` types its support lists (`navigation-widgets` for Ipsum), so `current_theme_supports( 'html5', 'navigation-widgets' )` answers as PHP does; the four bundled themes and the fixture child were exported again, which also corrects the site address in the patterns of Twenty Twenty-Five and Twenty Twenty-Four
+- The navigation block renders a custom overlay (`overlay` names a template part of the theme, as `slug` or `theme//slug`): its blocks fill the overlay container, close buttons take the close directive, images get `fetchpriority="low"`, and the container loses the default overlay's colours; navigation blocks inside it are plain lists
+- The `fitText` typography support adds `has-fit-text`, its directives and the script module; a comments block whose callback decides alone (no post, closed without comments, legacy) renders none of its inner blocks, as `skip_inner_blocks` does
+- Admin variants over Ipsum (`ip7`) join the Themes screen, Dashboard, site editor and Site Health goldens
+- Recorded from PHP 7.2 with Ipsum active: its pages over the default install and the Theme Test Data, its theme, template, template part and block type routes, its files, the theme supports, the Search block, the comments source, and its variant of the Themes screen, the Dashboard, the site editor and Site Health
+
+## 2026-12-11: The extension host on WordPress 7.2
+
+- `wp_kses_force_legacy_parser`, the 7.2 filter that picks the sanitizer, is a sensitive hook (ADR 0022 amended): an extension needs the sensitive grant to attach to it; `wp_upgrade`, `after_db_upgrade` and `wp_inline_script_attributes` reach extensions under their WordPress names
+- The save hooks, the Plugins screen, the extension's admin pages, front end URLs, reads, content and REST routes were re-recorded from PHP 7.2 with the plugin the test extension stands in for, which loads unchanged; only the rewrite rules (the random rules, no sitemap stylesheets), 7.2's block styles and the version texts differ
+## 2026-12-12: The front end follows WordPress 7.2
+
+- The front end's goldens (pages of the default install and of the bundled themes, titles, authors, comments, site edits, pretty permalinks, attachment and duotone pages, loaders, files, private views, the toolbar, previews, comment posts, lost password and confirmation links) are recorded again over the 7.2 fixture with its pinned dates, so `?m=2026102` is October 2026's archive as PHP 7.2 answers it
+- `absint()` caps a finite float beyond the integers at `PHP_INT_MAX` (7.2), so `?paged=9223372036854775807` asks for an offset no post has and is a 404 as PHP's
+- Atom feeds print `xml:lang` before `xmlns:thr`, as 7.2's namespace helper does
+- The post excerpt block puts no space before an empty or absent more link, and none before the more link of an empty excerpt
+- The stylesheets of the comments pagination next and previous blocks and of the query no results block are printed with their blocks; `jquery-migrate` is 3.6.0
+- The bundled themes' pattern exports name the oracle's address as the other exports do
+## 2026-12-12: The About, Fonts and Connectors screens
+
+- hs-admin answers `about`, `credits`, `freedoms`, `privacy` and `contribute` for every signed in user as PHP 7.2 prints them, `freedoms?privacy-notice` redirects to `privacy` with a 301, and `font-library` and `options-connectors` print the boot package's mount point, start script, route modules and preloads for who may edit theme options or manage options. Credits show the page PHP prints without the wordpress.org lists, as for a site with no outbound HTTP, since this server asks nobody for them. Update WordPress stays the refusal PHP gives where file changes are off.
+- Connectors lists Akismet and the three AI providers with the stored key's presence and the extension standing in for each provider's plugin file; the environment and constant key sources are not read.
+- The import map lists the entity action and field modules whenever the editor script is loaded, in the order the classic scripts are traversed, and the screen reader module with its live regions prints on every admin screen that loads it; each boot screen preloads the modules its routes import.
+- The screen options of the dashboard and the attachment screen show the 7.2 reordering checkbox from the user's `meta_box_reordering` option, every admin body gets `meta-box-reordering-disabled` when it is off, and the `meta-box-reordering` Ajax action saves it (write golden `admin-ajax-meta-box-reordering`). Goldens: `reference/about/golden.sh`, `reference/writes/golden.sh`.
+
+## 2026-12-12: The admin screens' 7.2 markup
+
+- The dashboard, comments and media screens print `list_args` as 7.2 does, the media frame and its templates (title id, "Close", aria-disabled paging), the uploader script, the profile (heading, described-by ids, the pending email notices, the application passwords hint and row headers), General and Reading settings (blank line, RSS and visibility fieldsets, the pending admin email notices) and Media settings' full-width cell
+- The Appearance menu lists Fonts before Customize, the Themes screen lists Ipsum with its own screenshot extension and prints the theme overlay as 7.2 does, the block editor's settings carry `autoAttachMediaEnabled` and the core/icon binding, and a theme without `theme.json` loads the classic layout styles
+- The `pages` and `appearance` goldens were recorded again on the pinned fixture (a post's date is the install date, not the test day, and the auto-update message is masked)
+## 2026-12-11: Core block renders of WordPress 7.2, part one
+
+- The gallery, cover, video, icon, button, avatar and search blocks render as 7.2 does, matched against goldens recorded on the 7.2 oracle (`reference/gallery`, `cover`, `video`, `icon`, `button`, `search`, `core-blocks`, `attachment-image`), each with new cases for what 7.2 changed
+- Cover and video enqueue their new view modules where PHP does, from the render path
+- The image lightbox and an embedded video background stay unported, as before; a gallery assumes no `disable-layout-styles` theme support, as no bundled theme sets it
+
+## 2026-12-11: WordPress 7.2 subsystems
+
+- The entity actions and fields registries, the view config and the Abilities API answer as PHP 7.2 does: their definitions are exported from the oracle (`entities.json`, `abilities.json`) and the routes replay goldens recorded for a visitor and each role
+- Abilities: the list filters (`category`, `namespace`, `meta`, `has_required_capabilities`), required capabilities, the run route with `data_processing` off (so `_fields` leaves a result unchanged), the core abilities for the site, the current user, settings and users, and the content query (statuses, authors, parents, slugs, ids, fields and pages, over posts and pages of every status), a list of user names for the users query (`login__in`), and a theme's ability registered while the theme is active; the PHP environment and running Ipsum's design guide stay refused (501)
+- `rest_validate_value_from_schema()` and `rest_sanitize_value_from_schema()` handle `anyOf`
+- The block editor's preloads add the view config of the post type and the entity actions and fields of the post types the page edits, in the order PHP lists them
+- The icon and icon collection routes (`/wp/v2/icons`, `/wp/v2/icon-collections`) answer for the public collections; an icon of a non-public collection, such as the admin one, is not found. Schema `pattern` accepts a leading `^` and a trailing `$`
+- The REST index answers `generate_animated_image_subsizes` with the other client-side media settings, and the block editor no longer preloads the post author's user
+- Icon registry data re-exported: `icons.json` holds every registered icon, `icon-library.json` the collections (with the `public` flag) and each icon's keywords
+- The 7.2 AI client (embeddings) adds nothing a default install exercises: no routes, no outbound calls
+
+## 2026-12-11: The Interactivity API's each and router region directives
+
+- `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed
+- A query block with enhanced pagination now enqueues its view module, marks its pagination links and numbers for the client router, and its first router region adds the router's state, loading bar styles, footer markup and messages, with the `@wordpress/a11y` live regions that module loads
+- Checked against PHP 7.2 on 93 new cases of `reference/interactivity/golden.php` and four pages of `reference/router-region/page-golden.sh`
+## 2026-12-11: Notes in the trash follow WordPress 7.2
+
+- Trashing a note takes its approved reactions with it at any depth, and a top level note records the replying notes it took as `_wp_trash_meta_children`; restoring the note (`wp_untrash_comment()`) brings back each recorded reply that is still a note replying to it in the trash, while `wp_unspam_comment()` stays as it was; deleting a note deletes its reactions of every status, and the comment count of a post leaves notes and reactions out
+- The scratch database of the writing tests (`wordpress_saves`) is the 7.2 install `db.sh up` loads, the fixture the goldens are recorded on, in place of the upgraded 7.1.3 install; the write goldens of the posts, cron, comments and save hooks tests are re-recorded over it by `reference/writes/golden.sh` and `reference/save-hooks/golden.sh`
+
 ## 2026-12-11: The database upgrade to WordPress 7.2
 
 - ADR 0003 amended: HyScribe writes what PHP 7.2's upgrade writes (`wp_random_base`, the unused options deleted, `db_version` 61833 to 64486, `db_upgraded`), never a table change
@@ -41,6 +109,14 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The pinned release is WordPress 7.2: the build embeds its `wp-includes` and `wp-admin`, and `wordpress/` and the bundled themes (Ipsum new, Twenty Twenty-Five, Twenty Twenty-Four and Twenty Twenty-Three) are re-exported from the 7.2 oracle
 - 7.2 no longer concatenates styles and scripts (`load-styles.php` and `load-scripts.php` answer 410) and no longer ships `wp-admin/includes/noop.php`, so the export of the registered files boots from a kept copy of 7.1.5's; it dropped `css/dist/block-editor/default-editor-styles.css`, whose two rules `get_default_block_editor_settings()` now holds itself, so the editor settings carry them as a constant and the assets crate reads no file for PHP
 - New in the data: the `/wp/v2/entity-actions` route, the `page_for_privacy_policy` setting and the `author` field of the post types
+## 2026-12-11: WordPress 7.2 random content
+
+- Random content URLs and the `random` query var are served as PHP 7.2 serves them: a 302 to the permalink of a random published post of the home page or archive asked for, a 404 with none, a 301 that drops `random` from a search
+- The redirect cannot leave the site: its target is a post's permalink, and the search's goes through `wp_validate_redirect()` and `wp_sanitize_redirect()`; a test sends hostile searches and paths and checks every `Location`
+- The rewrite rule generator moved from `hyscribe-http` to `hyscribe-render` so the write crate flushes the stored rules when a page or post at the base is saved or deleted, as `wp_random_content_flush_rewrite_rules_for_post()` does
+- The sitemap stylesheet rules `wp-sitemap.xsl` and `wp-sitemap-index.xsl` are no longer in the rewrite rules, as in 7.2's `rewrite_rules()`
+- The ID sample's pool cache of 7.2 is not ported; with ID gaps the lookup falls back to reading all eligible posts in random order
+
 ## 2026-12-11: WordPress 7.2 admin chrome, part two
 
 - hs-admin follows 7.2's SVG icon system: `hyscribe_admin::icons` answers `wp_get_icon()` over the `core-admin` collection and the Dashicons each icon replaces (`wordpress/wp-includes/admin-icons.json`, exported by `reference/wordpress/export.sh`)

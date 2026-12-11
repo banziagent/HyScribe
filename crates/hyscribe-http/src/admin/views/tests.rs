@@ -685,3 +685,52 @@ async fn a_settings_or_a_permalinks_view_writes_on_its_own() {
     .await
     .unwrap();
 }
+
+/// A boot screen is served once its preloads are answered: the Connectors
+/// go without the plugins route's, which is not ported, and no screen is
+/// served before its other preloads are.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_boot_screens_wait_for_their_preloads() {
+    use hyscribe_admin::boot::Boot;
+    use hyscribe_admin::posts::Answer;
+    let dir = tempfile::tempdir().unwrap();
+    let (site, _) = crate::admin::tests::logged_in(&fixture_database().name, dir.path()).await;
+    let handle = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        let mut reads = crate::login::LoginReads::new(&site, handle, crate::now());
+        reads.act_as(1, Vec::new());
+        let user = reads.reads.wait(site.db.user(1)).unwrap();
+        let admin = Admin::new(&reads, &site, user);
+        let browser = hyscribe_admin::admin_bar::Browser::default();
+        let request = hyscribe_admin::page::Request {
+            canonical: "http://127.0.0.1:8081/hs-admin/font-library",
+            origin: "http://127.0.0.1:8081",
+            uri: "/hs-admin/font-library",
+            browser: &browser,
+        };
+        let serve = |boot: Boot, preloads: &super::super::Preloads| {
+            super::super::boot_with(&admin, boot, &request, preloads)
+        };
+        let nothing = |_: &[(&'static str, String)]| None;
+        assert!(serve(Boot::FontLibrary, &nothing).is_none());
+        // Without the plugins' paths, the Connectors are served.
+        let without = |paths: &[(&'static str, String)]| {
+            let plugins = paths
+                .iter()
+                .any(|(_, path)| path.contains("/wp/v2/plugins"));
+            (!plugins).then_some(Value::Null)
+        };
+        assert!(matches!(
+            serve(Boot::Connectors, &without),
+            Some(Answer::Page(_))
+        ));
+        assert!(serve(Boot::Connectors, &nothing).is_none());
+        let all = |_: &[(&'static str, String)]| Some(Value::Null);
+        assert!(matches!(
+            serve(Boot::FontLibrary, &all),
+            Some(Answer::Page(_))
+        ));
+    })
+    .await
+    .unwrap();
+}

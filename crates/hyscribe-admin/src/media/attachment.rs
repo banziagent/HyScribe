@@ -962,7 +962,12 @@ fn page(
         permalink_box,
         containers,
     );
-    let screen_options = screen_options(&labels, columns, &site.nonce("screen-options-nonce"));
+    let screen_options = screen_options(
+        &labels,
+        columns,
+        &site.nonce("screen-options-nonce"),
+        crate::page::meta_box_reordering(site),
+    );
     let (footer, library) = form.footer(referer.as_deref());
     let assets = form.assets(library, played);
     let page = form.page(&content, &screen_options, &footer, &assets);
@@ -987,9 +992,9 @@ struct Assets {
 
 /// The Screen Options tab: the meta boxes' `labels` and the layout of
 /// `columns`.
-fn screen_options(labels: &str, columns: u8, nonce: &str) -> String {
-    format!(
-        "<div id=\"screen-options-wrap\" class=\"hidden\" tabindex=\"-1\" aria-label=\"Screen Options Tab\">\n<form id='adv-settings' method='post'>\n\t\t<fieldset class=\"metabox-prefs\">\n\t\t<legend>Screen elements</legend>\n\t\t<p>\n\t\t\tSome screen elements can be shown or hidden by using the checkboxes.\t\t\tExpand or collapse the elements by clicking on their headings, and arrange them by dragging their headings or by clicking on the up and down arrows.\t\t</p>\n\t\t<div class=\"metabox-prefs-container\">\n\t\t{labels}\t\t</div>\n\t\t</fieldset>\n\t\t\t\t<fieldset class='columns-prefs'>\n\t\t<legend class=\"screen-layout\">Layout</legend>\n\t\t\t\t\t<label class=\"columns-prefs-1\">\n\t\t\t<input type='radio' name='screen_columns' value='1' {} />\n\t\t\t1 column\t\t\t</label>\n\t\t\t\t\t<label class=\"columns-prefs-2\">\n\t\t\t<input type='radio' name='screen_columns' value='2' {} />\n\t\t\t2 columns\t\t\t</label>\n\t\t\t\t</fieldset>\n\t\t<fieldset class=\"editor-expand hidden\"><legend>Additional settings</legend><label for=\"editor-expand-toggle\"><input type=\"checkbox\" id=\"editor-expand-toggle\" checked='checked' />Enable full-height editor and distraction-free functionality.</label></fieldset>\n<input type=\"hidden\" id=\"screenoptionnonce\" name=\"screenoptionnonce\" value=\"{nonce}\" />\n</form>\n</div>",
+fn screen_options(labels: &str, columns: u8, nonce: &str, reordering: bool) -> String {
+    let page = format!(
+        "<div id=\"screen-options-wrap\" class=\"hidden\" tabindex=\"-1\" aria-label=\"Screen Options Tab\">\n<form id='adv-settings' method='post'>\n\t\t<fieldset class=\"metabox-prefs\">\n\t\t<legend>Screen elements</legend>\n\t\t<p>\n\t\t\tSome screen elements can be shown or hidden by using the checkboxes.\t\t\tExpand or collapse the elements by clicking on their headings, and arrange them by dragging their headings or by clicking on the up and down arrows.\t\t\t\t\t\t\tUse the setting below to control whether screen elements can be rearranged.\t\t\t\t\t</p>\n\t\t<div class=\"metabox-prefs-container\">\n\t\t{labels}\t\t</div>\n\t\t</fieldset>\n\t\t\t\t<fieldset class='columns-prefs'>\n\t\t<legend class=\"screen-layout\">Layout</legend>\n\t\t\t\t\t<label class=\"columns-prefs-1\">\n\t\t\t<input type='radio' name='screen_columns' value='1' {} />\n\t\t\t1 column\t\t\t</label>\n\t\t\t\t\t<label class=\"columns-prefs-2\">\n\t\t\t<input type='radio' name='screen_columns' value='2' {} />\n\t\t\t2 columns\t\t\t</label>\n\t\t\t\t</fieldset>\n\t\t<fieldset class=\"metabox-prefs additional-settings-prefs\"><legend>Additional settings</legend><input class=\"meta-box-reordering-toggle\" name=\"meta-box-reordering\" type=\"checkbox\" id=\"meta-box-reordering\" value=\"enabled\" checked='checked' /><label for=\"meta-box-reordering\">Allow screen elements to be rearranged</label><span class=\"editor-expand hidden\"><input type=\"checkbox\" id=\"editor-expand-toggle\" checked='checked' /><label for=\"editor-expand-toggle\">Enable full-height editor and distraction-free functionality.</label></span></fieldset>\n<input type=\"hidden\" id=\"screenoptionnonce\" name=\"screenoptionnonce\" value=\"{nonce}\" />\n</form>\n</div>",
         if columns == 1 {
             " checked='checked'"
         } else {
@@ -1000,6 +1005,14 @@ fn screen_options(labels: &str, columns: u8, nonce: &str) -> String {
         } else {
             ""
         },
+    );
+    if reordering {
+        return page;
+    }
+    page.replacen(
+        " value=\"enabled\" checked='checked' />",
+        " value=\"enabled\" />",
+        1,
     )
 }
 
@@ -1271,9 +1284,9 @@ impl Form<'_> {
             footer.push_str(&templates);
             data
         });
-        footer.push_str("<div id=\"local-storage-notice\" class=\"notice is-dismissible hidden\"><p class=\"local-restore\">The backup of this post in your browser is different from the version below.<button type=\"button\" class=\"button restore-backup\">Restore the backup</button></p><p class=\"help\">This will replace the current editor content with the last backup version. You can use undo and redo in the editor to get the old content back or to return to the restored version.</p></div>");
+        footer.push_str("<div class=\"notice is-dismissible hidden\" id=\"local-storage-notice\"><p class=\"local-restore\">The backup of this post in your browser is different from the version below.<button class=\"button restore-backup\" type=\"button\">Restore the backup</button></p><p class=\"help\">This will replace the current editor content with the last backup version. You can use undo and redo in the editor to get the old content back or to return to the restored version.</p></div>");
         // `_js_vars()` of the comments box's list table and the reply form's.
-        footer.push_str(&"<script>list_args = {\"class\":\"WP_Post_Comments_List_Table\",\"screen\":{\"id\":\"attachment\",\"base\":\"post\"}};</script>\n".repeat(1 + usize::from(self.commented())));
+        footer.push_str(&"<script>\nvar list_args = {\"class\":\"WP_Post_Comments_List_Table\",\"screen\":{\"id\":\"attachment\",\"base\":\"post\"}};\n</script>\n".repeat(1 + usize::from(self.commented())));
         (footer, data)
     }
 

@@ -142,6 +142,7 @@ pub fn server_block_settings(theme: &Theme) -> Value {
             };
             let value = block.get_str(field).filter(|v| !unset(v))?;
             let value = match *field {
+                "attributes" | "supports" => themed_field(theme, block, field, value),
                 "variations" => instance_descriptions(&themed_variations(theme, block, value)),
                 "description" => crate::look::block_description(&value.to_php_string())
                     .map_or_else(|| value.clone(), text),
@@ -152,6 +153,16 @@ pub fn server_block_settings(theme: &Theme) -> Value {
         (name(block), Value::Array(set.collect()))
     });
     Value::Array(blocks.collect())
+}
+
+/// The `field` (`attributes` or `supports`) of `block` as the theme's
+/// `block_type_metadata` filter leaves it, else the registry's `core`.
+fn themed_field(theme: &Theme, block: &Value, field: &str, core: &Value) -> Value {
+    let name = block.get_str("name").map(Value::to_php_string);
+    let mut changed = theme.registered("block_types").iter();
+    let own = changed.find(|(key, _)| Some(key.to_php_string()) == name);
+    own.and_then(|(_, fields)| fields.get_str(field))
+        .map_or_else(|| core.clone(), Value::clone)
 }
 
 /// The variations of `block`, those the theme changes (its template parts,
@@ -198,10 +209,11 @@ fn name(block: &Value) -> Key {
 /// `__experimentalBlockBindingsSupportedAttributes`: the attributes each
 /// registered block lets bindings set (`get_block_bindings_supported_attributes()`).
 pub fn bindings_supported_attributes() -> Value {
-    let supported: [(&[u8], &[&str]); 8] = [
+    let supported: [(&[u8], &[&str]); 9] = [
         (b"core/paragraph", &["content"]),
         (b"core/heading", &["content"]),
         (b"core/list-item", &["content"]),
+        (b"core/icon", &["icon"]),
         (b"core/image", &["id", "url", "title", "alt", "caption"]),
         (b"core/button", &["url", "text", "linkTarget", "rel"]),
         (b"core/post-date", &["datetime"]),

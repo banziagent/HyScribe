@@ -104,6 +104,28 @@ pub(crate) fn merged(attributes: Value, computed: &[(Key, Value)]) -> Value {
     Value::Array(attributes)
 }
 
+/// The script module a render callback enqueues before it renders: a
+/// cover's with a video background, and an autoplaying video's.
+pub(crate) fn view_module(
+    name: &str,
+    parsed: &[(Key, Value)],
+    computed: &[(Key, Value)],
+    content: &[u8],
+) -> Option<&'static str> {
+    match name {
+        "core/cover" => {
+            let attributes = merged(prepared(name, parsed), computed);
+            let video = matches!(
+                attributes.get_str("backgroundType"),
+                Some(Value::String(kind)) if kind == b"video" || kind == b"embed-video"
+            );
+            video.then_some(cover::VIEW_MODULE)
+        }
+        "core/video" => video::autoplays(content).then_some(video::VIEW_MODULE),
+        _ => None,
+    }
+}
+
 /// The output of `name`'s render callback, `None` for a block that renders
 /// its saved markup.
 pub(crate) fn render(
@@ -745,6 +767,24 @@ fn comments(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     block.content.to_vec()
 }
 
+/// Whether `WP_Block::render()` leaves the inner blocks of this comments
+/// block unrendered: the block type has `skip_inner_blocks`, so its callback
+/// alone decides, and it returns early or runs `comments_template()`.
+pub(crate) fn comments_skip_inner_blocks(
+    context: &Context<'_>,
+    name: &str,
+    parsed: &[(Key, Value)],
+) -> bool {
+    if !matches!(name, "core/post-comments" | "core/comments") {
+        return false;
+    }
+    let Some(post) = context.post() else {
+        return true;
+    };
+    (!comments_open(context, &post) && post.comment_count == 0)
+        || is_legacy_comments(name, &prepared(name, parsed))
+}
+
 /// The comments block that runs `comments_template()`: the old
 /// `core/post-comments`, or `core/comments` with `legacy` set.
 fn is_legacy_comments(name: &str, attributes: &Value) -> bool {
@@ -1159,8 +1199,12 @@ fn post_excerpt(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
             b"</p>",
         ]
         .concat()
+    } else if more_text.is_empty() {
+        b"</p>".to_vec()
     } else {
-        [b" ".as_slice(), &more_text, b"</p>"].concat()
+        // 7.2: the separating space only follows an excerpt.
+        let separator: &[u8] = if excerpt.is_empty() { b"" } else { b" " };
+        [separator, &more_text, b"</p>"].concat()
     };
     let content = [
         b"<p class=\"wp-block-post-excerpt__excerpt\">".as_slice(),
