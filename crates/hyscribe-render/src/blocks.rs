@@ -170,7 +170,7 @@ fn serialize_into(block: &Block, out: &mut Vec<u8>) {
 
 /// `serialize_block_attributes()`: JSON that cannot close the comment or
 /// open a tag. Attributes JSON cannot encode (an infinite float) give `''`.
-fn serialize_block_attributes(attrs: &[(Key, Value)]) -> Vec<u8> {
+pub(crate) fn serialize_block_attributes(attrs: &[(Key, Value)]) -> Vec<u8> {
     let json = json_encode_unescaped(&Value::Array(attrs.to_vec())).unwrap_or_default();
     let mut out = Vec::with_capacity(json.len());
     let mut rest = json.as_slice();
@@ -403,22 +403,22 @@ fn add_inner_block(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Void,
     Closer,
     Opener,
 }
 
 /// A block delimiter, as `WP_Block_Processor` finds one.
-struct Delimiter {
-    kind: Kind,
+pub(crate) struct Delimiter {
+    pub(crate) kind: Kind,
     /// Where the comment starts and how long it is.
-    start: usize,
+    pub(crate) start: usize,
     length: usize,
     /// `namespace/name`, the namespace `core` when it has none.
-    name: String,
+    pub(crate) name: String,
     /// Where the attributes' JSON starts and how long it is.
-    json: Option<(usize, usize)>,
+    pub(crate) json: Option<(usize, usize)>,
 }
 
 /// `[ \t\f\r\n]`.
@@ -437,7 +437,7 @@ fn is_name_byte(b: u8) -> bool {
 /// the first `-->` or `--!>`, so one that holds either in its attributes is
 /// not a delimiter. `None` at the end of the document, which includes a
 /// delimiter cut short by it.
-fn next_delimiter(doc: &[u8], from: usize) -> Option<Delimiter> {
+pub(crate) fn next_delimiter(doc: &[u8], from: usize) -> Option<Delimiter> {
     let end = doc.len();
     let at = |i: usize| doc.get(i).copied();
     let mut scan = from;

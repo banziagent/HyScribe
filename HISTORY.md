@@ -19,6 +19,13 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Admin variants over Ipsum (`ip7`) join the Themes screen, Dashboard, site editor and Site Health goldens
 - Recorded from PHP 7.2 with Ipsum active: its pages over the default install and the Theme Test Data, its theme, template, template part and block type routes, its files, the theme supports, the Search block, the comments source, and its variant of the Themes screen, the Dashboard, the site editor and Site Health
 
+## 2026-12-11: The kses HTML API sanitizer
+
+- `wp_kses()` runs WordPress 7.2's HTML API sanitizer, `wp_sanitize_html_kses()`, unless the `wp_kses_force_legacy_parser` filter returns true, as PHP 7.2 does; the legacy parser stays beside it; the filter reaches extensions through `apply_filters()`, after core's `__return_false` at priority 10
+- A new oracle, `reference/kses-modes/golden.sh`, records `wp_kses()` in both modes over the post, data, comment, biography and empty lists and two lists of its own; a new fuzz target, `kses_html_api`, checks that the sanitizer's output holds only the tags its list allows and no event handler
+- Block attribute strings inside block delimiters are sanitized again one level deeper; past eight levels a string becomes empty, where PHP would run out of stack first
+- `safecss_filter_attr()` allows 7.2's new properties: `background-clip` with its WebKit companions, `text-shadow` and the anchor positioning properties
+- The legacy parser's block attribute filtering differs from PHP 7.2 only where 7.2's rewritten block parser does
 ## 2026-12-11: The extension host on WordPress 7.2
 
 - `wp_kses_force_legacy_parser`, the 7.2 filter that picks the sanitizer, is a sensitive hook (ADR 0022 amended): an extension needs the sensitive grant to attach to it; `wp_upgrade`, `after_db_upgrade` and `wp_inline_script_attributes` reach extensions under their WordPress names

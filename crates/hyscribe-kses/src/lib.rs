@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! WordPress's escaping and sanitizing functions, ported byte for byte from
-//! WordPress 7.1.3 (`wp-includes/kses.php` and `formatting.php`) with the
+//! WordPress 7.2 (`wp-includes/kses.php` and `formatting.php`) with the
 //! default filters and a UTF-8 blog charset. PHP WordPress is the oracle:
 //! `reference/kses/golden.sh` records its output for every function.
 //!
