@@ -128,7 +128,7 @@ GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive/variations&context
 GET	/?rest_route=/wp/v2/navigation&context=edit&per_page=100&order=desc&orderby=date&status[0]=publish&status[1]=draft
 GET	/?rest_route=/wp/v2/settings
 GET	/?rest_route=/wp/v2/block-patterns/categories	hash
-GET	/?rest_route=/&_fields=description,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front
+GET	/?rest_route=/&_fields=description,generate_animated_image_subsizes,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front
 GET	/?rest_route=/wp/v2/templates/lookup&slug=front-page	hash
 GET	/?rest_route=/wp/v2/templates/lookup&slug=home	hash
 GET	/?rest_route=/wp/v2/pages/2&context=edit	hash

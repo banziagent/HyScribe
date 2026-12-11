@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The content query ability of WordPress 7.2 for reference/rest/golden.sh (method, target, flags) over
+# abilities-content.sql: statuses, authors, parents, slugs, ids, fields and pages, as a visitor
+# and each role.
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=page
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=id&input[fields][]=type&input[fields][]=status
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=date&input[fields][]=modified&input[fields][]=slug&input[fields][]=link
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=date.gmt&input[fields][]=modified.site
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=title&input[fields][]=excerpt&input[fields][]=content&input[where][status][]=publish&input[where][status][]=private
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=title.raw&input[fields][]=content.raw&input[fields][]=excerpt.raw&input[fields][]=excerpt.protected&input[fields][]=content.protected&input[where][ids][]=9801&input[where][ids][]=9806&input[where][ids][]=9803
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=author&input[where][status][]=publish
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=author.name&input[fields][]=author.slug&input[where][status][]=publish
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=author.id&input[where][status][]=publish
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=page&input[fields][]=parent&input[fields][]=title.rendered
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=parent
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=page&input[where][parent]=0&input[fields][]=parent
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=page&input[where][parent]=9807&input[fields][]=slug
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][parent]=0
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=page&input[where][slugs][]=child&input[fields][]=slug&input[fields][]=parent
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=page&input[where][slugs][]=Child&input[where][slugs][]=top-page
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][slugs][]=!!!
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][slugs][]=alpha&input[where][slugs][]=beta-private
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][ids][]=9801&input[where][ids][]=9802&input[where][ids][]=9803&input[where][ids][]=9804&input[where][ids][]=9805&input[where][ids][]=9806
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][ids][]=9807
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][ids][]=1&input[where][ids][]=9999&input[where][status][]=publish
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status][]=draft
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status][]=future
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status][]=pending
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status][]=private
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status][]=draft&input[where][status][]=private&input[where][status][]=publish
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status][]=trash
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=page&input[where][status][]=private
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][id]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][id]=702&input[where][status][]=publish&input[where][status][]=draft
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][id]=999
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][id]=9998
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][slug]=admin
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][slug]=author
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][slug]=subscriber
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][slug]=nobody
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][slug]=editor&input[where][status][]=private
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][id]=1&input[where][author][slug]=editor
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][id]=701&input[where][author][slug]=editor&input[where][status][]=private
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author]=
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][author][]=
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[pagination][per_page]=2
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[pagination][per_page]=2&input[pagination][page]=2&input[fields][]=id
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[pagination][per_page]=2&input[pagination][page]=99
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[pagination][per_page]=100&input[fields][]=id
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[pagination][per_page]=101
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[pagination][page]=0
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][ids][]=9801&input[pagination][per_page]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=nope
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=attachment
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where]=post
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][]=
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[fields][]=id
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[extra]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][extra]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][ids]=
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][ids][]=0
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][ids][]=1&input[where][ids][]=1
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=nope
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[fields][]=id&input[fields][]=id
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status][]=publish&input[where][status][]=publish
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][status]=publish
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][ids]=9801
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&input[where][slugs]=alpha
+POST	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run	json	{"input":{"where":{"type":"post"}}}
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&_fields=items.id
+GET	/?rest_route=/wp-abilities/v1/abilities/core/content-query/run&input[where][type]=post&_envelope
