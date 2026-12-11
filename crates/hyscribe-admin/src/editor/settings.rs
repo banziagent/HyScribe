@@ -111,7 +111,10 @@ fn defaults(site: &dyn PostsSite) -> Settings {
         ),
         (
             "defaultEditorStyles",
-            list([object(vec![("css", Value::String(DEFAULT_EDITOR_STYLES.as_bytes().to_vec()))])]),
+            list([object(vec![(
+                "css",
+                Value::String(DEFAULT_EDITOR_STYLES.as_bytes().to_vec()),
+            )])]),
         ),
         ("blockCategories", block_categories()),
         ("isRTL", Value::Bool(false)),
