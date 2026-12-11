@@ -56,6 +56,9 @@ $attrs = array(
 	'{"layout":{"type":"constrained"},"style":{"@mobile":{"aspectRatio":"1/1"},"@tablet":{"columns":2,"imageCrop":true}}}',
 	'{"style":{"@mobile":{"columns":1},"@tablet":{"columns":4}}}',
 	'{"style":{"@mobile":{"columns":9},"@tablet":{"columns":"3"}}}',
+	'{"style":{"@mobile":{"columns":8},"@tablet":{"columns":0}}}',
+	'{"style":{"@mobile":{"aspectRatio":"/9"},"@tablet":{"aspectRatio":"x"}}}',
+	'{"style":{"@mobile":{"aspectRatio":"16 /"},"@tablet":{"aspectRatio":"3/4/5"}}}',
 	'{"style":{"@mobile":{"imageCrop":true},"@tablet":{"imageCrop":false}}}',
 	'{"style":{"@mobile":{"imageCrop":"yes","columns":2,"aspectRatio":"3/2"},"spacing":{"blockGap":"2px"}}}',
 );
