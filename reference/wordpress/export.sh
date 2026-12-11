@@ -24,6 +24,7 @@
 #   wordpress/wp-includes/dependencies.json         the styles and scripts load-styles.php and load-scripts.php serve
 #   wordpress/wp-includes/registry.json             the styles and scripts an admin request registers, with placeholders for its URLs and nonces
 #   wordpress/wp-includes/icons.json                the registered icons' sanitized SVG
+#   wordpress/wp-includes/icon-library.json         the icon collections (label, description, public) and each registered icon's label, collection and keywords
 #   wordpress/wp-includes/blocks/<name>/*.min.css   core block styles (LTR)
 #   wordpress/wp-includes/css/dist/block-library/*.min.css
 #   wordpress/wp-includes/css/wp-block-template-skip-link.min.css
@@ -67,6 +68,9 @@ mkdir -p "$OUT"
 # The MIME types a visitor may upload, which Atom enclosures are checked
 # against.
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $out = array(); foreach ( WP_Icons_Registry::get_instance()->get_registered_icons() as $icon ) { $out[ $icon["name"] ] = $icon["content"]; } ksort( $out ); echo wp_json_encode( $out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );' > "$OUT/wp-includes/icons.json"
+# The icon collections and what each icon carries besides its SVG: its label,
+# collection and keywords, in registration order.
+"$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $collections = array(); foreach ( WP_Icon_Collections_Registry::get_instance()->get_all_registered() as $slug => $collection ) { $collections[ $slug ] = $collection; } $icons = array(); foreach ( WP_Icons_Registry::get_instance()->get_registered_icons() as $icon ) { $icons[] = array( "name" => $icon["name"], "label" => $icon["label"], "collection" => $icon["collection"], "keywords" => $icon["keywords"] ?? array() ); } echo wp_json_encode( array( "collections" => $collections, "icons" => $icons ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT );' > "$OUT/wp-includes/icon-library.json"
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 0 ); echo wp_json_encode( get_allowed_mime_types(), JSON_UNESCAPED_SLASHES ), "\n";' > "$OUT/wp-includes/mime-types.json"
 # wp_get_mime_types(): each extension pattern and its type, which uploads
 # are checked and named against.
