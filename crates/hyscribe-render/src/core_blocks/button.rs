@@ -125,7 +125,7 @@ fn background(block: &Block<'_>, tag: &[u8]) -> Option<Vec<u8>> {
             continue;
         }
         let existing = match tags.get_attribute(b"style") {
-            Some(Attribute::Value(style)) if !style.is_empty() => style,
+            Some(Attribute::Value(style)) => style,
             _ => Vec::new(),
         };
         let separator: &[u8] = if existing.is_empty() || existing.ends_with(b";") {
