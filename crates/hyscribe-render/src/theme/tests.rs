@@ -557,7 +557,7 @@ fn a_child_theme_enqueues_its_parent_s_stylesheet() {
         "http://h/wp-content/themes/twentytwentyfive/style.css"
     );
     // A theme that is not a child has its stylesheet at its own URL.
-    assert_eq!(five.styles[0].theme, DEFAULT);
+    assert_eq!(five.styles[0].theme, "twentytwentyfive");
 }
 
 /// The child's own files are served at its URL, and the parent's are not.

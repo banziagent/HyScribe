@@ -459,7 +459,12 @@ impl Renderer<'_> {
                 let parsed = block.attrs.as_deref().unwrap_or_default();
                 let overrides = self.pattern_overrides.as_ref();
                 let computed = computed_attributes(&self.context, block, overrides);
-                let (mut content, mut inner_blocks) = self.saved_markup_at(block);
+                let (mut content, mut inner_blocks) =
+                    if core_blocks::comments_skip_inner_blocks(&self.context, name, parsed) {
+                        (Vec::new(), Vec::new())
+                    } else {
+                        self.saved_markup_at(block)
+                    };
                 if !content.is_empty() {
                     for (attribute, value) in &computed {
                         let replaced = replace_html(
