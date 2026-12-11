@@ -202,10 +202,13 @@ fn add_rule(
     });
 }
 
+/// A style and the selector its feature has, if any.
+type Group = (Option<String>, Vec<(Key, Value)>);
+
 /// `wp_get_state_style_groups()`: the style split by the selector each
 /// feature has in the block's `selectors`.
 fn style_groups(state_style: &Value, selectors: &Value) -> Vec<(Option<String>, Value)> {
-    let mut groups: Vec<(Option<String>, Vec<(Key, Value)>)> = Vec::new();
+    let mut groups: Vec<Group> = Vec::new();
     let mut add = |selector: Option<String>, style: Vec<(Key, Value)>| {
         let same = |known: &Option<String>| {
             known.clone().unwrap_or_default() == selector.clone().unwrap_or_default()
@@ -347,8 +350,7 @@ fn selector_ancestor(selector: &str, block_name: &str) -> String {
     }
     let combinators = b" \t\n\r\x0c>+~";
     let (mut ancestor, mut next, mut depth, mut at) = (0, Vec::new(), 0, 0);
-    while at < bytes.len() {
-        let byte = bytes[at];
+    while let Some(&byte) = bytes.get(at) {
         if byte == b'(' || byte == b'[' {
             depth += 1;
         } else if (byte == b')' || byte == b']') && depth > 0 {
@@ -357,8 +359,9 @@ fn selector_ancestor(selector: &str, block_name: &str) -> String {
             if ancestor > 0 {
                 break;
             }
-            let run = bytes[at..]
+            let run = bytes
                 .iter()
+                .skip(at)
                 .take_while(|b| combinators.contains(b))
                 .count();
             ancestor = at + run;
@@ -470,7 +473,7 @@ fn state_rules(
     rules
 }
 
-fn nonempty_array<'a>(value: Option<&'a Value>) -> Option<&'a Value> {
+fn nonempty_array(value: Option<&Value>) -> Option<&Value> {
     value.filter(|v| matches!(v, Value::Array(entries) if !entries.is_empty()))
 }
 
