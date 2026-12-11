@@ -4,7 +4,8 @@
 //! any bytes, over the post list or one that also allows templates, special
 //! atomic elements, SVG and MathML; read again by the tag processor, its
 //! output holds no tag the list leaves out and no event handler attribute.
-//! The first byte picks the list.
+//! The first byte picks the list. Seeds: `crates/hyscribe-render/tests/hostile/kses`,
+//! block attributes nested deep in arrays and delimiters.
 
 #![no_main]
 
