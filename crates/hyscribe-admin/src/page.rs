@@ -130,7 +130,7 @@ pub trait PageSite: BarSite + Urls {
 
 /// Whether the site's active theme is one of the embedded block themes, and
 /// not one it does not have, which is classic.
-pub(crate) fn has_block_theme(site: &dyn PageSite) -> bool {
+pub fn has_block_theme(site: &dyn PageSite) -> bool {
     site.stylesheet() == site.active_theme().slug()
 }
 
@@ -586,9 +586,9 @@ fn enqueue(
     let secure_site = Urls::site_url(site).starts_with("https://");
     // `wp_set_client_side_media_processing_flag()`, `admin_init`'s: in a
     // secure context, and under isolation for Chromium 137 and later.
-    if secure_site || localhost(page.origin) {
+    if crate::isolation::client_side_media(secure_site, page.origin) {
         let mut flags = vec!["window.__clientSideMediaProcessing = true;".to_string()];
-        if chromium_version(browser.user_agent).is_some_and(|version| version >= 137) {
+        if crate::isolation::supported(browser.user_agent) {
             flags.push("window.__documentIsolationPolicy = true;".into());
         }
         assets.set_script_data("wp-block-editor", "before", list(flags));
@@ -665,7 +665,7 @@ fn enqueue(
 }
 
 /// The host of `origin` is `localhost` or under it, a secure context.
-fn localhost(origin: &str) -> bool {
+pub(crate) fn localhost(origin: &str) -> bool {
     let host = origin.rsplit("//").next().unwrap_or_default();
     let host = host.to_ascii_lowercase();
     // `strtok( $host, ':' )` skips the separators before its token.

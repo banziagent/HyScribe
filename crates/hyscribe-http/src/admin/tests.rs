@@ -3021,7 +3021,7 @@ async fn the_permalinks_screen_refreshes_the_rules() {
     assert_eq!(rules().await, "");
     let viewed = send(&site, "GET", permalinks, &cookies, None).await;
     assert_eq!(viewed.status(), StatusCode::OK);
-    assert!(rules().await.starts_with("a:94:{"));
+    assert!(rules().await.starts_with("a:92:{"));
 }
 
 /// `page` from the heading of section `id` to its table's end.
@@ -3128,6 +3128,7 @@ async fn the_site_health_info_tab_shows_the_page_cache() {
 mod clean_urls;
 mod comment_saves;
 mod folder;
+mod isolation;
 mod list_search;
 mod passwords;
 mod revisions;
