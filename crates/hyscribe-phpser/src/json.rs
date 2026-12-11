@@ -53,7 +53,22 @@ impl JsonError {
 
 /// [`json_decode`], or the error PHP's scanner and parser stop at first.
 pub fn json_decode_checked(json: &[u8]) -> Result<Value, JsonError> {
-    let mut parser = Parser { src: json, pos: 0 };
+    decode_with(json, false)
+}
+
+/// `json_decode( $json, null, 512, JSON_OBJECT_AS_ARRAY | JSON_INVALID_UTF8_SUBSTITUTE )`:
+/// as [`json_decode_checked`], a byte of a string that is not part of a valid
+/// UTF-8 sequence becoming U+FFFD, each byte on its own.
+pub fn json_decode_substituting(json: &[u8]) -> Result<Value, JsonError> {
+    decode_with(json, true)
+}
+
+fn decode_with(json: &[u8], substitute: bool) -> Result<Value, JsonError> {
+    let mut parser = Parser {
+        src: json,
+        pos: 0,
+        substitute,
+    };
     parser.whitespace();
     let value = parser.value(0)?;
     parser.whitespace();
@@ -70,6 +85,8 @@ type Parsed<T> = Result<T, JsonError>;
 struct Parser<'a> {
     src: &'a [u8],
     pos: usize,
+    /// `JSON_INVALID_UTF8_SUBSTITUTE`.
+    substitute: bool,
 }
 
 impl Parser<'_> {
@@ -269,12 +286,17 @@ impl Parser<'_> {
                     0
                 }
                 ..0x20 => return Err(JsonError::CTRL_CHAR),
-                _ => {
-                    let sequence = utf8_sequence(rest.get(i..).unwrap_or_default());
-                    let sequence = sequence.ok_or(JsonError::UTF8)?;
-                    out.extend_from_slice(sequence);
-                    sequence.len() - 1
-                }
+                _ => match utf8_sequence(rest.get(i..).unwrap_or_default()) {
+                    Some(sequence) => {
+                        out.extend_from_slice(sequence);
+                        sequence.len() - 1
+                    }
+                    None if self.substitute => {
+                        out.extend_from_slice("\u{fffd}".as_bytes());
+                        0
+                    }
+                    None => return Err(JsonError::UTF8),
+                },
             };
             for _ in 0..skip {
                 bytes.next();

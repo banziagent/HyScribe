@@ -3,6 +3,7 @@
 //! `get_the_excerpt()`: a post's hand-written excerpt, or the one
 //! `wp_trim_excerpt()` makes from its content.
 
+use hyscribe_html::{TagProcessor, TextClass};
 use hyscribe_kses::wp_strip_all_tags;
 use hyscribe_model::Post;
 use hyscribe_phpser::{Value, php_trim};
@@ -21,12 +22,13 @@ use crate::theme::Theme;
 
 /// The blocks whose markup an excerpt keeps (`null` is HTML between
 /// blocks), and those it looks inside.
-const INNER_BLOCKS: [Option<&str>; 12] = [
+const INNER_BLOCKS: [Option<&str>; 13] = [
     None,
     Some("core/freeform"),
     Some("core/heading"),
     Some("core/html"),
     Some("core/list"),
+    Some("core/list-item"),
     Some("core/media-text"),
     Some("core/paragraph"),
     Some("core/preformatted"),
@@ -35,7 +37,7 @@ const INNER_BLOCKS: [Option<&str>; 12] = [
     Some("core/table"),
     Some("core/verse"),
 ];
-const WRAPPER_BLOCKS: [&str; 3] = ["core/columns", "core/column", "core/group"];
+const WRAPPER_BLOCKS: [&str; 4] = ["core/columns", "core/column", "core/group", "core/list"];
 
 /// `excerpt_length` and `excerpt_more`.
 pub(crate) const EXCERPT_LENGTH: i64 = 55;
@@ -160,66 +162,92 @@ pub(crate) fn visible(block: &Block) -> bool {
     visibility != Some(&Value::Bool(false))
 }
 
-/// `excerpt_remove_footnotes()`: footnote markers go, as
-/// `_<sup data-fn="[^"]+" class="[^"]+">\s*<a href="[^"]+" id="[^"]+">\d+</a>\s*</sup>_`
-/// matches them.
+/// `excerpt_remove_footnotes()`: footnote markers go, found token by token as
+/// `<sup data-fn class>`, optional whitespace, `<a href id>` holding only
+/// digits, optional whitespace and `</sup>`.
 fn excerpt_remove_footnotes(content: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(content.len());
-    let mut at = 0;
-    while let Some(rest) = content.get(at..).filter(|r| !r.is_empty()) {
-        if let Some(len) = footnote(rest) {
-            at += len
-        } else {
-            out.extend(rest.get(..1).unwrap_or_default());
-            at += 1;
-        }
+    if !contains(content, b"data-fn") {
+        return content.to_vec();
     }
+    let mut p = TagProcessor::new(content);
+    let mut out = Vec::new();
+    let mut at = 0;
+    let mut reprocess = false;
+    while reprocess || p.next_token() {
+        reprocess = false;
+        // The `<sup data-fn="..." class="...">` opening tag.
+        if p.is_tag_closer()
+            || p.get_tag().as_deref() != Some(b"SUP")
+            || p.get_attribute(b"data-fn").is_none()
+            || p.get_attribute(b"class").is_none()
+        {
+            continue;
+        }
+        let opening = p.token_start().unwrap_or_default();
+        if !p.next_token() {
+            break;
+        }
+        if !skip_whitespace(&mut p) {
+            reprocess = true;
+            continue;
+        }
+        // The `<a href="..." id="...">` opening tag, an all-digit text node
+        // and `</a>`.
+        if p.is_tag_closer()
+            || p.get_token_name().as_deref() != Some(b"A")
+            || p.get_attribute(b"href").is_none()
+            || p.get_attribute(b"id").is_none()
+        {
+            reprocess = true;
+            continue;
+        }
+        if !p.next_token() || p.get_token_name().as_deref() != Some(b"#text") {
+            reprocess = true;
+            continue;
+        }
+        let number = p.get_modifiable_text();
+        if number.is_empty() || !number.iter().all(u8::is_ascii_digit) {
+            reprocess = true;
+            continue;
+        }
+        if !p.next_token() || p.get_token_name().as_deref() != Some(b"A") || !p.is_tag_closer() {
+            reprocess = true;
+            continue;
+        }
+        if !p.next_token() {
+            break;
+        }
+        if !skip_whitespace(&mut p) {
+            reprocess = true;
+            continue;
+        }
+        // The `</sup>` closing tag.
+        if p.get_token_name().as_deref() != Some(b"SUP") || !p.is_tag_closer() {
+            reprocess = true;
+            continue;
+        }
+        out.extend(content.get(at..opening).unwrap_or_default());
+        at = p.parsed_up_to();
+    }
+    if at == 0 {
+        return content.to_vec();
+    }
+    out.extend(content.get(at..).unwrap_or_default());
     out
 }
 
-/// One part of the footnote pattern.
-enum Part {
-    Text(&'static [u8]),
-    /// `[^"]+`
-    Value,
-    /// `\s*`
-    Space,
-    /// `\d*`
-    Digits,
-}
-
-const FOOTNOTE: [Part; 15] = [
-    Part::Text(b"<sup data-fn=\""),
-    Part::Value,
-    Part::Text(b"\" class=\""),
-    Part::Value,
-    Part::Text(b"\">"),
-    Part::Space,
-    Part::Text(b"<a href=\""),
-    Part::Value,
-    Part::Text(b"\" id=\""),
-    Part::Value,
-    Part::Text(b"\">"),
-    Part::Digits,
-    Part::Text(b"</a>"),
-    Part::Space,
-    Part::Text(b"</sup>"),
-];
-
-/// The length of a footnote marker at the start of `text`.
-fn footnote(text: &[u8]) -> Option<usize> {
-    FOOTNOTE.iter().try_fold(0, |at, part| {
-        let rest = text.get(at..).unwrap_or_default();
-        let run = |matches: fn(&u8) -> bool| rest.iter().take_while(|b| matches(b)).count();
-        let len = match part {
-            Part::Text(literal) => rest.starts_with(literal).then_some(literal.len()),
-            Part::Value => Some(run(|b| *b != b'"')).filter(|&n| n > 0),
-            Part::Space => Some(run(|b| b.is_ascii_whitespace() || *b == b'\x0b')),
-            // `\d+`, though an empty marker strips to nothing all the same.
-            Part::Digits => Some(run(u8::is_ascii_digit)),
-        }?;
-        Some(at + len)
-    })
+/// Past a whitespace-only text node, if the token is one; `false` when it is
+/// a text node of anything else.
+fn skip_whitespace(p: &mut TagProcessor) -> bool {
+    if p.get_token_name().as_deref() != Some(b"#text") {
+        return true;
+    }
+    p.subdivide_text_appropriately();
+    if p.text_class() != TextClass::Whitespace {
+        return false;
+    }
+    p.next_token();
+    true
 }
 
 /// `wp_trim_words( $text, $num_words, $more )` for a language that counts
