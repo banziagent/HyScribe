@@ -3238,7 +3238,7 @@ async fn random_content_matches_php() {
     }
     assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
     assert!(redirects > 200);
-    assert_eq!(golden.lines().count(), 658);
+    assert_eq!(golden.lines().count(), 812);
 }
 
 /// A random content request never leaves the site: whatever the search or

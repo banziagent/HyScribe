@@ -182,7 +182,12 @@ pub(crate) fn sample_ids(max: u64) -> Option<Vec<u64>> {
     }
     let mut ids = Vec::new();
     let top = i64::try_from(max).unwrap_or(i64::MAX);
-    while ids.len() < usize::try_from(SAMPLE).unwrap_or(50) {
+    // Draws met again are made anew, a thousand at most: with 51 IDs and
+    // 50 to find, 180 are needed on average.
+    for _ in 0..1000 {
+        if ids.len() >= usize::try_from(SAMPLE).unwrap_or(50) {
+            break;
+        }
         let id = u64::try_from(hyscribe_auth::wp_rand(1, top).ok()?).unwrap_or(1);
         if !ids.contains(&id) {
             ids.push(id);
@@ -237,21 +242,22 @@ async fn search(
     let links = site.permalinks();
     let parsed = matched(site, original).await?;
     let mut requested = String::new();
-    if !parsed.request.is_empty() {
+    // `$this->request` is only set where there are rewrite rules.
+    let request = if site.rewriter.is_empty() { "" } else { &parsed.request };
+    if !request.is_empty() {
         // Bytes a redirect cannot carry are encoded, not decoded first.
         let mut path = String::new();
-        for byte in parsed.request.bytes() {
+        for byte in request.bytes() {
             if byte.is_ascii_alphanumeric() || b"-._~+%/".contains(&byte) {
                 path.push(char::from(byte));
             } else {
-                path.push_str(&lossy(&urlencode_raw(byte)));
+                path.push_str(&format!("%{byte:02X}"));
             }
         }
         requested = links.trailing(&path);
-        let root = links.root();
-        if !root.is_empty() && !requested.starts_with(root) {
-            requested = format!("{root}{requested}");
-        }
+        // PATHINFO permalinks are prefixed by the index file, which the
+        // request leaves out.
+        requested = format!("{}{requested}", links.root());
     }
     let get = parse_str(original.query().unwrap_or_default().as_bytes());
     let mut args = get.as_array().map(<[_]>::to_vec).unwrap_or_default();
@@ -292,11 +298,6 @@ async fn search(
     Ok(Some(Outcome::Answered(response.into_response())))
 }
 
-/// `urlencode()` of one byte.
-fn urlencode_raw(byte: u8) -> Vec<u8> {
-    format!("%{byte:02X}").into_bytes()
-}
-
 /// `urlencode_query_args()`: the names and values URL-encoded, the arrays
 /// through; what is neither text nor an array is dropped.
 fn encoded(args: &[(Key, Value)]) -> Vec<(Key, Value)> {
@@ -306,9 +307,6 @@ fn encoded(args: &[(Key, Value)]) -> Vec<(Key, Value)> {
             let value = match value {
                 Value::Array(items) => Value::Array(encoded(items)),
                 Value::String(text) => Value::String(urlencode(text)),
-                Value::Int(_) | Value::Float(_) | Value::Bool(_) => {
-                    Value::String(urlencode(&value.to_php_string()))
-                }
                 _ => return None,
             };
             Some((key, value))

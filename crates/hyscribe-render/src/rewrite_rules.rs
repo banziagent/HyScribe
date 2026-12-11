@@ -698,6 +698,21 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_page_is_found_through_its_parents() {
+        let mut parent = post("page", "publish");
+        (parent.id, parent.name) = (1, "parent".into());
+        let mut child = post("page", "publish");
+        (child.id, child.parent, child.name) = (2, 1, "child".into());
+        let mut stray = post("page", "publish");
+        (stray.id, stray.parent, stray.name) = (3, 9, "child".into());
+        let pages = [stray.clone(), child.clone(), parent.clone()];
+        assert_eq!(page_by_path(&page_path("parent/child"), &pages), Some(&child));
+        assert_eq!(page_by_path(&page_path("parent"), &pages), Some(&parent));
+        assert_eq!(page_by_path(&page_path("other/child"), &pages), None);
+        assert_eq!(page_by_path(&page_path("child"), &[child, stray]), None);
+    }
+
+    #[test]
     fn a_page_is_found_by_the_type_asked() {
         let mut page = post("page", "publish");
         page.name = "random".into();

@@ -36,7 +36,7 @@ PATHS=(
   /random/author/nobody/ /random/type/aside/ /random/type/standard/ /random/page/2/ /random/feed/ /random/hello-world/
   '/random/?s=hello' '/random/?s=hello&x=1' '/random/category/uncategorized/?s=hello' '/random/?s=' '/random/?s[]=a' '/random/?post_type=attachment' '/random/category/uncategorized/?post_type=attachment' '/random/?post_type=page'
   '/search/hello/?random=1' '/search/hello+world/?random=1' '/search/caf%C3%A9/?random=1' '/search/a%20b/page/2/?random=1' '/index.php/search/hello/?random=1'
-  '/index.php/search/caf%C3%A9/?random=1' '/index.php/random/' '/search/hello/?random=1&s=x'
+  '/index.php/search/caf%C3%A9/?random=1' '/index.php/random/' '/search/hello/?random=1&s=x' '/random/category/uncategorized/?s=hello&category_name=news' '/random/tag/foo/?s=a&tag=bar'
   '/?random=1' '/?random=1&s=hello' '/?random=1&s=hello&paged=2' '/?random=1&cat=1' '/?random=1&cat=99' '/?random=1&author=1'
   '/?random=1&tag=nope' '/?random=1&category_name=uncategorized' '/?random=1&post_type=page' '/?random=1&post_type=attachment'
   '/?random=1&p=1' '/?random=1&name=hello-world' '/?random=1&page_id=2' '/?random=1&pagename=sample-page' '/?random=1&feed=rss2'
