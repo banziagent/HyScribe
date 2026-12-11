@@ -245,6 +245,12 @@ impl GlobalStyles {
         php::get(self.settings(), path)
     }
 
+    /// `WP_Theme_JSON::get_viewport_media_queries( $settings['viewport'] )`:
+    /// each viewport state and its media query.
+    pub fn viewport_media_queries(&self) -> Vec<(String, String)> {
+        viewport::media_queries(self.setting(&["viewport"]))
+    }
+
     /// A global style, e.g. `["spacing", "blockGap"]`.
     pub fn style(&self, path: &[&str]) -> Option<&Value> {
         php::get(self.styles(), path)

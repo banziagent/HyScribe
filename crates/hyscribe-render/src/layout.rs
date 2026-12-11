@@ -24,7 +24,7 @@ pub(crate) struct Rule {
     pub(crate) group: Option<String>,
 }
 
-fn rule(selector: String, declarations: &[(&str, Value)]) -> Rule {
+pub(crate) fn rule(selector: String, declarations: &[(&str, Value)]) -> Rule {
     Rule {
         selector,
         declarations: declarations
@@ -49,7 +49,7 @@ fn second_part<'a>(text: &'a [u8], delimiter: &[u8]) -> Option<&'a [u8]> {
     )
 }
 
-fn string(text: impl Into<Vec<u8>>) -> Value {
+pub(crate) fn string(text: impl Into<Vec<u8>>) -> Value {
     Value::String(text.into())
 }
 

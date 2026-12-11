@@ -53,6 +53,7 @@ pub mod outbound;
 mod pages;
 pub mod permalinks;
 mod playlist;
+mod position;
 pub mod post;
 mod query_loop;
 mod query_pagination;
