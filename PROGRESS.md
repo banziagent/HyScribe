@@ -10,7 +10,7 @@ Last updated: 2026-12-11
 
 **MP4 and QuickTime uploads (2026-12-05).** Fragmented movies, compressed movies (`cmov`, read by HyScribe's own inflater on zlib's rules) and the metadata keys and numbered items of iPhone and Android recordings now read as getID3 reads them, matched to PHP on 52 more sample files (ADR 0020 amendment); HEIF, `gps `, `ID32` and the other cases that ADR lists still answer 501.
 
-**WordPress 7.2 block supports (2026-12-11).** Text shadow presets, background clip, the label element and its input states, 7.2's string only style engine and gap rules are in theme.json, the style engine and the layout support; position, per-state and custom CSS supports are not built yet.
+**WordPress 7.2 block supports (2026-12-11).** Text shadow presets, background clip, the label element and its input states, 7.2's string only style engine and gap rules are in theme.json, the style engine and the layout support; the position (sticky and fixed, per viewport state), custom CSS (per block class and inline styles) and per-state (pseudo-class and viewport rules with the text clip and border fallbacks) supports are built, each against an oracle of its own. Not built: stripping a block's custom CSS when saving without the capability.
 
 **Known limits.** plugins that need their own arbitrary SQL beyond those grants, signed macOS archives and an external security audit.
 

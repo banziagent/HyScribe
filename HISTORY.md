@@ -8,6 +8,8 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The style engine takes string values only, preset leaves with a non-scalar slug are dropped when sanitizing, and a variation partial's `blockTypes` decide its pseudo-class keys
 - Alignment rules use `margin-left` and `margin-right`, a block gap with one side set gives the missing side `0`, and the layout support rejects non-string gaps except zero
 - The typography support serializes the text shadow, and the colors support leaves out `has-background` for a color clipped to the text
+- The position support (sticky and fixed rules for the default and viewport states, with a unique container class), the custom CSS support (a class per block, rules in the `wp-block-custom-css` style) and the block states support (`wp-states-<hash>` rules for pseudo-classes and viewport states, always `!important`, with border style, background image, dimension and text clip fallbacks) render as PHP does; the kses list allows `background-clip` and its vendor prefixed forms
+- A variation's custom CSS, and that of its breakpoints, follows the block's `css` selector under the variation's class
 - The theme.json, layout, supports, core block and gallery goldens were recorded again from 7.2 with Twenty Twenty-Five
 
 ## 2026-12-11: WordPress 7.2 data and assets

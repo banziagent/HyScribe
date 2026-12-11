@@ -923,12 +923,7 @@ impl Tree<'_> {
             rules.push_str(&self.variation_rules(meta));
         }
         if let Some(css) = php::get(&node, &["css"]).filter(|c| php::isset(Some(c)) && !is_root) {
-            let custom = meta.selectors.as_ref().and_then(|s| php::get(s, &["css"]));
-            let custom = match custom {
-                Some(Value::Array(_)) => custom.and_then(|c| php::get(c, &["root"])),
-                other => other,
-            };
-            let css_selector = custom.and_then(as_str).unwrap_or(&selector);
+            let css_selector = css_feature_selector(meta).unwrap_or(&selector);
             if !php::empty(Some(css)) {
                 rules.push_str(&nest_custom_value(css, css_selector));
             }
@@ -960,7 +955,10 @@ impl Tree<'_> {
             }
             let mut css = self.variation_layout(meta, variation, &node);
             if let Some(custom) = php::get(&node, &["css"]).filter(|c| php::isset(Some(c))) {
-                css.push_str(&nest_custom_value(custom, &variation.selector));
+                css.push_str(&nest_custom_value(
+                    custom,
+                    &variation_css_selector(meta, variation),
+                ));
             }
             for (state, media) in &self.media_queries() {
                 let Some(state_node) = php::get(&node, &[state]).filter(|n| php::isset(Some(n)))
@@ -1024,7 +1022,10 @@ impl Tree<'_> {
             pseudo_rules.push(rule(&pseudo_selector, &list));
         }
         if let Some(custom) = php::get(node, &["css"]).filter(|c| php::isset(Some(c))) {
-            rules.push(nest_custom_value(custom, &variation.selector));
+            rules.push(nest_custom_value(
+                custom,
+                &variation_css_selector(meta, variation),
+            ));
         }
         let layout = self.variation_layout(meta, variation, node);
         if !layout.is_empty() {
@@ -1558,6 +1559,25 @@ fn scope_node(scope: &str, node: &mut StyleNode) {
 
 /// `get_block_style_variation_feature_selector()`: a feature selector of
 /// the scoped block with the scope taken off, made a variation selector.
+/// The block's `css` feature selector (`selectors.css`, or its `root`).
+fn css_feature_selector(meta: &StyleNode) -> Option<&str> {
+    let custom = meta.selectors.as_ref().and_then(|s| php::get(s, &["css"]));
+    match custom {
+        Some(Value::Array(_)) => custom.and_then(|c| php::get(c, &["root"])),
+        other => other,
+    }
+    .and_then(as_str)
+}
+
+/// Where a variation's custom CSS goes: its `css` feature selector under
+/// the variation's class, else the variation's own selector.
+fn variation_css_selector(meta: &StyleNode, variation: &Variation) -> String {
+    css_feature_selector(meta).map_or_else(
+        || variation.selector.clone(),
+        |selector| variation_feature_selector(variation, selector),
+    )
+}
+
 fn variation_feature_selector(variation: &Variation, feature_selector: &str) -> String {
     let prefix = format!(".is-style-{} ", variation.name);
     let parts: Vec<String> = selector::split(feature_selector)
