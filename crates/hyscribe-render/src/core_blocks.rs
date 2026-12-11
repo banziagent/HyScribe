@@ -853,6 +853,7 @@ fn post_navigation_link(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
         _ => return Vec::new(),
     };
     let mut classes = [&b"post-navigation-link-"[..], &kind].concat();
+    let mut extra_style = Vec::new();
     if let Some(align) = block.attribute("textAlign") {
         classes.extend_from_slice(b" has-text-align-");
         classes.extend(align.to_php_string());
@@ -924,8 +925,22 @@ fn post_navigation_link(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
         .filter(|v| !v.is_empty())
         .map(Value::to_php_string);
     let content = adjacent_post_link(context, &format, &link, previous, taxonomy.as_deref());
+    // Without an adjacent post the wrapper stays, with none of the styles.
+    if !content.is_empty() {
+        let (class, style) = post_navigation_link::support_styles(block);
+        if !class.is_empty() {
+            classes.push(b' ');
+            classes.extend(class.into_bytes());
+        }
+        extra_style = style;
+    }
+    let extra = [
+        ("class", Value::String(classes)),
+        ("style", Value::String(extra_style)),
+    ];
+    let wrapper = get_block_wrapper_attributes(block.name, block.parsed, &extra, &context.theme.global);
     [
-        format!("<div {}>", block.wrapper(context, &classes)).as_bytes(),
+        format!("<div {wrapper}>").as_bytes(),
         &content,
         b"</div>",
     ]
@@ -1159,8 +1174,12 @@ fn post_excerpt(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
             b"</p>",
         ]
         .concat()
+    } else if more_text.is_empty() {
+        b"</p>".to_vec()
     } else {
-        [b" ".as_slice(), &more_text, b"</p>"].concat()
+        // No space before a more link that has no excerpt to follow.
+        let separator: &[u8] = if excerpt.is_empty() { b"" } else { b" " };
+        [separator, &more_text, b"</p>"].concat()
     };
     let content = [
         b"<p class=\"wp-block-post-excerpt__excerpt\">".as_slice(),
@@ -1799,6 +1818,7 @@ mod image;
 mod latest_comments;
 mod legacy_comments;
 mod loginout;
+mod post_navigation_link;
 mod site_logo;
 pub(crate) use site_logo::{custom_logo, logo};
 pub(crate) mod tag_cloud;

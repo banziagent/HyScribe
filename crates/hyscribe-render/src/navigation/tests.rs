@@ -119,12 +119,13 @@ fn matches_php() {
     let mut failures = Vec::new();
     for line in golden.lines() {
         let fields: Vec<_> = line.split('\t').collect();
-        let (markup, counter, queried, pages, php) = (
+        let (markup, counter, queried, pages, php, php_css) = (
             unhex(fields[0]),
             fields[1],
             fields[2],
             fields[3],
             unhex(fields[4]),
+            unhex(fields[5]),
         );
         let mut request = Request::default();
         if let Some((kind, id)) = queried.split_once(':') {
@@ -159,12 +160,14 @@ fn matches_php() {
         let mut renderer = Renderer::new(&theme, site, &request);
         renderer.unique_id = counter.parse().unwrap();
         let ours = renderer.render(&markup);
-        if ours != php {
+        let css = crate::layout::stylesheet(&renderer.assets.rules);
+        if ours != php || css.as_bytes() != php_css {
             failures.push(format!(
-                "{}\n  php:  {}\n  ours: {}",
+                "{}\n  php:  {}\n  ours: {}\n  php css:  {}\n  ours css: {css}",
                 String::from_utf8_lossy(&markup),
                 String::from_utf8_lossy(&php),
-                String::from_utf8_lossy(&ours)
+                String::from_utf8_lossy(&ours),
+                String::from_utf8_lossy(&php_css)
             ));
         }
     }

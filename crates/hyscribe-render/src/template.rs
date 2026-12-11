@@ -562,7 +562,8 @@ impl Renderer<'_> {
         let html = if hidden { Vec::new() } else { html };
         let html = variation_class(html, block);
         let html = self.custom_css_class(block, html);
-        self.states(block, html)
+        let html = self.states(block, html);
+        self.navigation_containers(block, html)
     }
 
     /// Core's `render_block_{$name}` callbacks.

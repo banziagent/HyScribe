@@ -5,7 +5,7 @@
 //! its days with posts linked and the months with posts around it.
 
 use hyscribe_kses::esc_attr;
-use hyscribe_phpser::{Key, Value, is_empty_string};
+use hyscribe_phpser::{Key, Value, absint, is_empty_string};
 
 use super::{Block, Context};
 use crate::date::{self, Zone, days_from_civil, weekday};
@@ -110,7 +110,10 @@ fn shown_month(context: &Context<'_>, chosen: Option<(i64, i64)>) -> (i64, i64) 
 /// `get_calendar( true, false )` for `month` of `year`.
 fn get_calendar(context: &Context<'_>, year: i64, month: i64) -> String {
     let site = context.site;
-    let week_begins = Value::String(site.option("start_of_week").unwrap_or_default()).to_int();
+    // `absint( get_option( 'start_of_week' ) ) % 7`: Sunday is 0.
+    let week_begins = (absint(&Value::String(
+        site.option("start_of_week").unwrap_or_default(),
+    )) % 7) as i64;
     // mktime() of the 1st carries a month past 12 into the next year.
     let (first_year, first_month) = (
         year + (month - 1).div_euclid(12),
@@ -222,12 +225,8 @@ fn month_name(month: i64) -> String {
     date::format("F", &format!("2000-{month:02}-01 00:00:00"), Zone::Utc)
 }
 
-/// `$wp_locale->get_weekday( $day )`, 0 for Sunday: empty for a day of a
-/// negative `start_of_week`.
+/// `$wp_locale->get_weekday( $day )`, 0 for Sunday.
 fn weekday_name(day: i64) -> String {
-    if !(0..7).contains(&day) {
-        return String::new();
-    }
     // 4 January 1970 was a Sunday.
     date::format_unix("l", (3 + day) * 86_400, Zone::Utc)
 }

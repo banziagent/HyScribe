@@ -3,7 +3,7 @@
 //
 // Prints do_blocks() for navigation markup. Each case starts with the
 // renderer's static state reset. Lines are
-//   hex(markup)<TAB>wp_unique_id() counter<TAB>queried object<TAB>pages<TAB>hex(html)
+//   hex(markup)<TAB>wp_unique_id() counter<TAB>queried object<TAB>pages<TAB>hex(html)<TAB>hex(block supports CSS)
 // where the queried object is empty, post:<ID> or term:<ID>, and pages is
 // "tree" where get_pages() gives the in-memory page tree below. The
 // navigation fallback creates the wp_navigation post PHP creates on a page
@@ -209,6 +209,26 @@ $add( nav( $never + array( 'ref' => -1 ) ), '', 'menu-links' );
 $add( nav( $never + array( 'ref' => 0 ) ), '', 'menu-links' );
 $add( nav( $never + array( 'ref' => 0 ) ), '', 'menu-global' );
 
+// A block hidden from this view renders nothing and does not break the list.
+$hidden = link_block( array( 'label' => 'Hidden', 'url' => '#', 'metadata' => array( 'blockVisibility' => false ) ) );
+$add( nav( $never, $links . $hidden . $links ) );
+$add( nav( $never, $hidden . $links ) );
+$add( nav( $never, $hidden ) );
+// State and custom CSS classes of the inner lists (a viewport layout's
+// class is covered by the unit tests of the filter).
+$hover = array( ':hover' => array( 'color' => array( 'text' => 'red' ) ) );
+$add( nav( $never + array( 'style' => $hover ), $links ) );
+$add( nav( $never + array( 'style' => $hover ), '<!-- wp:page-list /-->' ), '', 'tree' );
+$mobile = array( '@mobile' => array( 'color' => array( 'text' => 'red' ) ) );
+$add( nav( $never + array( 'style' => $mobile ), $links ) );
+$add( nav( $never + array( 'style' => $mobile ), '<!-- wp:page-list /-->' ), '', 'tree' );
+$add( nav( $never + array( 'style' => $mobile ), $links ) . nav( $never, $links ) );
+$add( nav( $never + array( 'style' => array( '@mobile' => array( 'layout' => array() ) ) ), $links ) );
+$add( nav( $never + array( 'style' => array( 'css' => 'color:red' ) ), $links ) );
+$add( nav( $never + array( 'style' => array( 'css' => 'color:red' ) + $mobile ), $links ) );
+$add( nav( array( 'style' => array( 'css' => 'color:red' ) ), $links ) );
+$add( nav( $never + array( 'style' => array( 'css' => 'color:red' ) ), $links ) . nav( $never + array( 'style' => $hover ), $links ) );
+
 $renderer = new ReflectionClass( 'WP_Navigation_Block_Renderer' );
 foreach ( $cases as list( $markup, $queried, $pages ) ) {
 	remove_all_filters( 'get_pages' );
@@ -252,6 +272,9 @@ foreach ( $cases as list( $markup, $queried, $pages ) ) {
 		$GLOBALS['wp_query']->queried_object    = 'post' === $kind ? get_post( (int) $id ) : get_term( (int) $id );
 		$GLOBALS['wp_query']->queried_object_id = (int) $id;
 	}
+	WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
 	$counter = (int) wp_unique_id();
-	echo bin2hex( $markup ), "\t", $counter, "\t", $queried, "\t", $pages, "\t", bin2hex( do_blocks( $markup ) ), "\n";
+	$html    = do_blocks( $markup );
+	$css     = wp_style_engine_get_stylesheet_from_context( 'block-supports', array( 'prettify' => false ) );
+	echo bin2hex( $markup ), "\t", $counter, "\t", $queried, "\t", $pages, "\t", bin2hex( $html ), "\t", bin2hex( $css ), "\n";
 }

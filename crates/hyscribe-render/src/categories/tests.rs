@@ -270,19 +270,19 @@ fn parents_in_a_loop() {
     assert!(empty.contains("cat-item-none"), "{empty}");
 }
 
-/// For a taxonomy that is not registered PHP walks the error it gets as
-/// terms; HyScribe prints the label and no select.
+/// A taxonomy that is not registered renders nothing, as in WordPress 7.2.
 #[test]
-fn unregistered_taxonomy_dropdown() {
+fn unregistered_taxonomy_renders_nothing() {
     let site = Inconsistent {
         terms: Vec::new(),
         posts: Vec::new(),
     };
-    let html = render(&site, r#"{"taxonomy":"nope","displayAsDropdown":true}"#);
-    assert!(
-        html.ends_with("for=\"wp-block-categories-1\"></label></div>"),
-        "{html}"
-    );
+    for attrs in [
+        r#"{"taxonomy":"nope","displayAsDropdown":true}"#,
+        r#"{"taxonomy":"nope"}"#,
+    ] {
+        assert_eq!(render(&site, attrs), "", "{attrs}");
+    }
 }
 
 #[test]
