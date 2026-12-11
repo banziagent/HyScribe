@@ -135,12 +135,14 @@ impl Site for Oracle {
             })
             .collect();
         let text = String::from_utf8_lossy(&kept).replace("%00", "");
-        match text
-            .strip_prefix("http://")
-            .or_else(|| text.strip_prefix("https://"))
-        {
-            Some(rest) if rest.split('/').next() != Some("127.0.0.1:8081") => fallback.to_vec(),
-            _ => text.into_bytes(),
+        // Another host is not allowed; any port and scheme of this one is.
+        let allowed = ["http://127.0.0.1", "https://127.0.0.1"]
+            .iter()
+            .any(|host| text.starts_with(host));
+        if text.starts_with("http") && !allowed {
+            fallback.to_vec()
+        } else {
+            text.into_bytes()
         }
     }
     fn user_by_login(&self, login: &[u8]) -> Option<User> {

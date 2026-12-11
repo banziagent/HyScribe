@@ -877,8 +877,8 @@ fn body(
         ));
     }
     let mut out = format!(
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">{}</head>\n<body class=\"wp-admin wp-core-ui no-js {}\">\n{}",
-        format!("{prefetch}{}", page.admin_head),
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">{prefetch}{}</head>\n<body class=\"wp-admin wp-core-ui no-js {}\">\n{}",
+        page.admin_head,
         esc_attr(classes.as_bytes()),
         inline_script(
             "document.body.className = document.body.className.replace( 'no-js', 'js' );"

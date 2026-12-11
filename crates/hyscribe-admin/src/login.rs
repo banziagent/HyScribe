@@ -562,7 +562,7 @@ impl Frame<'_> {
         }
         bytes.extend(out.into_bytes());
         bytes.extend(assets.print_footer_scripts(site));
-        bytes.extend(prefetch(site, &assets, self.requested));
+        bytes.extend(prefetch(site, &assets, (self.requested, self.secure)));
         bytes.extend(b"\t</body>\n\t</html>\n\t");
         bytes
     }
@@ -623,10 +623,31 @@ fn opens_block_editor(file: &str, query: &Value) -> bool {
     }
 }
 
+/// A URL's port, the scheme's own when it names none.
+fn port_of(parts: &hyscribe_kses::Parts) -> Option<u16> {
+    parts.port.or(
+        match parts
+            .scheme
+            .clone()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_slice()
+        {
+            b"http" => Some(80),
+            b"https" => Some(443),
+            _ => None,
+        },
+    )
+}
+
 /// `wp_prefetch_admin_assets()` on the login screens' footer: what the admin
 /// screen the login leads to loads first, unless it is not this site's admin.
-fn prefetch(site: &dyn Site, assets: &Assets, requested: &[u8]) -> Vec<u8> {
-    let admin_url = site.admin_url("");
+fn prefetch(site: &dyn Site, assets: &Assets, (requested, secure): (&[u8], bool)) -> Vec<u8> {
+    // A user with `use_ssl` has `force_ssl_admin( true )`, so the admin is https.
+    let mut admin_url = site.admin_url("");
+    if secure {
+        admin_url = set_url_scheme(&admin_url, "https");
+    }
     let next = if requested.is_empty() {
         admin_url.clone().into_bytes()
     } else {
@@ -647,16 +668,9 @@ fn prefetch(site: &dyn Site, assets: &Assets, requested: &[u8]) -> Vec<u8> {
     // Another host, scheme or port is another admin.
     if let Some(host) = &target.host {
         let lower = |part: &Option<Vec<u8>>| part.clone().unwrap_or_default().to_ascii_lowercase();
-        let port = |parts: &hyscribe_kses::Parts| {
-            parts.port.or(match lower(&parts.scheme).as_slice() {
-                b"http" => Some(80),
-                b"https" => Some(443),
-                _ => None,
-            })
-        };
         if host.to_ascii_lowercase() != lower(&admin.host)
             || lower(&target.scheme) != lower(&admin.scheme)
-            || port(&target) != port(&admin)
+            || port_of(&target) != port_of(&admin)
         {
             return Vec::new();
         }

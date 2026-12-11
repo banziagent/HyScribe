@@ -38,7 +38,7 @@ trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/comments-list/variants.php"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts screen-options-nonce bulk-comments replyto-comment fetch-list-WP_Comments_List_Table internal-linking bulk-destroy"
+actions="log-out heartbeat-nonce wp_rest screen-options-nonce bulk-comments replyto-comment fetch-list-WP_Comments_List_Table internal-linking bulk-destroy"
 for id in 1 501 502 503 504 505 506 507 508 801 802 803; do
   actions="$actions approve-comment_$id delete-comment_$id"
 done

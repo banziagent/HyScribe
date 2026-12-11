@@ -51,7 +51,7 @@ printf '%s\n' '<?php' '/**' ' * Plugin Name: hyscribe-forms' ' * Version: 0.3.0'
 printf 'A package.\n' > "$WORK/hyscribe-forms.hyx"
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 1 ); foreach ( array_slice( $argv, 1 ) as $action ) { echo wp_create_nonce( $action ), "\t", $action, "\n"; }' \
   log-out heartbeat-nonce wp_rest updates bulk-plugins screen-options-nonce plugin-upload install-plugin_hyscribe-forms \
-  activate-plugin_hyscribe-test/hyscribe-test.php activate-plugin_hyscribe-forms/hyscribe-forms.php update_can_compress_scripts \
+  activate-plugin_hyscribe-test/hyscribe-test.php activate-plugin_hyscribe-forms/hyscribe-forms.php \
   welcome-panel-nonce replyto-comment add-post closedpostboxes meta-box-order approve-comment_1 delete-comment_1 \
   internal-linking community_events health-check-site-status health-check-site-status-result trash-post_1 \
   inlineeditnonce bulk-posts > "$NONCES"

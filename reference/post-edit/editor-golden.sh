@@ -46,7 +46,7 @@ record() {
   "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 1 ); foreach ( array_slice( $argv, 1 ) as $action ) { echo wp_create_nonce( $action ), "\t", $action, "\n"; }' \
     "lock-post_$id" "update-post_$id" meta-box-loader meta-box-order closedpostboxes samplepermalink \
     toggle-custom-fields install-plugin_classic-editor wp_rest heartbeat-nonce log-out media-form \
-    media-send-to-editor set-attachment-thumbnail internal-linking update_can_compress_scripts \
+    media-send-to-editor set-attachment-thumbnail internal-linking \
     screen-options-nonce "image_editor-$id" "set_post_thumbnail-$id" > "$TMP/nonces"
   php "$ROOT/reference/post-edit/editor-parts.php" "$TMP/page" "$TMP/nonces" "$case" ${RAW:+"$RAW"} >> "$OUT"
 }

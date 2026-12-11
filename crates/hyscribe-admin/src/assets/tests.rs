@@ -333,3 +333,111 @@ fn a_status_is_the_handle_s_own() {
     assert_eq!(assets.is(true, "top", "done"), Some(true));
     assert_eq!(assets.is(true, "absent", "done"), Some(false));
 }
+
+fn list(entries: &[(&str, &str)]) -> Value {
+    Value::Array(
+        entries
+            .iter()
+            .enumerate()
+            .map(|(at, (href, kind))| {
+                let fields = vec![
+                    (
+                        Key::String(b"href".to_vec()),
+                        Value::String(href.as_bytes().to_vec()),
+                    ),
+                    (
+                        Key::String(b"as".to_vec()),
+                        Value::String(kind.as_bytes().to_vec()),
+                    ),
+                ];
+                (Key::Int(at as i64), Value::Array(fields))
+            })
+            .collect(),
+    )
+}
+
+/// `wp_prefetch_admin_assets()` links each handle the roots need, once, roots
+/// first, and skips what the page has, aliases, conditional handles and
+/// handles nobody registered.
+#[test]
+fn prefetch_links_what_the_page_lacks() {
+    let urls = Oracle::default();
+    let mut assets = Assets::new();
+    assets.enqueue_style("buttons");
+    let out = String::from_utf8(assets.prefetch(
+        &urls,
+        (
+            &["jquery", "no-such-script"],
+            &["wp-edit-post", "buttons", "wp-embed-template-ie"],
+        ),
+        "next",
+    ))
+    .unwrap();
+    let styles: Vec<&str> = out
+        .lines()
+        .filter(|line| line.ends_with("as='style' />"))
+        .collect();
+    assert!(styles[0].contains("edit-post"), "{out}");
+    assert!(out.contains("as='script' />"));
+    assert!(!out.contains("buttons.min.css"), "the page has it: {out}");
+    assert!(!out.contains("embed-template-ie"), "conditional: {out}");
+    assert!(out.contains("//# sourceURL=wp_prefetch_admin_assets\n</script>\n"));
+    // Each link once.
+    let mut seen = styles.clone();
+    seen.dedup();
+    assert_eq!(seen, styles);
+}
+
+#[test]
+fn prefetch_has_nothing_without_roots() {
+    let assets = Assets::new();
+    assert!(
+        assets
+            .prefetch(&Oracle::default(), (&[], &[]), "x")
+            .is_empty()
+    );
+    // Roots nobody registered give no links, so no fallback script either.
+    assert!(
+        assets
+            .prefetch(&Oracle::default(), (&["nope"], &["nope"]), "x")
+            .is_empty()
+    );
+}
+
+/// The `wp_prefetch_admin_assets` filter gets the list and the next screen;
+/// its answer prints with unsafe schemes, repeats and empty parts dropped.
+#[test]
+fn the_prefetch_filter_decides_the_links() {
+    let assets = Assets::new();
+    let mut answer = list(&[
+        ("https://a.test/x.css", "style"),
+        ("https://a.test/x.css", "style"),
+        ("javascript:alert(1)", "script"),
+        ("", "script"),
+        ("https://a.test/y.js", ""),
+        ("https://a.test/z.js", "script"),
+    ]);
+    if let Value::Array(entries) = &mut answer {
+        entries.push((Key::Int(9), Value::String(b"not a resource".to_vec())));
+    }
+    let (out, fired) =
+        hyscribe_testkit::hooks::recorded(&[("wp_prefetch_admin_assets", answer)], || {
+            assets.prefetch(&Oracle::default(), (&["jquery"], &[]), "post-new.php")
+        });
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.starts_with(
+        "<link rel='prefetch' href='https://a.test/x.css' as='style' />\n<link rel='prefetch' href='https://a.test/z.js' as='script' />\n<script>"
+    ), "{out}");
+    assert_eq!(out.matches("rel='prefetch'").count(), 2);
+    let fired = fired
+        .iter()
+        .find(|f| f.0 == "wp_prefetch_admin_assets")
+        .unwrap();
+    assert_eq!(fired.2, vec![Value::String(b"post-new.php".to_vec())]);
+    // A filter that empties the list prints nothing.
+    let (out, _) = hyscribe_testkit::hooks::recorded(
+        &[("wp_prefetch_admin_assets", Value::Array(Vec::new()))],
+        || assets.prefetch(&Oracle::default(), (&["jquery"], &[]), "x"),
+    );
+    assert!(out.is_empty());
+}

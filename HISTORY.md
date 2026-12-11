@@ -2,6 +2,14 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: WordPress 7.2 admin loaders and inline scripts
+
+- `load-styles.php` and `load-scripts.php` answer 410 with a line of plain text, whatever the query or method, as 7.2's do; the admin and login screens print each style and script as its own tag, so the asset printer no longer concatenates
+- The admin header and footer print their scripts as inline script tags (`addLoadEvent()`, the globals as `Object.assign( window, ... )`, the `no-js` swap and `wpOnload`), `wp-view-transitions-admin` joins the styles after the colours, and the render-blocking `expect` link prints first in the head
+- `wp_prefetch_admin_assets()` is ported: the Dashboard and the post lists prefetch the block editor's styles for users who can edit that post type, and every login screen prefetches the admin's assets (the editor's too when `redirect_to` opens the block editor) when the destination is this site's admin; the `wp_prefetch_admin_assets` filter applies
+- The compression test is gone with 7.2's: the footer prints none and `wp-compression-test` is an Ajax action nothing answers
+- `settings_errors()` prints through `wp_admin_notice()`, notices put the class before the id as 7.2's tag builder does, the login notices follow, the Remember Me toggletip gains its hint, and a failed upload prints 7.2's notice and inline script
+
 ## 2026-12-11: WordPress 7.2 data and assets
 
 - The pinned release is WordPress 7.2: the build embeds its `wp-includes` and `wp-admin`, and `wordpress/` and the bundled themes (Ipsum new, Twenty Twenty-Five, Twenty Twenty-Four and Twenty Twenty-Three) are re-exported from the 7.2 oracle
