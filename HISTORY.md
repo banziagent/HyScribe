@@ -8,6 +8,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - A gallery of a theme supporting `disable-layout-styles` has no gap or flex styles, and the layout support leaves its container styles out for such a theme; the site answers `theme_supports()` from the running theme
 - The cover block's embedded video background asks `wp_oembed_get()`, which only reaches hosts the embed block may and only when outbound requests are on, adds the provider's background parameters and replaces the embed figure; a failed fetch or a private address leaves the saved content
 - Goldens: `image-lightbox.tsv`, `gallery-disabled.tsv`, `cover-embed.tsv`, with test site pages for the embeds in `reference/url-details`
+
 ## 2026-12-12: Comment reactions and the 7.2 test fixture
 
 - Every read of comments leaves out reactions as well as notes, as PHP 7.2 does: the comment template, the held comments of a commenter, the comment feeds, the latest comments, the counts and pending counts, the comments list and a comment's replies. The last modified date of the comments leaves both out too (a 7.2 change)
