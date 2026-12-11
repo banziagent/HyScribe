@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Current phase
 
@@ -321,6 +321,8 @@ Done 2026-12-01 (ADR 0022 amendment): read only meta grants (`[meta] read`, refu
 
 Done 2026-12-01 (ADR 0022 amendment): the `meta` interface's user reads follow the visitor rule of the `[users]` reads, for visitors and logged in users alike; a user reads their own meta, a user with `list_users` any user's on hs-admin screens and in REST routes; a hidden user reads as having no meta; writes unchanged, as PHP's user meta functions check no capability. Matched against PHP in `reference/rest/extension.list` where the user is shown; the hidden cases tested directly
 
+
+Done 2026-12-11 (WordPress 7.2 admin chrome, part two): `hyscribe_admin::icons` serves `wp_get_icon()` over the `core-admin` icons and the Dashicons they replace (`wordpress/wp-includes/admin-icons.json`); the admin menu, its collapse button, the admin bar's nodes, the dashboard's At a Glance and the colour scheme picker print them as WordPress 7.2 does, the admin bar's account item has no greeting, and the Appearance submenu offers Add Theme. Matched against `reference/admin-menu`, `admin-bar`, `classic-toolbar`, `dashboard` and `profile` recorded on 7.2.
 
 ## Blockers
 

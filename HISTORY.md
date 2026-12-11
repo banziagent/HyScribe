@@ -2,6 +2,13 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: WordPress 7.2 admin chrome, part two
+
+- hs-admin follows 7.2's SVG icon system: `hyscribe_admin::icons` answers `wp_get_icon()` over the `core-admin` collection and the Dashicons each icon replaces (`wordpress/wp-includes/admin-icons.json`, exported by `reference/wordpress/export.sh`)
+- The admin menu prints inline SVG icons as `menu-header.php` does and the collapse button's chevron, with Add Theme in the Appearance submenu at position 6 and Customize before Fonts
+- The admin bar prints each node's icon (`_wp_admin_bar_icon()`), drops the greeting from the account item (the display name, the login for an empty name, the people icon without an avatar) and keeps HyScribe's own mark where WordPress's logo was
+- The dashboard's At a Glance shows icons and `comments-count-text`, an empty Quick Draft says "There are no recent drafts.", the Events and News widget and Site Health drop their no-script notice and `hide-if-no-js`, and Screen Options offers meta box reordering; the colour scheme picker carries a `menu_icon_styles` field (empty for every scheme HyScribe offers, as for core's own)
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen

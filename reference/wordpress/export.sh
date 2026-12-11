@@ -30,6 +30,7 @@
 #   wordpress/wp-includes/css/wp-embed-template.min.css, js/wp-embed-template.min.js
 #     and js/wp-embed.min.js                         the embed template's style and scripts
 #   wordpress/wp-includes/script-modules.json      the registered script modules
+#   wordpress/wp-includes/admin-icons.json         the core-admin icons and the Dashicons they replace
 #   wordpress/VERSION
 # All GPL-2.0-or-later (ADR 0004). Re-run when the pinned version changes.
 set -euo pipefail
@@ -65,6 +66,10 @@ mkdir -p "$OUT"
 # The MIME types a visitor may upload, which Atom enclosures are checked
 # against.
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $out = array(); foreach ( WP_Icons_Registry::get_instance()->get_registered_icons() as $icon ) { $out[ $icon["name"] ] = $icon["content"]; } ksort( $out ); echo wp_json_encode( $out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );' > "$OUT/wp-includes/icons.json"
+# The admin icons (the core-admin collection, which the menu, the admin bar
+# and the dashboard print inline) as WP_Icons_Registry gives them, and the
+# Dashicons each replaces (get_admin_icon_name_for_dashicon()).
+"$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $registry = WP_Icons_Registry::get_instance(); $icons = array(); $dashicons = array(); foreach ( $registry->get_registered_icons() as $icon ) { if ( str_starts_with( $icon["name"], "core-admin/" ) ) { $icons[ $icon["name"] ] = $icon["content"]; } } foreach ( include ABSPATH . WPINC . "/assets/icon-library-manifest.php" as $data ) { foreach ( $data["dashicons"] ?? array() as $dashicon ) { $dashicons[ $dashicon ] = $registry->get_admin_icon_name_for_dashicon( $dashicon ); } } ksort( $icons ); ksort( $dashicons ); echo wp_json_encode( array( "icons" => $icons, "dashicons" => $dashicons ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );' > "$OUT/wp-includes/admin-icons.json"
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 0 ); echo wp_json_encode( get_allowed_mime_types(), JSON_UNESCAPED_SLASHES ), "\n";' > "$OUT/wp-includes/mime-types.json"
 # wp_get_mime_types(): each extension pattern and its type, which uploads
 # are checked and named against.
@@ -112,7 +117,7 @@ done
 cat > "$OUT/README.md" <<'README'
 # WordPress core data
 
-Files from WordPress core that HyScribe uses as data: the core `theme.json`, every core block's `block.json`, the block types as WordPress registers them (`blocks/registry.json`) and their `block.json` in registration order (`blocks/registered.json`), the tags and attributes `wp_kses_post()` and `wp_kses_data()` allow (`kses-post.json`, `kses-data.json`), the MIME types a visitor may upload (`mime-types.json`), the capability data of the post types, taxonomies and post statuses (`capabilities.json`), the REST API's routes (`rest-routes.json`) and their descriptions (`rest-descriptions.json`), the post types and taxonomies it shows (`rest-post-types.json`, `rest-taxonomies.json`), its settings (`rest-settings.json`) and the block types and core pattern categories it gives (`rest-registered.json`), the styles and scripts the admin's concatenating loaders serve (`dependencies.json`), the styles and scripts an admin request registers with placeholders for its URLs and nonces (`registry.json`), the registered script modules (`script-modules.json`), the registered icons' sanitized SVG (`icons.json`), the block library, skip link and classic theme styles, the emoji detection script, and the embed template's style and scripts. Exported by `reference/wordpress/export.sh` from the pinned version in `VERSION`. Never edit by hand.
+Files from WordPress core that HyScribe uses as data: the core `theme.json`, every core block's `block.json`, the block types as WordPress registers them (`blocks/registry.json`) and their `block.json` in registration order (`blocks/registered.json`), the tags and attributes `wp_kses_post()` and `wp_kses_data()` allow (`kses-post.json`, `kses-data.json`), the MIME types a visitor may upload (`mime-types.json`), the capability data of the post types, taxonomies and post statuses (`capabilities.json`), the REST API's routes (`rest-routes.json`) and their descriptions (`rest-descriptions.json`), the post types and taxonomies it shows (`rest-post-types.json`, `rest-taxonomies.json`), its settings (`rest-settings.json`) and the block types and core pattern categories it gives (`rest-registered.json`), the styles and scripts the admin's concatenating loaders serve (`dependencies.json`), the styles and scripts an admin request registers with placeholders for its URLs and nonces (`registry.json`), the registered script modules (`script-modules.json`), the registered icons' sanitized SVG (`icons.json`), the admin icons and the Dashicons they replace (`admin-icons.json`), the block library, skip link and classic theme styles, the emoji detection script, and the embed template's style and scripts. Exported by `reference/wordpress/export.sh` from the pinned version in `VERSION`. Never edit by hand.
 
 License: GPL-2.0-or-later, as WordPress (ADR 0004).
 README
