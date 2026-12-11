@@ -479,8 +479,8 @@ impl Renderer<'_> {
             return Vec::new();
         }
         let theme = self.context.theme;
-        let (owner, slug) = match find(id, 0, b"//") {
-            Some(at) => (&id[..at], &id[at + 2..]),
+        let (owner, slug) = match id.windows(2).position(|pair| pair == b"//") {
+            Some(at) => (id.get(..at).unwrap_or_default(), id.get(at + 2..).unwrap_or_default()),
             None => (theme.slug().as_bytes(), id.as_slice()),
         };
         if owner != theme.slug().as_bytes() {
