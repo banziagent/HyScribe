@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action admin-ajax-meta-box-order (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:07 to 2026-12-04 02:55:07 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:27 to 2026-12-11 16:49:27 UTC.
 # %wp_usermeta:1% is 200.
 # %wp_usermeta:2% is 201.
 wp_usermeta	%wp_usermeta:1%	+	meta_key	meta-box-order_dashboard

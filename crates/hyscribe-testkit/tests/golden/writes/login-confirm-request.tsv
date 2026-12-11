@@ -1,21 +1,21 @@
 # The rows PHP WordPress writes for the action login-confirm-request (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:40 to 2026-12-04 02:55:40 UTC.
-# %wp_posts:1% is 10007.
-# %wp_posts:2% is 10008.
-# %wp_posts:3% is 10009.
-# %wp_posts:4% is 10010.
-# %wp_posts:5% is 10011.
-# %wp_posts:6% is 10012.
-# %wp_posts:7% is 10013.
-# %wp_postmeta:1% is 10766.
-# %wp_postmeta:2% is 10767.
-# %wp_postmeta:3% is 10768.
-# %wp_postmeta:4% is 10769.
-# %wp_postmeta:5% is 10770.
-# %wp_postmeta:6% is 10771.
-# %wp_postmeta:7% is 10772.
-# %wp_postmeta:8% is 10773.
-# %wp_postmeta:9% is 10774.
+# %now% and %unix% stand for times from 2026-12-11 16:50:10 to 2026-12-11 16:50:10 UTC.
+# %wp_posts:1% is 10014.
+# %wp_posts:2% is 10015.
+# %wp_posts:3% is 10016.
+# %wp_posts:4% is 10017.
+# %wp_posts:5% is 10018.
+# %wp_posts:6% is 10019.
+# %wp_posts:7% is 10020.
+# %wp_postmeta:1% is 10775.
+# %wp_postmeta:2% is 10776.
+# %wp_postmeta:3% is 10777.
+# %wp_postmeta:4% is 10778.
+# %wp_postmeta:5% is 10779.
+# %wp_postmeta:6% is 10780.
+# %wp_postmeta:7% is 10781.
+# %wp_postmeta:8% is 10782.
+# %wp_postmeta:9% is 10783.
 wp_postmeta	%wp_postmeta:2%	+	meta_id	%wp_postmeta:2%
 wp_postmeta	%wp_postmeta:2%	+	meta_key	_wp_user_request_confirmed_timestamp
 wp_postmeta	%wp_postmeta:2%	+	meta_value	%unix%

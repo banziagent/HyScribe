@@ -258,7 +258,7 @@ pub(super) fn theme_test_data() -> &'static Content {
     CONTENT.get_or_init(|| {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../target/fixtures/theme-test-data/7.1.3/database.sql"
+            "/../../target/fixtures/theme-test-data/7.2-twentytwentyfive/database.sql"
         );
         let sql = std::fs::read(path).expect("build it with reference/theme-test-data/build.sh");
         Content {

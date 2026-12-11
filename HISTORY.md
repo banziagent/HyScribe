@@ -12,6 +12,11 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The REST index answers `generate_animated_image_subsizes` with the other client-side media settings, and the block editor no longer preloads the post author's user
 - Icon registry data re-exported: `icons.json` holds every registered icon, `icon-library.json` the collections (with the `public` flag) and each icon's keywords
 - The 7.2 AI client (embeddings) adds nothing a default install exercises: no routes, no outbound calls
+## 2026-12-11: The Interactivity API's each and router region directives
+
+- `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed
+- A query block with enhanced pagination now enqueues its view module, marks its pagination links and numbers for the client router, and its first router region adds the router's state, loading bar styles, footer markup and messages, with the `@wordpress/a11y` live regions that module loads
+- Checked against PHP 7.2 on 93 new cases of `reference/interactivity/golden.php` and four pages of `reference/router-region/page-golden.sh`
 
 ## 2026-12-11: The database upgrade to WordPress 7.2
 

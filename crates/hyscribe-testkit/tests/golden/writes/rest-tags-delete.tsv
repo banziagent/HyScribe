@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action rest-tags-delete (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:43 to 2026-12-04 02:55:43 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:50:14 to 2026-12-11 16:50:14 UTC.
 # %wp_terms:1% is 9638.
 # %wp_term_taxonomy:1% is 9638.
 wp_term_relationships	1,%wp_term_taxonomy:1%	-	object_id	1

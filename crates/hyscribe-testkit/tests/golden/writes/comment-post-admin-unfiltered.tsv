@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action comment-post-admin-unfiltered (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:54:52 to 2026-12-04 02:54:52 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:08 to 2026-12-11 16:49:08 UTC.
 # %wp_comments:1% is 19.
 wp_comments	%wp_comments:1%	+	comment_ID	%wp_comments:1%
 wp_comments	%wp_comments:1%	+	comment_agent	HyScribe oracle
@@ -8,7 +8,7 @@ wp_comments	%wp_comments:1%	+	comment_author	admin
 wp_comments	%wp_comments:1%	+	comment_author_IP	192.0.2.1
 wp_comments	%wp_comments:1%	+	comment_author_email	admin@default-install.test
 wp_comments	%wp_comments:1%	+	comment_author_url	http://default-install.test
-wp_comments	%wp_comments:1%	+	comment_content	x<b>bold</b>
+wp_comments	%wp_comments:1%	+	comment_content	<b>bold</b>
 wp_comments	%wp_comments:1%	+	comment_date	%now%
 wp_comments	%wp_comments:1%	+	comment_date_gmt	%now%
 wp_comments	%wp_comments:1%	+	comment_karma	0

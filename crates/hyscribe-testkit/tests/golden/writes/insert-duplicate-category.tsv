@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action insert-duplicate-category (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:52 to 2026-12-04 02:55:52 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:50:25 to 2026-12-11 16:50:25 UTC.
 # %wp_terms:1% is 9654.
 # %wp_terms:2% is 9655.
 # %wp_terms:3% is 9656.
@@ -30,8 +30,8 @@
 # %wp_term_taxonomy:13% is 9666.
 # %wp_term_taxonomy:14% is 9667.
 # %wp_term_taxonomy:15% is 9668.
-# %wp_options:1% is 319.
-# %wp_options:2% is 330.
+# %wp_options:1% is 345.
+# %wp_options:2% is 356.
 wp_options	category_children	~	option_id	%wp_options:1%	%wp_options:2%
 wp_options	category_children	~	option_value	a:1:{i:%wp_terms:1%;a:1:{i:0;i:%wp_terms:2%;}}	a:4:{i:%wp_terms:1%;a:5:{i:0;i:%wp_terms:2%;i:1;i:%wp_terms:5%;i:2;i:%wp_terms:6%;i:3;i:%wp_terms:14%;i:4;i:%wp_terms:15%;}i:%wp_terms:3%;a:2:{i:0;i:%wp_terms:8%;i:1;i:%wp_terms:9%;}i:%wp_terms:2%;a:2:{i:0;i:%wp_terms:11%;i:1;i:%wp_terms:13%;}i:%wp_terms:4%;a:1:{i:0;i:%wp_terms:12%;}}
 wp_term_taxonomy	%wp_term_taxonomy:10%	+	count	0

@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action admin-terms-bulk-delete (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:54:50 to 2026-12-04 02:54:50 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:06 to 2026-12-11 16:49:06 UTC.
 # %wp_terms:1% is 12.
 # %wp_terms:2% is 13.
 # %wp_term_taxonomy:1% is 12.
