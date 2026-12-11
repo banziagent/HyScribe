@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action trash-comment-with-notes (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:03 to 2026-12-04 02:55:03 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:22 to 2026-12-11 16:49:22 UTC.
 # %wp_comments:1% is 965.
 # %wp_commentmeta:1% is 13.
 # %wp_commentmeta:2% is 14.

@@ -135,7 +135,7 @@ fn style_variations_are_read() {
 #[test]
 fn reads_the_style_header() {
     let theme = twentytwentyfive();
-    assert_eq!(header(theme.style_css(), "Version"), "1.5");
+    assert_eq!(header(theme.style_css(), "Version"), "1.6");
     assert_eq!(
         header("/*\n * version:  2.0 \nText: x\n*/", "Version"),
         "2.0"
@@ -237,6 +237,7 @@ fn themes_are_chosen_by_slug() {
     assert_eq!(
         slugs,
         [
+            "ipsum",
             "twentytwentyfive",
             "twentytwentyfour",
             "twentytwentythree",
@@ -274,7 +275,7 @@ fn the_themes_enqueued_stylesheets_are_read() {
     assert_eq!(five.styles[0].block, None);
     assert_eq!(five.styles[0].handle, "twentytwentyfive-style");
     assert_eq!(five.styles[0].src, "style.min.css");
-    assert_eq!(five.styles[0].version.as_deref(), Some("1.5"));
+    assert_eq!(five.styles[0].version.as_deref(), Some("1.6"));
     assert_eq!(
         five.styles[0].css.len(),
         include_str!("../../../../themes/twentytwentyfive/style.min.css").len()
@@ -402,7 +403,7 @@ fn the_editor_s_own_styles_follow_the_theme() {
         src,
         "/wp-content/themes/twentytwentyfour/assets/css/button-outline.css"
     );
-    assert_eq!(*version, "1.6");
+    assert_eq!(*version, "1.7");
     assert!(!four.has_editor_style());
     assert!(load("twentytwentyfive", None).has_editor_style());
     assert_eq!(

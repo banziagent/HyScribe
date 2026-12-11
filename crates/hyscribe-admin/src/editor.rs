@@ -106,6 +106,6 @@ pub fn post_new(site: &dyn PostsSite, query: &str) -> Option<Answer> {
 }
 
 #[cfg(test)]
-mod pieces_tests;
+pub(crate) mod pieces_tests;
 #[cfg(test)]
 mod tests;

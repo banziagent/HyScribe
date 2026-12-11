@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action delete-comment (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:04 to 2026-12-04 02:55:04 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:22 to 2026-12-11 16:49:22 UTC.
 # %wp_comments:1% is 972.
 # %wp_comments:2% is 973.
 # %wp_commentmeta:1% is 19.

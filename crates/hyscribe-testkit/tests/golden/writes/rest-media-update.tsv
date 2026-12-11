@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action rest-media-update (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:14 to 2026-12-04 02:55:14 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:35 to 2026-12-11 16:49:35 UTC.
 # %wp_posts:1% is 9301.
 # %wp_postmeta:1% is 9737.
 # %wp_postmeta:2% is 9738.
@@ -21,4 +21,4 @@ wp_posts	%wp_posts:1%	~	post_content	Its description	<p>Described</p>
 wp_posts	%wp_posts:1%	~	post_excerpt	Its caption	A <em>caption</em>
 wp_posts	%wp_posts:1%	~	post_name	a-write-oracle-picture	renamed-picture
 wp_posts	%wp_posts:1%	~	post_parent	1	2
-wp_posts	%wp_posts:1%	~	post_title	A write oracle picture	<b>New</b> x()title
+wp_posts	%wp_posts:1%	~	post_title	A write oracle picture	<b>New</b> title

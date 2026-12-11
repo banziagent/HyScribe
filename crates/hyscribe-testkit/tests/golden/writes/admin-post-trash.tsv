@@ -1,10 +1,10 @@
 # The rows PHP WordPress writes for the action admin-post-trash (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:30 to 2026-12-04 02:55:30 UTC.
-# %wp_posts:1% is 9847.
-# %wp_postmeta:1% is 10535.
-# %wp_postmeta:2% is 10536.
-# %wp_postmeta:3% is 10537.
-# %wp_postmeta:4% is 10538.
+# %now% and %unix% stand for times from 2026-12-11 16:49:56 to 2026-12-11 16:49:56 UTC.
+# %wp_posts:1% is 9854.
+# %wp_postmeta:1% is 10544.
+# %wp_postmeta:2% is 10545.
+# %wp_postmeta:3% is 10546.
+# %wp_postmeta:4% is 10547.
 wp_comments	1	~	comment_approved	1	post-trashed
 wp_postmeta	%wp_postmeta:1%	+	meta_id	%wp_postmeta:1%
 wp_postmeta	%wp_postmeta:1%	+	meta_key	_wp_trash_meta_status

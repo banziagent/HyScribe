@@ -1,3 +1,4 @@
+/wp-content/themes/twentytwentyfour/accessibility.txt	200	text/plain	70de98f679122b76f6cd14017853a4f8c9f2dfe9de1f4ad572e80f547e3f22bc	Mon, 09 Nov 2026 16:13:54 GMT
 /wp-content/themes/twentytwentyfour/assets/css/button-outline.css	200	text/css	d109c780eab486a0d2bc684015cfb5b4a33e754ed6f39f10321da70abe9b2987	Tue, 10 Oct 2023 09:03:25 GMT
 /wp-content/themes/twentytwentyfour/assets/fonts/cardo/LICENSE.txt	200	text/plain	8e28b778b6e1a7ff9ca72f4dee2d53120aa2856dc1bfd0be44307e365b0e45bb	Tue, 26 Sep 2023 15:50:23 GMT
 /wp-content/themes/twentytwentyfour/assets/fonts/cardo/cardo_italic_400.woff2	200	font/woff2	c3b2ff62e3ac4219811de0c709bd0d81d962a88dc87a598ac19b20f58f960136	Tue, 26 Sep 2023 16:46:22 GMT
@@ -22,16 +23,16 @@
 /wp-content/themes/twentytwentyfour/assets/images/tourist-and-building.webp	200	image/webp	0fc42e518e17733d6c766ceec3a2154896e332571f130fae27e4f20480e0980c	Wed, 04 Oct 2023 17:02:26 GMT
 /wp-content/themes/twentytwentyfour/assets/images/windows.webp	200	image/webp	a8b72c3a34a4ac883406005c0fab343d64894c978b3dda1b6bb00eed01e9409e	Wed, 04 Oct 2023 17:02:26 GMT
 /wp-content/themes/twentytwentyfour/parts/footer.html	200	text/html	9ee48a673b5350b65f9bbda55541419fc5e09e433a1d3324dc3d7b79ce9250e9	Tue, 26 Sep 2023 15:50:23 GMT
-/wp-content/themes/twentytwentyfour/parts/header.html	200	text/html	1e1d7cc5a27849bc88adccc977d1782ba0975ea1ec5c0b72891f0803887f6e6d	Tue, 13 Feb 2024 13:27:05 GMT
+/wp-content/themes/twentytwentyfour/parts/header.html	200	text/html	bdc086747b82916e479d8be900e986cc4c86214674c73096a21dcf303c1e3aab	Mon, 09 Nov 2026 16:09:54 GMT
 /wp-content/themes/twentytwentyfour/parts/post-meta.html	200	text/html	31e206f67189f5b73a5ad7d1750cf8d41de1b49a2a3310b7f99f4559e1aacecb	Tue, 17 Oct 2023 02:14:24 GMT
 /wp-content/themes/twentytwentyfour/parts/sidebar.html	200	text/html	35233c4542e61996c2a9e128eff05502f0d3a24b8f53292c4ed8caddb7a41a79	Tue, 17 Oct 2023 02:14:24 GMT
-/wp-content/themes/twentytwentyfour/readme.txt	200	text/plain	01dadefd049bb81c9de3bb151d4f9af64a7e798acca075cb7b23f627982e9a04	Wed, 12 Aug 2026 14:45:48 GMT
+/wp-content/themes/twentytwentyfour/readme.txt	200	text/plain	5962b89dd3a02145b5d99447acacf2c4baab18bfab3d7c8e2a29881c07517541	Fri, 04 Dec 2026 05:21:11 GMT
 /wp-content/themes/twentytwentyfour/screenshot.png	200	image/png	03b8a4ebbb57e403f6aed234f408ceef42299491ca13cfd4a91d83b766672d0f	Tue, 18 Jun 2024 12:26:12 GMT
-/wp-content/themes/twentytwentyfour/style.css	200	text/css	fd3c8a4e86382cbd69046dd4670112c7b17817bdff3671bf29d3e49a874c1fe2	Wed, 12 Aug 2026 14:45:48 GMT
+/wp-content/themes/twentytwentyfour/style.css	200	text/css	d2bdc25615fbfd8c4dffd1dfae5b66d6d6c7cdd32fcbe84b5e5d0c448c7d960b	Fri, 04 Dec 2026 05:21:11 GMT
 /wp-content/themes/twentytwentyfour/styles/ember.json	200	application/json	16b55d6ffa4e5c6f797b149533402cbb8ab0f767c4357be3bb4c026a10f34746	Wed, 31 Jul 2024 14:05:16 GMT
 /wp-content/themes/twentytwentyfour/styles/fossil.json	200	application/json	f0f91a4ec994e07bd2c29cad7f33efc4029f58f049acb4d7847639e49dc54300	Wed, 31 Jul 2024 14:05:16 GMT
 /wp-content/themes/twentytwentyfour/styles/ice.json	200	application/json	4c67cb1a3feb16c01a92302663ae78ea36acc97fa19bc711ea4bb39afc48a6ab	Wed, 31 Jul 2024 14:05:16 GMT
-/wp-content/themes/twentytwentyfour/styles/maelstrom.json	200	application/json	8960ad29c76ddf544df466073e5ff54488760e293802024b1244f08c43937cec	Wed, 31 Jul 2024 14:05:16 GMT
+/wp-content/themes/twentytwentyfour/styles/maelstrom.json	200	application/json	11c5c9ecf40b1d435494f735d25960efe6f13af76487abeb34101b6fa9700031	Sun, 08 Nov 2026 16:42:59 GMT
 /wp-content/themes/twentytwentyfour/styles/mint.json	200	application/json	e7a603af968bbc7195e292f34433f9c8d5d9ee50526a91721f4e8f1270ee4835	Wed, 31 Jul 2024 14:05:16 GMT
 /wp-content/themes/twentytwentyfour/styles/onyx.json	200	application/json	dab477a2fa8565c04c473b98672e463caa1c91c630332485ecf5499d620c8d9b	Wed, 31 Jul 2024 14:05:16 GMT
 /wp-content/themes/twentytwentyfour/styles/rust.json	200	application/json	d9e4ff05d7e166372892802fa966fd8095956086723fff97fdfdac0680ea1544	Wed, 31 Jul 2024 14:05:16 GMT
@@ -46,4 +47,4 @@
 /wp-content/themes/twentytwentyfour/templates/search.html	200	text/html	b93aab4926b0fe6e6b46900a6b3c69a41ad049273a3acd2b21b2a726706abaa4	Tue, 17 Oct 2023 02:14:24 GMT
 /wp-content/themes/twentytwentyfour/templates/single-with-sidebar.html	200	text/html	3615bf526bafc0dfd2af847005cf8f395f8e5669dafd23f9e9895e033f8219db	Tue, 17 Oct 2023 02:14:24 GMT
 /wp-content/themes/twentytwentyfour/templates/single.html	200	text/html	080efd72dacd507a3f353c5b275d413ad91c48f6240d89e00f132a8dd1a964ca	Mon, 06 Nov 2023 14:43:23 GMT
-/wp-content/themes/twentytwentyfour/theme.json	200	application/json	3d7be217a7624ff6705d4886232ae7762e6a06496f550dd2624ea48c99da918a	Thu, 13 Jun 2024 13:45:09 GMT
+/wp-content/themes/twentytwentyfour/theme.json	200	application/json	a0a4f894a489ae479ced0fbdc786b159e0c2f622b60017927bc32ae9dbaed86f	Sun, 08 Nov 2026 16:42:59 GMT
