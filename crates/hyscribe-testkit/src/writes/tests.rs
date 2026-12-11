@@ -55,14 +55,13 @@ async fn the_default_install_loads_afresh() {
 /// An install that is not in the fixtures, or a database that refuses it, is an error.
 #[tokio::test]
 async fn an_install_that_cannot_load_is_an_error() {
-    let read_only = hyscribe_config::Database {
-        user: "wordpress_read".into(),
-        name: "wordpress".into(),
+    let closed = hyscribe_config::Database {
+        port: 1,
         ..crate::fixture_database()
     };
-    let missing = load_install(&read_only, "0.0.0").await.unwrap_err();
+    let missing = load_install(&closed, "0.0.0").await.unwrap_err();
     assert!(missing.contains("0.0.0"), "{missing}");
-    assert!(load_install(&read_only, "7.2").await.is_err());
+    assert!(load_install(&closed, "7.2").await.is_err());
 }
 
 async fn run(conn: &mut MySqlConnection, sql: &'static str) -> Result<(), String> {
