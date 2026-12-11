@@ -14,7 +14,7 @@
 # target/pages/<list>.tsv for reading differences (reference/pages/ttd-body.py
 # says how a page with a gallery in random order is hashed).
 #   default: reference/default-install/php.sh up
-#   ttd, ttd-<theme>:     HYSCRIBE_PHP_DB=wordpress_saves HYSCRIBE_PHP_UPLOADS=$PWD/target/fixtures/theme-test-data/7.1.3/uploads reference/default-install/php.sh up
+#   ttd, ttd-<theme>:     HYSCRIBE_PHP_DB=wordpress_saves HYSCRIBE_PHP_UPLOADS=$PWD/target/fixtures/theme-test-data/7.2-twentytwentyfive/uploads reference/default-install/php.sh up
 #   over the Theme Test Data fixture loaded into wordpress_saves with
 #   reference/pages/ttd-ties.sql, which tells apart the terms of one name
 #   that MariaDB would order differently from run to run (the Rust test
@@ -72,7 +72,7 @@ fi
 "$DOCKER" exec "$NAME" mkdir -p "$MU"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-options.php" < "$ROOT/reference/pages/options.php"
 if [ -n "$TTD" ]; then
-  cat "$ROOT/target/fixtures/theme-test-data/7.1.3/database.sql" "$ROOT/reference/pages/ttd-ties.sql" "$ROOT/reference/pages/ttd-feeds.sql" |
+  cat "$ROOT/target/fixtures/theme-test-data/7.2-twentytwentyfive/database.sql" "$ROOT/reference/pages/ttd-ties.sql" "$ROOT/reference/pages/ttd-feeds.sql" |
     "$DOCKER" exec -i "$DB" mariadb -uroot -preference-only "$DATABASE"
 fi
 if [ "$LIST" = site-edits ]; then

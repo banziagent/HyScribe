@@ -18,7 +18,7 @@
 # X-HyScribe-Theme (reference/rest/theme.php, for theme.list, serves it as that active theme), %theme% in a
 # target is the stylesheet, <list name>-<stylesheet>.list beside the list adds that theme's requests, and the answers
 # are <list name>-<stylesheet>.tsv (start from a fresh db.sh up: the requests are sent once first, as
-# the theme's pattern caches are written); on the Theme Test Data fixture
+# the theme's pattern caches are written); without it, %theme% is the database's active stylesheet; on the Theme Test Data fixture
 # (HYSCRIBE_PHP_DB=wordpress_ttd), whose content is not ours to commit, as
 # <list name>-ttd.tsv with each body's SHA-256:
 #   who<TAB>method<TAB>hex(target)<TAB>flags<TAB>status<TAB>hex(headers)<TAB>hex(body)[<TAB>hex(sent)]
@@ -169,6 +169,9 @@ if [ $# -gt 0 ]; then
     [ ! -f "$EXTRA" ] || REQUESTS=$(printf '%s\n%s' "$REQUESTS" "$(grep -v '^#' "$EXTRA")")
     REQUESTS=${REQUESTS//%theme%/$HYSCRIBE_THEME}
     OUT="${OUT%.tsv}-$HYSCRIBE_THEME.tsv"
+  else
+    # The fixture's active theme: Twenty Twenty-Five up to 7.1, Ipsum from 7.2.
+    REQUESTS=${REQUESTS//%theme%/$(sql -N -e "SELECT option_value FROM wp_options WHERE option_name = 'stylesheet'" < /dev/null)}
   fi
 fi
 
