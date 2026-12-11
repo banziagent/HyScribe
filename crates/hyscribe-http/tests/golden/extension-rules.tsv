@@ -3,8 +3,6 @@
 ^index.php/wp-json/?$	index.php?rest_route=/
 ^index.php/wp-json/(.*)?	index.php?rest_route=/$matches[1]
 ^wp-sitemap\.xml$	index.php?sitemap=index
-^wp-sitemap\.xsl$	index.php?sitemap-stylesheet=sitemap
-^wp-sitemap-index\.xsl$	index.php?sitemap-stylesheet=index
 ^wp-sitemap-([a-z]+?)-([a-z\d_-]+?)-(\d+?)\.xml$	index.php?sitemap=$matches[1]&sitemap-subtype=$matches[2]&paged=$matches[3]
 ^wp-sitemap-([a-z]+?)-(\d+?)\.xml$	index.php?sitemap=$matches[1]&paged=$matches[2]
 ext-([a-z]+?)([0-9]+)?\.xml$	index.php?ext_map=$matches[1]&ext_n=$matches[2]
@@ -33,6 +31,11 @@ sitemap\.xml	index.php?sitemap=index
 .*wp-(atom|rdf|rss|rss2|feed|commentsrss2)\.php$	index.php?feed=old
 .*wp-app\.php(/.*)?$	index.php?error=403
 .*wp-register.php$	index.php?register=true
+random/?$	index.php?random=1
+random/author/([^/]+)/?$	index.php?author_name=$matches[1]&random=1
+random/category/(.+?)/?$	index.php?category_name=$matches[1]&random=1
+random/tag/([^/]+)/?$	index.php?tag=$matches[1]&random=1
+random/type/([^/]+)/?$	index.php?post_format=$matches[1]&random=1
 feed/(feed|rdf|rss|rss2|atom)/?$	index.php?&feed=$matches[1]
 (feed|rdf|rss|rss2|atom)/?$	index.php?&feed=$matches[1]
 embed/?$	index.php?&embed=true
