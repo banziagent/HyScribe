@@ -37,7 +37,7 @@ fn matches_php() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!(golden.lines().count(), 40);
+    assert_eq!(golden.lines().count(), 72);
 }
 
 /// Sizes of zero or below are left alone.
@@ -72,5 +72,32 @@ fn needs_positive_sizes() {
             html, br#"<figure class="wp-block-video"><video src="v.mp4"></video></figure>"#,
             "{id}"
         );
+    }
+}
+
+/// An autoplaying video enqueues the view module that stops it, and any
+/// other video does not.
+#[test]
+fn autoplay_enqueues_the_view() {
+    use crate::fixture::DefaultInstall;
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let site = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    for (video, modules) in [
+        (
+            "<video autoplay src=\"v.mp4\"></video>",
+            vec!["@wordpress/block-library/video/view"],
+        ),
+        ("<video src=\"v.mp4\"></video>", vec![]),
+        ("<p>no video</p>", vec![]),
+    ] {
+        let markup = format!(
+            "<!-- wp:video --><figure class=\"wp-block-video\">{video}</figure><!-- /wp:video -->"
+        );
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        renderer.render(markup.as_bytes());
+        assert_eq!(renderer.assets.modules, modules, "{video}");
     }
 }

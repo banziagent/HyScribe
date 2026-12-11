@@ -45,7 +45,7 @@ fn matches_php() {
         failures.len(),
         failures[..failures.len().min(8)].join("\n")
     );
-    assert_eq!(golden.lines().count(), 112);
+    assert_eq!(golden.lines().count(), 184);
 }
 
 /// The inner container search is linear: a megabyte of `<div ` takes no time.
@@ -63,4 +63,34 @@ fn inner_container_is_linear() {
     // A tag that never closes is no match, though a `>` comes before it.
     let open = b"><div a wp-block-cover__inner-container\" x";
     assert_eq!(super::inner_container(open), None);
+}
+
+/// A video background, uploaded or embedded, enqueues the view module.
+#[test]
+fn video_backgrounds_enqueue_the_view() {
+    use crate::fixture::DefaultInstall;
+    let theme = crate::theme::twentytwentyfive();
+    let request = crate::site::Request::default();
+    let site = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    for (attributes, modules) in [
+        (
+            r#"{"backgroundType":"video"}"#,
+            vec!["@wordpress/block-library/cover/view"],
+        ),
+        (
+            r#"{"backgroundType":"embed-video","url":"https://example.test/v"}"#,
+            vec!["@wordpress/block-library/cover/view"],
+        ),
+        (r#"{"backgroundType":"image"}"#, vec![]),
+        ("{}", vec![]),
+    ] {
+        let markup = format!(
+            "<!-- wp:cover {attributes} --><div class=\"wp-block-cover\"></div><!-- /wp:cover -->"
+        );
+        let mut renderer = crate::template::Renderer::new(&theme, &site, &request);
+        renderer.render(markup.as_bytes());
+        assert_eq!(renderer.assets.modules, modules, "{attributes}");
+    }
 }

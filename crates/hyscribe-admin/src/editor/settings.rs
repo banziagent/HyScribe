@@ -110,6 +110,10 @@ fn defaults(site: &dyn PostsSite) -> Settings {
             allowed_mime_types(site.can("unfiltered_html")),
         ),
         (
+            "autoAttachMediaEnabled",
+            Value::Bool(Value::String(option("wp_attachment_pages_enabled")).is_empty()),
+        ),
+        (
             "defaultEditorStyles",
             list([object(vec![(
                 "css",

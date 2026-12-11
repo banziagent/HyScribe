@@ -161,7 +161,7 @@ fn a_scheme_without_a_stylesheet() {
     };
     let html = render(&site, &page(&[], "", ""));
     assert!(!html.contains("id='colors-css'"));
-    assert!(html.contains("\"base\":\"#a7aaad\",\"focus\":\"#72aee6\""));
+    assert!(html.contains("\"base\":\"#c3c4c7\",\"focus\":\"#72aee6\""));
     assert!(html.contains(" admin-color-fresh "));
 }
 

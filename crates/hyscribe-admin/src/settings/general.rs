@@ -9,7 +9,7 @@ use hyscribe_render::date::{DAYS, Zone, format_unix, site_zone};
 use hyscribe_render::formatting::{convert_chars, wptexturize};
 
 use super::{
-    Form, SettingsSite, checks, form_option, gmt_offset, option, replaced, settings_fields,
+    Form, SettingsSite, checks, form_option, gmt_offset, option, settings_fields,
     settings_page, text, url, zone,
 };
 use crate::admin_bar::BarSite;
@@ -28,58 +28,55 @@ const HELP: [HelpTab; 1] = [HelpTab {
     content: "<p>The fields on this screen determine some of the basics of your site setup.</p><p>Most themes show the site title at the top of every page, in the title bar of the browser, and as the identifying name for syndicated feeds. Many themes also show the tagline.</p><p>Two terms you will want to know are the HyScribe URL and the site URL. The HyScribe URL is where the core HyScribe installation files are, and the site URL is the address a visitor uses in the browser to go to your site.</p><p>Though the terms refer to two different concepts, in practice, they can be the same address or different. For example, you can have the core HyScribe installation files in the root directory (<code>https://example.com</code>), in which case the two URLs would be the same. Or the <a href=\"https://developer.wordpress.org/advanced-administration/server/wordpress-in-directory/\">HyScribe files can be in a subdirectory</a> (<code>https://example.com/wordpress</code>). In that case, the HyScribe URL and the site URL would be different.</p><p>Both HyScribe URL and site URL can start with either <code>http://</code> or <code>https://</code>. A URL starting with <code>https://</code> requires an SSL certificate, so be sure that you have one before changing to <code>https://</code>. With <code>https://</code>, a padlock will appear next to the address in the browser address bar. Both <code>https://</code> and the padlock signal that your site meets some basic security requirements, which can build trust with your visitors and with search engines.</p><p>If you want site visitors to be able to register themselves, check the membership box. If you want the site administrator to register every new user, leave the box unchecked. In either case, you can set a default user role for all new users.</p><p>You can set the language, and HyScribe will automatically download and install the translation files (available if your filesystem is writable).</p><p>UTC means Coordinated Universal Time.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>",
 }];
 
-/// The new admin email address of a pending change; none without one, or
-/// with one to the current address.
-fn pending_email(site: &dyn SettingsSite) -> Option<String> {
-    let new = option(site, "new_admin_email");
-    (!is_empty_string(new.as_bytes()) && new != option(site, "admin_email")).then_some(new)
-}
-
-/// The link to cancel a pending change of the admin email.
-fn cancel_request_link(site: &dyn SettingsSite) -> String {
-    let cancel = BarSite::admin_url(site, "options.php?dismiss=new_admin_email");
-    format!(
-        " <a href=\"{}&amp;_wpnonce={}\">Cancel request</a>",
-        url(&cancel),
-        site.nonce("dismiss-1-new_admin_email")
+/// The success notice of a confirmed change of the admin email, which the
+/// confirmation link's redirect asks for with `admin_email_updated`.
+fn updated(request: &Request) -> String {
+    let query = request.uri.split_once('?').map_or("", |(_, query)| query);
+    if parse_str(query.as_bytes()).get_str("admin_email_updated").is_none() {
+        return String::new();
+    }
+    wp_admin_notice(
+        "<strong>Administration email updated.</strong>",
+        "message",
+        "notice-success is-dismissible",
+        true,
+        "",
     )
 }
 
-/// The notices under the heading: the address was updated, as the
-/// confirmation link's redirect asks, and a change is pending.
-fn notices(site: &dyn SettingsSite, request: &Request) -> String {
-    let query = request.uri.split_once('?').map_or("", |(_, query)| query);
-    let mut out = String::new();
-    if parse_str(query.as_bytes()).get_str("admin_email_updated").is_some() {
-        out.push_str(&wp_admin_notice(
-            "<strong>Administration email updated.</strong>",
-            "message",
-            "notice-success is-dismissible",
+/// The notices of a pending change of the admin email, with a link to
+/// cancel it: the one under the heading and the one under the field; none
+/// without a change, or with one to the current address.
+fn pending(site: &dyn SettingsSite) -> (String, String) {
+    let new = option(site, "new_admin_email");
+    if is_empty_string(new.as_bytes()) || new == option(site, "admin_email") {
+        return (String::new(), String::new());
+    }
+    let cancel = BarSite::admin_url(site, "options.php?dismiss=new_admin_email");
+    let cancel = format!(
+        " <a href=\"{}\">Cancel request</a>",
+        url(&format!(
+            "{cancel}&_wpnonce={}",
+            site.nonce("dismiss-1-new_admin_email")
+        ))
+    );
+    let email = esc_html(new.as_bytes());
+    (
+        wp_admin_notice(
+            &format!("The administration email address has not been updated yet. Please check the inbox at <code>{email}</code> for a confirmation email.{cancel}"),
+            "",
+            "notice-info",
             true,
             "",
-        ));
-    }
-    if let Some(new) = pending_email(site) {
-        let message = format!(
-            "The administration email address has not been updated yet. Please check the inbox at <code>{}</code> for a confirmation email.{}",
-            esc_html(new.as_bytes()),
-            cancel_request_link(site)
-        );
-        out.push_str(&wp_admin_notice(&message, "", "notice-info", true, ""));
-    }
-    out
-}
-
-/// The notice of a pending change of the admin email, by the address field.
-fn pending(site: &dyn SettingsSite) -> String {
-    pending_email(site).map_or_else(String::new, |new| {
-        let message = format!(
-            "There is a pending change of the administration email to <code>{}</code>.{}",
-            esc_html(new.as_bytes()),
-            cancel_request_link(site)
-        );
-        wp_admin_notice(&message, "", "notice-info inline", true, "")
-    })
+        ),
+        wp_admin_notice(
+            &format!("There is a pending change of the administration email to <code>{email}</code>.{cancel}"),
+            "",
+            "notice-info inline",
+            true,
+            "",
+        ),
+    )
 }
 
 /// The default role's options: the roles last first, without the
@@ -233,6 +230,7 @@ pub fn general(site: &dyn SettingsSite, request: &Request) -> Option<Answer> {
     if Value::String(option(site, "site_icon").into_bytes()).to_int() != 0 {
         return None;
     }
+    let pending = pending(site);
     let name = option(site, "blogname");
     let title = esc_html(&convert_chars(&wptexturize(name.as_bytes(), &[])));
     let disabled = |constant: &str| {
@@ -263,8 +261,8 @@ pub fn general(site: &dyn SettingsSite, request: &Request) -> Option<Answer> {
         ("home_class", home_class),
         ("home_description", home_description),
         ("admin_email", form_option(site, "admin_email")),
-        ("notices", notices(site, request)),
-        ("pending", pending(site)),
+        ("pending_top", format!("{}{}", updated(request), pending.0)),
+        ("pending", pending.1),
         ("register", checks(site, "users_can_register", "1").into()),
         ("roles", roles(site)),
         (
@@ -307,11 +305,5 @@ pub fn general(site: &dyn SettingsSite, request: &Request) -> Option<Answer> {
         admin_footer: &templates,
         ..Form::default()
     };
-    // The screen sets the global `$locale` to the installed language
-    // chosen, none, which the session check's login link then carries.
-    Some(replaced(
-        settings_page(site, &form, request),
-        "&#038;wp_lang=en_US",
-        "&#038;wp_lang",
-    ))
+    Some(settings_page(site, &form, request))
 }
