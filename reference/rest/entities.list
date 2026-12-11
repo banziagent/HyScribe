@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The entity actions and fields routes of WordPress 7.2 for
+# reference/rest/golden.sh (method, target, flags): each core entity, the
+# permission of each kind, unknown entities, missing and empty arguments,
+# _fields, OPTIONS and the schema.
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=post
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=page
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=attachment
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=nav_menu_item
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=wp_block
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=wp_template
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=wp_template_part
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=wp_global_styles
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=wp_navigation
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=wp_font_family
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=wp_font_face
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=revision
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=post&context=edit
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=post&_fields=kind,name
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=post&_fields=actions.id
+GET	/?rest_route=/wp/v2/entity-actions&kind=taxonomy&name=category
+GET	/?rest_route=/wp/v2/entity-actions&kind=taxonomy&name=post_tag
+GET	/?rest_route=/wp/v2/entity-actions&kind=taxonomy&name=nav_menu
+GET	/?rest_route=/wp/v2/entity-actions&kind=taxonomy&name=nope
+GET	/?rest_route=/wp/v2/entity-actions&kind=root&name=site
+GET	/?rest_route=/wp/v2/entity-actions&kind=root&name=other
+GET	/?rest_route=/wp/v2/entity-actions&kind=custom&name=thing
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=nope
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType
+GET	/?rest_route=/wp/v2/entity-actions&name=post
+GET	/?rest_route=/wp/v2/entity-actions
+GET	/?rest_route=/wp/v2/entity-actions&kind=&name=post
+GET	/?rest_route=/wp/v2/entity-actions&kind=postType&name=
+GET	/?rest_route=/wp/v2/entity-actions&kind[]=postType&name=post
+POST	/?rest_route=/wp/v2/entity-actions&kind=postType&name=post
+OPTIONS	/?rest_route=/wp/v2/entity-actions
+HEAD	/?rest_route=/wp/v2/entity-actions&kind=postType&name=post
+GET	/wp-json/wp/v2/entity-actions?kind=postType&name=page	pretty
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=post
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=page
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=attachment
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=nav_menu_item
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=wp_block
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=wp_template
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=wp_template_part
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=wp_global_styles
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=wp_navigation
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=wp_font_family
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=wp_font_face
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=revision
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=post&context=edit
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=post&_fields=kind,name
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=post&_fields=fields.id
+GET	/?rest_route=/wp/v2/entity-fields&kind=taxonomy&name=category
+GET	/?rest_route=/wp/v2/entity-fields&kind=taxonomy&name=post_tag
+GET	/?rest_route=/wp/v2/entity-fields&kind=taxonomy&name=nav_menu
+GET	/?rest_route=/wp/v2/entity-fields&kind=taxonomy&name=nope
+GET	/?rest_route=/wp/v2/entity-fields&kind=root&name=site
+GET	/?rest_route=/wp/v2/entity-fields&kind=root&name=other
+GET	/?rest_route=/wp/v2/entity-fields&kind=custom&name=thing
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=nope
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType
+GET	/?rest_route=/wp/v2/entity-fields&name=post
+GET	/?rest_route=/wp/v2/entity-fields
+GET	/?rest_route=/wp/v2/entity-fields&kind=&name=post
+GET	/?rest_route=/wp/v2/entity-fields&kind=postType&name=
+GET	/?rest_route=/wp/v2/entity-fields&kind[]=postType&name=post
+POST	/?rest_route=/wp/v2/entity-fields&kind=postType&name=post
+OPTIONS	/?rest_route=/wp/v2/entity-fields
+HEAD	/?rest_route=/wp/v2/entity-fields&kind=postType&name=post
+GET	/wp-json/wp/v2/entity-fields?kind=postType&name=page	pretty

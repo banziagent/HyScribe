@@ -1436,17 +1436,17 @@ async fn feeds_match_php() {
         let (repository, version) = (env!("CARGO_PKG_REPOSITORY"), env!("CARGO_PKG_VERSION"));
         let php = body
             .replace(
-                "https://wordpress.org/?v=7.1.5",
+                "https://wordpress.org/?v=7.2",
                 &format!("{repository}?v={version}"),
             )
             .replace(
-                "<generator uri=\"https://wordpress.org/\" version=\"7.1.5\">WordPress</generator>",
+                "<generator uri=\"https://wordpress.org/\" version=\"7.2\">WordPress</generator>",
                 &format!(
                     "<generator uri=\"{repository}\" version=\"{version}\">HyScribe</generator>"
                 ),
             )
             .replace(
-                "<!-- generator=\"WordPress/7.1.5\" -->",
+                "<!-- generator=\"WordPress/7.2\" -->",
                 &format!("<!-- generator=\"HyScribe/{version}\" -->"),
             );
         assert_eq!(&ours, kept, "{path} {sent:?}");
@@ -2355,25 +2355,25 @@ fn generator_names() -> [(&'static str, String); 7] {
     let version = env!("CARGO_PKG_VERSION");
     [
         (
-            "<admin:generatorAgent rdf:resource=\"https://wordpress.org/?v=7.1.5\" />",
+            "<admin:generatorAgent rdf:resource=\"https://wordpress.org/?v=7.2\" />",
             format!(
                 "<admin:generatorAgent rdf:resource=\"https://github.com/hyscaler/HyScribe?v={version}\" />"
             ),
         ),
         (
-            "<meta name=\"generator\" content=\"WordPress 7.1.5\" />",
+            "<meta name=\"generator\" content=\"WordPress 7.2\" />",
             format!("<meta name=\"generator\" content=\"HyScribe {version}\" />"),
         ),
         (
-            "<generator>https://wordpress.org/?v=7.1.5</generator>",
+            "<generator>https://wordpress.org/?v=7.2</generator>",
             format!("<generator>https://github.com/hyscaler/HyScribe?v={version}</generator>"),
         ),
         (
-            "<!-- generator=\"WordPress/7.1.5\" -->",
+            "<!-- generator=\"WordPress/7.2\" -->",
             format!("<!-- generator=\"HyScribe/{version}\" -->"),
         ),
         (
-            "<generator uri=\"https://wordpress.org/\" version=\"7.1.5\">WordPress</generator>",
+            "<generator uri=\"https://wordpress.org/\" version=\"7.2\">WordPress</generator>",
             format!(
                 "<generator uri=\"{}\" version=\"{version}\">HyScribe</generator>",
                 env!("CARGO_PKG_REPOSITORY")

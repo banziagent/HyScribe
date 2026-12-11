@@ -1026,6 +1026,7 @@ version = "0.2.5"
 dependencies = [
  "hyscribe-assets",
  "hyscribe-auth",
+ "hyscribe-html",
  "hyscribe-kses",
  "hyscribe-model",
  "hyscribe-phpser",

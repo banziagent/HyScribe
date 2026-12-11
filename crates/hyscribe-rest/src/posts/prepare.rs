@@ -95,6 +95,7 @@ const BLOCK: &Properties = &[
     ("title", &["view", "edit", "embed"]),
     ("content", &["view", "edit"]),
     ("excerpt", &["view", "edit", "embed"]),
+    ("author", &["view", "edit", "embed"]),
     ("meta", &["view", "edit"]),
     ("template", &["view", "edit"]),
     ("wp_pattern_category", &["view", "edit"]),

@@ -63,9 +63,14 @@ fn a_nameless_page_s_lookup() {
         post_type: "page".into(),
         ..Post::default()
     };
-    let paths = preload_paths(Some(&page), 4, "twentytwentyfive");
-    let last = paths.last().map(|(_, path)| path.as_str());
-    assert_eq!(last, Some("/wp/v2/templates/lookup?slug=page"));
+    let paths = preload_paths(Some(&page), 4, "twentytwentyfive", "");
+    let lookup = paths
+        .iter()
+        .find(|(_, path)| path.starts_with("/wp/v2/templates/lookup"));
+    assert_eq!(
+        lookup.map(|(_, path)| path.as_str()),
+        Some("/wp/v2/templates/lookup?slug=page")
+    );
 }
 
 /// The editor's page, and arguments that are not strings, are left to
@@ -207,8 +212,13 @@ fn the_pages_are_php_s() {
             .split("/wp/v2/global-styles/")
             .nth(1)
             .and_then(|rest| rest.split(['?', ' ']).next()?.parse().ok());
-        let paths = preload_paths(post.as_ref(), styles.unwrap(), site.theme_slug());
-        let paths: Vec<String> = paths.iter().map(|(m, p)| format!("{m} {p}")).collect();
+        let paths = preload_paths(post.as_ref(), styles.unwrap(), site.theme_slug(), query);
+        // The goldens predate 7.2's entity paths (`entity_paths_follow_php_7_2`).
+        let paths: Vec<String> = paths
+            .iter()
+            .filter(|(_, p)| !crate::editor::pieces_tests::is_entity_path(p))
+            .map(|(m, p)| format!("{m} {p}"))
+            .collect();
         let mut sorted: Vec<String> = paths.clone();
         // PHP's memo lists the `OPTIONS` paths first, at the first's place.
         sorted.sort_by_key(|path| !path.starts_with("OPTIONS"));
@@ -283,4 +293,59 @@ fn custom_settings_are_php_s() {
         .take_while(|key| *key != "__experimentalBlockBindingsSupportedAttributes")
         .collect();
     assert_eq!(keys, order);
+}
+
+/// The entity actions and fields 7.2 preloads for the post types of the
+/// post and of the screen, as the oracle's pages list them.
+#[test]
+fn entity_paths_follow_php_7_2() {
+    let page = Post {
+        id: 7,
+        post_type: "page".into(),
+        ..Post::default()
+    };
+    let entity = |post: Option<&Post>, query: &str| -> Vec<String> {
+        preload_paths(post, 4, "twentytwentyfive", query)
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| path.contains("/wp/v2/entity-"))
+            .collect()
+    };
+    assert!(entity(None, "").is_empty());
+    assert!(entity(None, "p=%2Fnope").is_empty());
+    assert_eq!(
+        entity(Some(&page), "p=%2Fpage%2F7"),
+        [
+            "/wp/v2/entity-actions?kind=postType&name=page",
+            "/wp/v2/entity-fields?kind=postType&name=page"
+        ]
+    );
+    // The screens of `p`: a template, the patterns screen's two types, and
+    // each only once next to the post's own.
+    assert_eq!(
+        entity(None, "p=%2Ftemplate"),
+        [
+            "/wp/v2/entity-actions?kind=postType&name=wp_template",
+            "/wp/v2/entity-fields?kind=postType&name=wp_template"
+        ]
+    );
+    for (screen, types) in [
+        ("wp_template", vec!["wp_template"]),
+        ("pattern", vec!["wp_block", "wp_template_part"]),
+        ("wp_block", vec!["wp_block"]),
+        ("wp_template_part", vec!["wp_template_part"]),
+    ] {
+        let found = entity(None, &format!("p=%2F{screen}%2Fsome"));
+        let expected: Vec<String> = ["actions", "fields"]
+            .iter()
+            .flat_map(|kind| {
+                types
+                    .iter()
+                    .map(move |t| format!("/wp/v2/entity-{kind}?kind=postType&name={t}"))
+            })
+            .collect();
+        assert_eq!(found, expected, "{screen}");
+    }
+    let twice = entity(Some(&page), "p=%2Fpage");
+    assert_eq!(twice.len(), 2);
 }
