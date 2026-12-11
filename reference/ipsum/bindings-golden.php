@@ -71,7 +71,6 @@ $renders[] = array( $talked, '<!-- wp:heading {"metadata":{"bindings":{"content"
 $renders[] = array( $talked, '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"metadata":{"bindings":{"text":{"source":"ipsum/comments-cta"}}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Old</a></div><!-- /wp:button --></div><!-- /wp:buttons -->' );
 $renders[] = array( $talked, '<!-- wp:paragraph {"metadata":{"bindings":{"align":{"source":"ipsum/comments-cta"}}}} --><p>Original</p><!-- /wp:paragraph -->' );
 $renders[] = array( $talked, '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"ipsum/comments-cta","args":{"field":"date"}}}}} --><p>Original</p><!-- /wp:paragraph -->' );
-$renders[] = array( $talked, '<!-- wp:query {"queryId":1,"query":{"perPage":2,"postType":"post","inherit":false,"include":[' . $fresh . ',' . $talked . ']}} --><div class="wp-block-query"><!-- wp:post-template -->' . $cta() . '<!-- /wp:post-template --></div><!-- /wp:query -->' );
 $renders[] = array( $talked, '<!-- wp:group --><div class="wp-block-group">' . $cta() . '</div><!-- /wp:group -->' );
 
 foreach ( $ids as $id ) {

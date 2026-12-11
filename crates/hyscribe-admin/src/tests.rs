@@ -1212,7 +1212,8 @@ impl PageSite for Role {
         String::from_utf8(stylesheet).unwrap()
     }
     fn active_theme(&self) -> &hyscribe_render::theme::Theme {
-        static THEMES: [OnceLock<hyscribe_render::theme::Theme>; 4] = [
+        static THEMES: [OnceLock<hyscribe_render::theme::Theme>; 5] = [
+            OnceLock::new(),
             OnceLock::new(),
             OnceLock::new(),
             OnceLock::new(),
@@ -1224,6 +1225,7 @@ impl PageSite for Role {
             "twentytwentyfour",
             "twentytwentythree",
             "hyscribe-fixture-child",
+            "ipsum",
         ]
         .iter()
         .position(|known| *known == slug)

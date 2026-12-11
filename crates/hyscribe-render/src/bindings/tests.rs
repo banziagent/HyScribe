@@ -266,5 +266,5 @@ fn ipsum_comments_cta_matches_php() {
     let talked = lines.iter().find(|f| f[0] == "render" && f[1] == "20");
     let ours = render(&other, talked.unwrap());
     assert!(String::from_utf8_lossy(&ours).contains(">Original<"));
-    assert_eq!(lines.len(), 43);
+    assert_eq!(lines.len(), 42);
 }

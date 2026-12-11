@@ -420,8 +420,8 @@ fn the_editor_s_own_styles_follow_the_theme() {
 #[test]
 fn a_child_theme_finds_its_files_then_its_parent_s() {
     let child = load(CHILD, None);
-    assert_eq!((child.slug(), child.template_slug()), (CHILD, DEFAULT));
-    assert_eq!(template_of(CHILD), Some(DEFAULT));
+    assert_eq!((child.slug(), child.template_slug()), (CHILD, "twentytwentyfive"));
+    assert_eq!(template_of(CHILD), Some("twentytwentyfive"));
     assert_eq!(template_of(DEFAULT), Some(DEFAULT));
     assert_eq!(template_of("gone"), None);
     assert_eq!(parent_name(CHILD).as_deref(), Some("Twenty Twenty-Five"));
@@ -530,7 +530,7 @@ fn a_child_theme_enqueues_its_parent_s_stylesheet() {
     let style = &child.styles[0];
     assert_eq!(
         (style.theme, style.src.as_str()),
-        (DEFAULT, "style.min.css")
+        ("twentytwentyfive", "style.min.css")
     );
     assert_eq!(style.version.as_deref(), Some("1.0"));
     assert_eq!(
