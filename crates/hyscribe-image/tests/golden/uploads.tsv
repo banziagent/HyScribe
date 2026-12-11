@@ -4828,7 +4828,7 @@ check	clip.mp4	upload.m4v	'm4v'	'video/mp4'	false
 check	clip.mp4	upload.mov	'mov'	'video/quicktime'	false
 check	clip.mp4	upload.qt	'qt'	'video/quicktime'	false
 check	clip.mp4	upload.webm	'webm'	'video/webm'	false
-check	clip.mp4	upload.mp3	false	false	false
+check	clip.mp4	upload.mp3	'mp3'	'audio/mpeg'	false
 check	clip.mp4	upload.wav	false	false	false
 check	clip.mp4	upload.txt	false	false	false
 check	clip.mp4	upload.pdf	false	false	false
@@ -4837,7 +4837,7 @@ check	clip.mp4	upload.avi	'avi'	'video/avi'	false
 check	clip.mp4	upload.ogv	'ogv'	'video/ogg'	false
 check	clip-audio.mp4	upload.mp4	'mp4'	'video/mp4'	false
 check	clip-audio.mp4	upload.mov	'mov'	'video/quicktime'	false
-check	clip-audio.mp4	upload.mp3	false	false	false
+check	clip-audio.mp4	upload.mp3	'mp3'	'audio/mpeg'	false
 check	clip.mov	upload.mov	'mov'	'video/quicktime'	false
 check	clip.mov	upload.mp4	'mp4'	'video/mp4'	false
 check	clip.mov	upload.mp3	false	false	false
@@ -4857,7 +4857,7 @@ check	clip.3gp	upload.3gp	'3gp'	'video/3gpp'	false
 check	clip.3gp	upload.3gpp	'3gpp'	'video/3gpp'	false
 check	clip.3gp	upload.3g2	'3g2'	'video/3gpp2'	false
 check	clip.3gp	upload.mp4	'mp4'	'video/mp4'	false
-check	clip.3gp	upload.mp3	false	false	false
+check	clip.3gp	upload.mp3	'mp3'	'audio/mpeg'	false
 check	clip.wmv	upload.wmv	'wmv'	'video/x-ms-wmv'	false
 check	clip.wmv	upload.asf	'asf'	'video/x-ms-asf'	false
 check	clip.wmv	upload.wma	false	false	false
