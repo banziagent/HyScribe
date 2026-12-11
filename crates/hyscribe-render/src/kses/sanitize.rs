@@ -208,9 +208,12 @@ impl Sanitizer<'_> {
         {
             return true;
         }
-        if !is_closer && BREAKS_OUT.contains(&name.as_slice())
-            || is_closer && matches!(name.as_slice(), b"BR" | b"P")
-        {
+        let breaks_out = if is_closer {
+            [&b"BR"[..], b"P"].contains(&name.as_slice())
+        } else {
+            BREAKS_OUT.contains(&name.as_slice())
+        };
+        if breaks_out {
             return true;
         }
         if namespace == Namespace::Math && !is_closer && !self_closing {
@@ -448,7 +451,7 @@ impl Sanitizer<'_> {
         let mut special_newline = b"\n".to_vec();
         if Some(start) == out.input_special_newline_at {
             let (first, length) = first_character(&text);
-            if first.as_deref() == Some(b"\n") {
+            if first == b"\n" {
                 special_newline = text.get(..length).unwrap_or_default().to_vec();
                 text.drain(..length.min(text.len()));
             }
@@ -460,10 +463,7 @@ impl Sanitizer<'_> {
         };
         if Some(out.output.len()) == out.special_newline_at && !text.is_empty() {
             let (first, _) = first_character(&text);
-            if matches!(
-                first.as_deref().and_then(<[u8]>::first),
-                Some(b'\r' | b'\n')
-            ) {
+            if matches!(first.first(), Some(b'\r' | b'\n')) {
                 out.output.extend_from_slice(&special_newline);
             }
         }
@@ -701,7 +701,7 @@ impl Sanitizer<'_> {
     /// The attribute's quoted value as written in the input, references
     /// normalized; `None` for an unquoted one.
     fn original_escaping(&self, name: &[u8]) -> Option<Vec<u8>> {
-        let (start, length) = self.processor.attribute_span(name)?;
+        let (start, length) = self.processor.attribute_span(name);
         let end = start + length;
         let html = self.html;
         // The assignment follows the first `=` past the name's first byte.
@@ -711,7 +711,7 @@ impl Sanitizer<'_> {
             .iter()
             .position(|&b| b == b'=')
             .map_or(end, |i| start + 1 + i);
-        let last = *html.get(end.checked_sub(1)?)?;
+        let last = html.get(end.wrapping_sub(1)).copied().unwrap_or_default();
         if equals_at >= end || !matches!(last, b'"' | b'\'') {
             return None;
         }
@@ -826,17 +826,13 @@ fn valid_attribute_name(name: &[u8]) -> bool {
     probe.set_boolean_attribute(name)
 }
 
-/// The first character of `text` as `read_character_reference()` sees a
-/// reference there, and its length.
-fn first_character(text: &[u8]) -> (Option<Vec<u8>>, usize) {
-    match text.first() {
-        None => (Some(Vec::new()), 1),
-        Some(b'&') => match read_character_reference(text, 0, false) {
-            Some((decoded, length)) => (Some(decoded), length),
-            None => (None, 1),
-        },
-        Some(&b) => (Some(vec![b]), 1),
-    }
+/// The first character of `text`, normalized, as
+/// `read_character_reference()` sees a reference there, and its length.
+fn first_character(text: &[u8]) -> (Vec<u8>, usize) {
+    text.first()
+        .filter(|&&b| b == b'&')
+        .and_then(|_| read_character_reference(text, 0, false))
+        .unwrap_or_else(|| (text.get(..1).unwrap_or_default().to_vec(), 1))
 }
 
 /// Text written as escaped character data: NUL as U+FFFD, `<`, `&` and `>`
@@ -1162,11 +1158,10 @@ impl Delimiter {
         if self.kind == Kind::Closer || self.json_length == 0 {
             return None;
         }
-        let json = text.get(self.json_at..self.json_at + self.json_length)?;
-        match json_decode_substitute(json)? {
-            Value::Array(entries) => Some(entries),
-            _ => None,
-        }
+        let json = text
+            .get(self.json_at..self.json_at + self.json_length)
+            .unwrap_or_default();
+        json_decode_substitute(json)?.as_array().map(<[_]>::to_vec)
     }
 }
 

@@ -646,10 +646,12 @@ impl TagProcessor {
     }
 
     /// The span of the attribute `name` (lower case) on the current tag,
-    /// from its name to the end of its value: its first appearance.
-    pub fn attribute_span(&self, name: &[u8]) -> Option<(usize, usize)> {
-        let attribute = self.attributes.get(name)?;
-        Some((attribute.span.start, attribute.span.length))
+    /// from its name to the end of its value: its first appearance;
+    /// `(0, 0)` when the tag has none.
+    pub fn attribute_span(&self, name: &[u8]) -> (usize, usize) {
+        self.attributes.get(name).map_or((0, 0), |attribute| {
+            (attribute.span.start, attribute.span.length)
+        })
     }
 
     /// Where the current token's modifiable text starts in the input, and
