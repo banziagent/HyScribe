@@ -43,7 +43,7 @@ fn matches_php() {
 /// semicolons, and the block's styles follow it.
 #[test]
 fn styles_merge_after_the_svg_own() {
-    use super::super::merge_style;
+    use super::merge_style;
     assert_eq!(
         merge_style(b"fill: none", b"color:red;"),
         b"fill: none; color:red;"
