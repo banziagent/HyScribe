@@ -312,7 +312,8 @@ fn rand_seeds_read_as_php_does() {
 /// `render_block_core_query()` leaves the block's style handle out unless
 /// the query is interactive, so a plain query never queues `wp-block-query`
 /// (and the theme styles of the block are not on the page); an interactive
-/// one queues it after what its inner blocks queued.
+/// one queues it after what its inner blocks queued, with its view module,
+/// and its router region brings the router's styles after them.
 #[test]
 fn the_query_style_is_queued_by_an_interactive_query_only() {
     let theme = twentytwentyfive();
@@ -337,11 +338,17 @@ fn the_query_style_is_queued_by_an_interactive_query_only() {
         assert_eq!(
             styles.last().map(String::as_str),
             Some(if queued {
-                "wp-block-query"
+                "wp-interactivity-router-animations"
             } else {
                 "wp-block-post-template"
             })
         );
+        if queued {
+            assert_eq!(styles.iter().rev().nth(1).unwrap(), "wp-block-query");
+        }
+        assert_eq!(renderer.assets.router_region, queued);
+        let view = "@wordpress/block-library/query/view";
+        assert_eq!(renderer.assets.modules.iter().any(|m| m == view), queued);
     }
 }
 

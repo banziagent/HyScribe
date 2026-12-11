@@ -527,9 +527,26 @@ impl Renderer<'_> {
         let html = apply_filters_among_with(&named, html, parsed, core).to_php_string();
         if root_interactive {
             self.in_interactive = false;
-            return process_directives(&html);
+            let directed = process_directives(&html);
+            if directed.router_region {
+                self.add_router();
+            }
+            return directed.html;
         }
         html
+    }
+
+    /// What the first `data-wp-router-region` of a request adds: the
+    /// router's `state.url`, its loading bar's styles and, in the footer,
+    /// its markup.
+    fn add_router(&mut self) {
+        if std::mem::replace(&mut self.assets.router_region, true) {
+            return;
+        }
+        let url = crate::feed::self_link(self.context.site, self.context.request);
+        let url = vec![(Key::String(b"url".to_vec()), Value::String(url))];
+        self.assets.interactivity_state("core/router", url);
+        self.assets.enqueue_style(crate::head::ROUTER_STYLE);
     }
 
     /// Core's `render_block` callbacks: the block supports'.

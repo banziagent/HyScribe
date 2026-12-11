@@ -3,6 +3,7 @@
 //! The query pagination blocks of a query that inherits the main one, with
 //! plain permalinks.
 
+use hyscribe_html::TagProcessor;
 use hyscribe_kses::{esc_html, esc_url};
 use hyscribe_phpser::{
     Key, Value, add_query_arg, add_query_values, parse_str, remove_query_arg, urlencode_deep,
@@ -30,6 +31,64 @@ impl Renderer<'_> {
 
     /// `render_block_core_query_pagination_previous()`.
     pub(crate) fn query_pagination_previous(&self, block: &Block) -> Vec<u8> {
+        let content = self.previous_link(block);
+        self.enhanced_link(content, b"wp-block-query-pagination-previous", b"previous")
+    }
+
+    /// `render_block_core_query_pagination_next()`.
+    pub(crate) fn query_pagination_next(&self, block: &Block) -> Vec<u8> {
+        let content = self.next_link(block);
+        self.enhanced_link(content, b"wp-block-query-pagination-next", b"next")
+    }
+
+    /// The query block has enhanced pagination: the context's
+    /// `enhancedPagination`.
+    fn enhanced(&self) -> bool {
+        self.context
+            .query
+            .as_ref()
+            .is_some_and(|query| query.enhanced_pagination)
+    }
+
+    /// The directives the enhanced pagination of a query puts on its
+    /// previous or next link, for the client-side router.
+    fn enhanced_link(&self, content: Vec<u8>, class: &[u8], direction: &[u8]) -> Vec<u8> {
+        if !self.enhanced() {
+            return content;
+        }
+        let mut tags = TagProcessor::new(&content);
+        if !tags.next_tag(Some(b"a"), Some(class)) {
+            return content;
+        }
+        tags.set_attribute(b"data-wp-key", &[b"query-pagination-", direction].concat());
+        tags.set_attribute(b"data-wp-on--click", b"core/query::actions.navigate");
+        tags.set_attribute(b"data-wp-on--mouseenter", b"core/query::actions.prefetch");
+        tags.set_attribute(b"data-wp-watch", b"core/query::callbacks.prefetch");
+        tags.get_updated_html().to_vec()
+    }
+
+    /// The numbers' links with the enhanced pagination's keys, and its
+    /// click handler on each link.
+    fn enhanced_numbers(&self, numbers: Vec<u8>) -> Vec<u8> {
+        if !self.enhanced() {
+            return numbers;
+        }
+        let mut tags = TagProcessor::new(&numbers);
+        let mut index = 0;
+        while tags.next_tag(None, Some(b"page-numbers")) {
+            if tags.get_attribute(b"data-wp-key").is_none() {
+                tags.set_attribute(b"data-wp-key", format!("index-{index}").as_bytes());
+                index += 1;
+            }
+            if tags.get_tag().as_deref() == Some(&b"A"[..]) {
+                tags.set_attribute(b"data-wp-on--click", b"core/query::actions.navigate");
+            }
+        }
+        tags.get_updated_html().to_vec()
+    }
+
+    /// The previous page link, before any enhanced pagination directives.
+    fn previous_link(&self, block: &Block) -> Vec<u8> {
         let request = self.context.request;
         let name = "core/query-pagination-previous";
         let (wrapper, label) = self.link_parts(name, block, b"Previous Page");
@@ -50,8 +109,8 @@ impl Renderer<'_> {
         link(&own_link(request, &key, page - 1), &wrapper, &label)
     }
 
-    /// `render_block_core_query_pagination_next()`.
-    pub(crate) fn query_pagination_next(&self, block: &Block) -> Vec<u8> {
+    /// The next page link, before any enhanced pagination directives.
+    fn next_link(&self, block: &Block) -> Vec<u8> {
         let request = self.context.request;
         let name = "core/query-pagination-next";
         let (wrapper, label) = self.link_parts(name, block, b"Next Page");
@@ -124,6 +183,7 @@ impl Renderer<'_> {
         if numbers.is_empty() {
             return Vec::new();
         }
+        let numbers = self.enhanced_numbers(numbers);
         let wrapper = get_block_wrapper_attributes(name, parsed, &[], &self.context.theme.global);
         [
             b"<div ".as_slice(),
