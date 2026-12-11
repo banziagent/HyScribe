@@ -8,13 +8,16 @@
 //! search without it.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::IntoResponse;
 use hyscribe_db::{Db, DbError};
 use hyscribe_model::{OrderBy, Post, PostQuery};
-use hyscribe_phpser::{Key, Value, add_query_values, is_empty_string, parse_str, urlencode};
+use hyscribe_phpser::{
+    Key, Value, add_query_values, is_empty_string, lookup, parse_str, urlencode,
+};
 
 use crate::{
     Outcome, Site, author_alone, home_path, login, main_query, not_found, page_by_path, page_path,
@@ -36,7 +39,14 @@ pub(crate) async fn request(
     query: &HashMap<String, String>,
     read: bool,
 ) -> Result<Option<Outcome>, DbError> {
-    if !query.contains_key("random") || !random_enabled() {
+    // `$_GET['random']`, which may be an array: any value is a request for
+    // random content.
+    let get = parse_str(original.query().unwrap_or_default().as_bytes());
+    let in_get = |name: &str| {
+        get.as_array()
+            .is_some_and(|args| lookup(args, name).is_some())
+    };
+    if !(query.contains_key("random") || in_get("random")) || !random_enabled() {
         return Ok(None);
     }
     // PHP's `empty()`.
@@ -64,18 +74,115 @@ pub(crate) async fn request(
     if authors && (!site.author_archives || query.keys().any(|name| !author_alone(name))) {
         return Ok(Some(Outcome::Page(Box::new(not_found(site, false)))));
     }
-    // `wp_get_random_content_post_types()`: posts, the one randomable type
-    // there is, unless an attachment is asked for.
-    if query.get("post_type").map(String::as_str) == Some("attachment") {
+    let registered = site
+        .running
+        .as_ref()
+        .map(|running| running.request.post_types());
+    let types = post_types(registered.unwrap_or_default(), query, &get);
+    if types.is_empty() {
         return unrandomable(site, original).await;
     }
     let (found, _) = main_query(site, query, false).await?;
-    let post = select(site, found).await?;
+    let post = select(site, found, &types).await?;
     Ok(Some(match post {
         Some(post) => redirect_to(site, &post).await,
         // An empty archive has no post to go to.
         None => Outcome::Page(Box::new(not_found(site, false))),
     }))
+}
+
+/// `wp_get_random_content_post_types()`: the post type asked for, if it is
+/// one `WP::parse_request()` leaves (only the publicly queryable ones stay),
+/// else `post`, and only where it is randomable: the posts of core, no
+/// pages or attachments, and an extension's type by its `randomable`
+/// argument, which is by default `publicly_queryable` with a `has_archive`.
+pub(crate) fn post_types(
+    registered: Vec<(String, Value)>,
+    query: &HashMap<String, String>,
+    get: &Value,
+) -> Vec<String> {
+    let core = [
+        ("post", true, true),
+        ("page", false, false),
+        ("attachment", true, false),
+    ];
+    let mut kinds: Vec<(String, bool, bool)> = core
+        .iter()
+        .map(|&(name, queryable, randomable)| (name.to_string(), queryable, randomable))
+        .collect();
+    for (name, args) in registered {
+        let (queryable, randomable) = kind_of(&args);
+        kinds.push((name, queryable, randomable));
+    }
+    // A list of types is cut down to those that stay, a string is dropped
+    // when it does not.
+    let mut asked: Vec<String> = match get.as_array().and_then(|args| lookup(args, "post_type")) {
+        Some(Value::Array(names)) => names
+            .iter()
+            .filter_map(|(_, name)| name.as_bytes())
+            .map(|name| String::from_utf8_lossy(name).into_owned())
+            .collect(),
+        _ => query.get("post_type").cloned().into_iter().collect(),
+    };
+    asked.retain(|name| {
+        kinds
+            .iter()
+            .any(|(kind, queryable, _)| *queryable && kind == name)
+    });
+    if asked.is_empty() {
+        asked.push("post".into());
+    }
+    kinds
+        .into_iter()
+        .filter(|(name, _, randomable)| *randomable && asked.contains(name))
+        .map(|(name, _, _)| name)
+        .collect()
+}
+
+/// Whether a post type registered with `args` is publicly queryable and
+/// randomable, as `WP_Post_Type::set_props()` decides: `publicly_queryable`
+/// is by default `public`, and `randomable` is by default `publicly_queryable`
+/// with a `has_archive`.
+pub(crate) fn kind_of(args: &Value) -> (bool, bool) {
+    let entries = args.as_array().unwrap_or_default();
+    let given = |key| lookup(entries, key).filter(|value| **value != Value::Null);
+    let truthy = |value: &Value| !value.is_empty();
+    let public = given("public").is_some_and(truthy);
+    let queryable = given("publicly_queryable").map_or(public, truthy);
+    let randomable = given("randomable").map_or(
+        queryable && given("has_archive").is_some_and(truthy),
+        truthy,
+    );
+    (queryable, randomable)
+}
+
+/// The randomable post types an extension registered, each with the slug of
+/// its rule under the random base (`WP_Rewrite::random_rewrite_rules()`):
+/// `has_archive` when it is a string, else the rewrite slug, which is the
+/// type's name unless given; none for a type with `rewrite` off.
+pub(crate) fn rule_types(registered: Vec<(String, Value)>) -> Vec<(String, String)> {
+    let mut types = Vec::new();
+    for (name, args) in registered {
+        if !kind_of(&args).1 {
+            continue;
+        }
+        let entries = args.as_array().unwrap_or_default();
+        let text = |value: Option<&Value>| match value {
+            Some(Value::String(text)) => Some(String::from_utf8_lossy(text).into_owned()),
+            _ => None,
+        };
+        let rewrite = lookup(entries, "rewrite");
+        let slug = match rewrite {
+            Some(Value::Bool(false)) => continue,
+            Some(Value::Array(given)) => text(lookup(given, "slug")),
+            _ => None,
+        };
+        let slug = text(lookup(entries, "has_archive"))
+            .or(slug)
+            .unwrap_or_else(|| name.clone());
+        types.push((name, slug));
+    }
+    types
 }
 
 /// A request for random content of post types that cannot be: a 404 when
@@ -132,24 +239,166 @@ async fn is_home_or_archive(
 
 /// The post of the archive `query` makes that a random content request goes
 /// to: published, with no password, among those of random post IDs.
-async fn select(site: &Site, query: PostQuery) -> Result<Option<Post>, DbError> {
+async fn select(site: &Site, query: PostQuery, types: &[String]) -> Result<Option<Post>, DbError> {
     let max = site.db.max_post_id().await?;
-    choose(&site.db, query, max).await
+    choose(
+        &site.db,
+        &site.random_pools,
+        (query, types),
+        max,
+        Instant::now(),
+    )
+    .await
 }
 
-/// [`select`] over post IDs up to `max`.
+/// How long a pool of post IDs is used before another is looked up.
+const POOL_FRESH: Duration = Duration::from_secs(600);
+
+/// How long a pool is kept, for a request that finds the lookup of another
+/// under way.
+const POOL_KEPT: Duration = Duration::from_secs(3600);
+
+/// How long one request holds the lookup of a pool.
+const POOL_LOCK: Duration = Duration::from_secs(60);
+
+/// The most post IDs a pool holds.
+const POOL: u32 = 1000;
+
+/// The most pools kept, one per archive asked for.
+const POOLS: usize = 1000;
+
+/// A pool of post IDs of an archive, as `wp_random_content_posts_pre_query()`
+/// keeps it in its object cache group.
+#[derive(Clone, Debug)]
+struct Pool {
+    ids: Vec<u64>,
+    expires: Instant,
+    stored: Instant,
+}
+
+/// The pools of the archives asked for and the locks of their lookups.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Pools {
+    pools: Arc<Mutex<HashMap<String, Pool>>>,
+    locks: Arc<Mutex<HashMap<String, Instant>>>,
+}
+
+impl Pools {
+    fn get(&self, key: &str, now: Instant) -> Option<Pool> {
+        let pools = self.pools.lock().unwrap_or_else(PoisonError::into_inner);
+        pools
+            .get(key)
+            .filter(|pool| now < pool.stored + POOL_KEPT)
+            .cloned()
+    }
+
+    pub(crate) fn set(&self, key: String, ids: Vec<u64>, now: Instant) {
+        let mut pools = self.pools.lock().unwrap_or_else(PoisonError::into_inner);
+        pools.retain(|_, pool| now < pool.stored + POOL_KEPT);
+        if pools.len() >= POOLS {
+            pools.clear();
+        }
+        let expires = now + POOL_FRESH;
+        pools.insert(
+            key,
+            Pool {
+                ids,
+                expires,
+                stored: now,
+            },
+        );
+    }
+
+    /// `wp_cache_add()` of the lock: whether it is this request's.
+    pub(crate) fn lock(&self, key: &str, now: Instant) -> bool {
+        let mut locks = self.locks.lock().unwrap_or_else(PoisonError::into_inner);
+        locks.retain(|_, taken| now < *taken + POOL_LOCK);
+        locks.insert(key.to_string(), now).is_none()
+    }
+
+    /// The archives with a pool, for the tests.
+    #[cfg(test)]
+    pub(crate) fn keys(&self) -> Vec<String> {
+        let pools = self.pools.lock().unwrap_or_else(PoisonError::into_inner);
+        pools.keys().cloned().collect()
+    }
+
+    /// The post IDs of a pool and whether it is fresh at `now`, for the
+    /// tests.
+    #[cfg(test)]
+    pub(crate) fn unlock_for_tests(&self, key: &str) {
+        self.unlock(key);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pool(&self, key: &str, now: Instant) -> Option<(Vec<u64>, bool)> {
+        self.get(key, now)
+            .map(|pool| (pool.ids, pool.expires > now))
+    }
+
+    fn unlock(&self, key: &str) {
+        let mut locks = self.locks.lock().unwrap_or_else(PoisonError::into_inner);
+        locks.remove(key);
+    }
+}
+
+/// `$select_post` of the query: one of `ids` at random that is a published
+/// post with no password, of a type a random request goes to.
+async fn select_post(db: &Db, ids: &[u64], types: &[String]) -> Result<Option<Post>, DbError> {
+    let mut ids = ids.to_vec();
+    // `shuffle()`.
+    for at in (1..ids.len()).rev() {
+        let Some(other) = i64::try_from(at)
+            .ok()
+            .and_then(|last| hyscribe_auth::wp_rand(0, last).ok())
+        else {
+            return Ok(None);
+        };
+        ids.swap(at, usize::try_from(other).unwrap_or(0));
+    }
+    for id in ids {
+        if let Some(post) = db.post(id).await?
+            && post.status == "publish"
+            && post.password.is_empty()
+            && types.contains(&post.post_type)
+        {
+            return Ok(Some(post));
+        }
+    }
+    Ok(None)
+}
+
+/// [`select`] over post IDs up to `max`, at the time `now`.
 pub(crate) async fn choose(
     db: &Db,
-    mut query: PostQuery,
+    pools: &Pools,
+    (mut query, types): (PostQuery, &[String]),
     max: u64,
+    now: Instant,
 ) -> Result<Option<Post>, DbError> {
-    query.post_types = vec!["post".into()];
+    query.post_types = types.to_vec();
     query.statuses = Vec::new();
     query.has_password = Some(false);
     query.logged_in = false;
     query.sticky = Vec::new();
     query.order = Vec::new();
     query.offset = 0;
+    let key = format!("{query:?}");
+    // The pool of an earlier request, once it is more than 10 minutes old.
+    let mut stale = None;
+    if let Some(pool) = pools.get(&key, now) {
+        if pool.expires > now {
+            // The archive had no eligible posts when the pool was selected.
+            if pool.ids.is_empty() {
+                return Ok(None);
+            }
+            if let Some(post) = select_post(db, &pool.ids, types).await? {
+                return Ok(Some(post));
+            }
+        } else {
+            stale = Some(pool.ids);
+        }
+    }
     for _ in 0..ATTEMPTS {
         // The kernel's random source failing selects no post.
         let Some(ids) = sample_ids(max) else {
@@ -167,15 +416,37 @@ pub(crate) async fn choose(
         if let Some(post) = pick(found) {
             return Ok(Some(post));
         }
-        // Every ID was in the sample: there is no other to try.
+        // Every ID was in the sample: another sample finds nothing new.
         if max <= SAMPLE {
+            break;
+        }
+    }
+    let locked = pools.lock(&key, now);
+    if !locked && let Some(stale) = stale {
+        if let Some(post) = select_post(db, &stale, types).await? {
+            return Ok(Some(post));
+        }
+        if stale.is_empty() {
             return Ok(None);
         }
     }
-    // Eligible posts are sparse among the IDs: one of all of them.
+    // Eligible posts are sparse among the IDs: a pool of them all.
+    query.has_password = None;
     query.order = vec![(OrderBy::Random, false)];
-    query.limit = 1;
-    Ok(db.posts(&query).await?.into_iter().next())
+    query.limit = POOL;
+    let pool: Vec<u64> = db.posts(&query).await?.iter().map(|post| post.id).collect();
+    let post = select_post(db, &pool, types).await?;
+    let found = pool.len();
+    let kept = if post.is_none() && found < usize::try_from(POOL).unwrap_or(1000) {
+        Vec::new()
+    } else {
+        pool
+    };
+    pools.set(key.clone(), kept, now);
+    if locked {
+        pools.unlock(&key);
+    }
+    Ok(post)
 }
 
 /// `wp_get_random_content_sample_ids()`: every post ID up to `max` when

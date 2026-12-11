@@ -44,6 +44,7 @@ pub async fn flush_rewrite_rules(write: &mut Write<'_>) -> Result<(), Error> {
         home_path: home_path(&home),
         added: &[],
         random_base: random,
+        random_types: &[],
     };
     let mut rules = rules(&settings);
     // A page or post at the base has the request, so it has no rule.

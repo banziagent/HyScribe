@@ -155,7 +155,9 @@ impl Embedded {
         let html5 = theme.registered("html5").iter();
         Embedded {
             features: features.collect(),
-            html5: html5.map(|(_, kind)| lossy(&kind.to_php_string())).collect(),
+            html5: html5
+                .map(|(_, kind)| lossy(&kind.to_php_string()))
+                .collect(),
             formats: theme.post_formats().to_vec(),
         }
     }

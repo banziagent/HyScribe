@@ -30,6 +30,9 @@ pub struct Settings<'a> {
     /// The random content base (`WP_Rewrite::get_random_base()`), or
     /// `None` when `wp_enable_random_content_redirect` turns the rules off.
     pub random_base: Option<&'a str>,
+    /// The randomable post types an extension registered with a rewrite, as
+    /// their name and archive slug: each has a rule under the random base.
+    pub random_types: &'a [(String, String)],
 }
 
 /// A rule an extension added with `add_rewrite_rule()`.
@@ -407,6 +410,12 @@ fn random_rules(settings: &Settings, links: &Permalinks, top: &Rules) -> Rules {
             format!("{INDEX}?{var}=$matches[1]&random=1"),
         );
     }
+    for (name, slug) in settings.random_types {
+        rules.set(
+            format!("{base}/{slug}/?$"),
+            format!("{INDEX}?post_type={name}&random=1"),
+        );
+    }
     let rules = Rules(
         rules
             .0
@@ -566,6 +575,7 @@ mod tests {
         Settings {
             structure: "/%postname%/",
             random_base: base,
+            random_types: &[],
             ..Settings::default()
         }
     }
@@ -626,6 +636,7 @@ mod tests {
             category_base: "topics",
             tag_base: "labels",
             random_base: Some("any"),
+            random_types: &[],
             ..Settings::default()
         });
         assert_eq!(
@@ -634,6 +645,19 @@ mod tests {
         );
         assert!(query(&made, "index.php/any/labels/([^/]+)/?$").is_some());
         assert!(query(&made, "index.php/any/?$").is_some());
+    }
+
+    #[test]
+    fn a_randomable_post_type_has_a_rule_under_the_base() {
+        let types = [("rnd_note".to_string(), "notes".to_string())];
+        let made = rules(&Settings {
+            random_types: &types,
+            ..settings(Some("random"))
+        });
+        assert_eq!(
+            query(&made, "random/notes/?$"),
+            Some("index.php?post_type=rnd_note&random=1")
+        );
     }
 
     #[test]

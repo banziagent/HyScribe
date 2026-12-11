@@ -91,6 +91,9 @@ impl Compiled {
         for rule in settings.added {
             key.extend([rule.regex.clone(), rule.query.clone(), rule.top.to_string()]);
         }
+        for (name, slug) in settings.random_types {
+            key.extend([name.clone(), slug.clone()]);
+        }
         let last = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
         // A callback on `random_rewrite_rules` may answer anything.
         if hyscribe_model::hooks::has_action("random_rewrite_rules") {
@@ -446,6 +449,7 @@ mod tests {
                 home_path: "",
                 added: &[],
                 random_base: Some("random"),
+                random_types: &[],
             };
             let rewriter = rewriters
                 .entry(fields[0])
@@ -571,6 +575,7 @@ mod tests {
             structure: "/%postname%/",
             added,
             random_base: Some("random"),
+            random_types: &[],
             ..Settings::default()
         };
         let ours: String = rules(&settings(&added))
@@ -616,6 +621,7 @@ mod tests {
                 home_path: "",
                 added: &[],
                 random_base: Some("random"),
+                random_types: &[],
             };
             let ours: String = rules(&settings)
                 .iter()

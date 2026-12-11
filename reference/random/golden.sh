@@ -12,7 +12,8 @@
 # its absence is what is asked here), and its published page "sample-page"
 # and post "hello-world" take the base when it is theirs; its draft page
 # "privacy-policy" does not. Page views write to the database, so start from
-# a fresh db.sh up, then php.sh up.
+# a fresh db.sh up, then php.sh up. It also writes random-types.tsv, which
+# post types registered with which arguments are randomable.
 set -euo pipefail
 
 DOCKER="${DOCKER:-docker}"
@@ -35,6 +36,7 @@ PATHS=(
   /random/ /random /random/category/uncategorized/ /random/category/nope/ /random/tag/nope/ /random/author/admin/
   /random/author/nobody/ /random/type/aside/ /random/type/standard/ /random/page/2/ /random/feed/ /random/hello-world/
   '/random/?s=hello' '/random/?s=hello&x=1' '/random/category/uncategorized/?s=hello' '/random/?s=' '/random/?s[]=a' '/random/?post_type=attachment' '/random/category/uncategorized/?post_type=attachment' '/random/?post_type=page'
+  '/?random=1&post_type=post' '/?random=1&post_type[]=page' '/?random=1&post_type[]=post&post_type[]=page' '/?random=1&post_type=any' '/?random=1&post_type=nonexistent' '/?random=1&post_type=page,post' '/random/?post_type=any' '/random/?post_type=nonexistent' '/random/?post_type[]=attachment' '/random/?post_type[]=post' '/random/?post_type=post' '/random/category/uncategorized/?post_type=page' '/?random[]=1' '/?random[]=' '/?random[a]=b' '/random/?random[]=1' '/?random[]=1&s=hello' '/search/hello/?random[]=1' '/?random[0][]=1'
   '/search/hello/?random=1' '/search/hello+world/?random=1' '/search/caf%C3%A9/?random=1' '/search/a%20b/page/2/?random=1' '/index.php/search/hello/?random=1'
   '/index.php/search/caf%C3%A9/?random=1' '/index.php/random/' '/search/hello/?random=1&s=x' '/random/category/uncategorized/?s=hello&category_name=news' '/random/tag/foo/?s=a&tag=bar'
   '/?random=1' '/?random=1&s=hello' '/?random=1&s=hello&paged=2' '/?random=1&cat=1' '/?random=1&cat=99' '/?random=1&author=1'
@@ -50,11 +52,12 @@ SETUPS=('/%postname%/|||||' '/%postname%/||||||off' '/%postname%/|||||any|' '/in
 : > "$OUT"
 for setup in "${SETUPS[@]}"; do
   for path in "${PATHS[@]}"; do
-    curl -s -D "$HEADERS" -o "$TMP" -H "X-HyScribe-Permalinks: $setup" "$BASE$path" > /dev/null
+    curl -g -s -D "$HEADERS" -o "$TMP" -H "X-HyScribe-Permalinks: $setup" "$BASE$path" > /dev/null
     status=$(head -n 1 "$HEADERS" | cut -d ' ' -f 2)
     location=$(grep -i '^location:' "$HEADERS" | cut -d ' ' -f 2 | tr -d '\r' || true)
     robots=$(grep -i '^x-robots-tag:' "$HEADERS" | cut -d ' ' -f 2- | tr -d '\r' || true)
     printf '%s\t%s\t%s\t%s\t%s\n' "$setup" "$(printf '%s' "$path" | xxd -p | tr -d '\n')" "$status" "$location" "$robots" >> "$OUT"
   done
 done
-wc -l "$OUT"
+"$DOCKER" exec -i "$NAME" php /dev/stdin < "$ROOT/reference/random/types-golden.php" > "$ROOT/crates/hyscribe-http/tests/golden/random-types.tsv"
+wc -l "$OUT" "$ROOT/crates/hyscribe-http/tests/golden/random-types.tsv"

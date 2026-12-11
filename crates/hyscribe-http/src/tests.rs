@@ -270,6 +270,7 @@ async fn database_errors_show_no_details() {
         urls: Vec::new(),
         public_users: true,
         author_archives: false,
+        random_pools: crate::random::Pools::default(),
         proxies: None,
         time_limit: crate::DEFAULT_TIME_LIMIT,
         constants: hyscribe_config::Constants::default(),
@@ -1054,6 +1055,7 @@ async fn the_front_page_links_to_home() {
         urls: Vec::new(),
         public_users: true,
         author_archives: false,
+        random_pools: crate::random::Pools::default(),
         proxies: None,
         time_limit: crate::DEFAULT_TIME_LIMIT,
         constants: hyscribe_config::Constants::default(),
@@ -1251,6 +1253,7 @@ async fn failed_reads_answer_defaults() {
         urls: Vec::new(),
         public_users: true,
         author_archives: false,
+        random_pools: crate::random::Pools::default(),
         proxies: None,
         time_limit: crate::DEFAULT_TIME_LIMIT,
         constants: hyscribe_config::Constants::default(),
@@ -3248,7 +3251,7 @@ async fn random_content_matches_php() {
         failures.join("\n")
     );
     assert!(redirects > 200);
-    assert_eq!(golden.lines().count(), 840);
+    assert_eq!(golden.lines().count(), 1106);
 }
 
 /// A random content request never leaves the site: whatever the search or
@@ -3301,17 +3304,229 @@ async fn random_redirects_stay_on_the_site() {
     assert_ne!(posted.status, StatusCode::FOUND);
 }
 
+/// The post types a random content request goes to follow PHP's: the
+/// arguments an extension registers a type with decide whether it is
+/// randomable (rows of PHP's own answer), and the type asked for is the one
+/// of the request when `WP::parse_request()` leaves it, else `post`.
+#[test]
+fn random_post_types_follow_the_registration() {
+    use hyscribe_phpser::{json_decode, parse_str};
+    let golden = include_str!("../tests/golden/random-types.tsv");
+    assert_eq!(golden.lines().count(), 18);
+    for row in golden.lines().filter(|row| !row.starts_with("core:")) {
+        let [args, queryable, randomable] = row.split('\t').collect::<Vec<_>>()[..] else {
+            panic!("a row of three: {row}");
+        };
+        let value = json_decode(args.as_bytes()).unwrap();
+        let (is_queryable, is_randomable) = crate::random::kind_of(&value);
+        assert_eq!(
+            (is_queryable, is_randomable),
+            (queryable == "1", randomable == "1"),
+            "{row}"
+        );
+    }
+    let registered =
+        |name: &str, args: &str| (name.to_string(), json_decode(args.as_bytes()).unwrap());
+    let types = [
+        registered("rnd_note", r#"{"public":true,"has_archive":true}"#),
+        registered(
+            "rnd_off",
+            r#"{"public":true,"has_archive":true,"randomable":false}"#,
+        ),
+        registered("rnd_plain", r#"{"public":true}"#),
+        registered("rnd_pg", r#"{"public":true,"randomable":true}"#),
+        registered("rnd_hidden", r#"{"randomable":true}"#),
+    ];
+    let asked = |query: &str| {
+        let get = parse_str(query.as_bytes());
+        let map = get
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|(key, value)| {
+                Some((
+                    String::from_utf8(key.to_php_string()).ok()?,
+                    String::from_utf8(value.as_bytes()?.to_vec()).ok()?,
+                ))
+            })
+            .collect();
+        crate::random::post_types(types.to_vec(), &map, &get)
+    };
+    // Each randomable type with a rewrite has a rule: `has_archive`'s slug, a
+    // rewrite slug or its name, as PHP's rules of `/random/<slug>/` do.
+    let more = [
+        registered("rnd_slug", r#"{"public":true,"has_archive":"things"}"#),
+        registered(
+            "rnd_re",
+            r#"{"public":true,"has_archive":true,"rewrite":{"slug":"notes"}}"#,
+        ),
+        registered(
+            "rnd_no",
+            r#"{"public":true,"has_archive":true,"rewrite":false}"#,
+        ),
+        registered(
+            "rnd_x",
+            r#"{"public":true,"has_archive":1,"rewrite":{"slug":5}}"#,
+        ),
+    ];
+    let both: Vec<_> = types.iter().cloned().chain(more).collect();
+    let ruled: Vec<(String, String)> = [
+        ("rnd_note", "rnd_note"),
+        ("rnd_pg", "rnd_pg"),
+        ("rnd_hidden", "rnd_hidden"),
+        ("rnd_slug", "things"),
+        ("rnd_re", "notes"),
+        ("rnd_x", "rnd_x"),
+    ]
+    .map(|(name, slug)| (name.to_string(), slug.to_string()))
+    .to_vec();
+    assert_eq!(crate::random::rule_types(both), ruled);
+    // Rows of the oracle: `/?random=1&post_type=...`.
+    assert_eq!(asked("random=1"), ["post"]);
+    assert_eq!(asked("random=1&post_type=post"), ["post"]);
+    assert_eq!(asked("random=1&post_type=rnd_note"), ["rnd_note"]);
+    assert_eq!(asked("random=1&post_type=rnd_pg"), ["rnd_pg"]);
+    assert!(asked("random=1&post_type=rnd_off").is_empty());
+    assert!(asked("random=1&post_type=rnd_plain").is_empty());
+    assert!(asked("random=1&post_type=attachment").is_empty());
+    // A type that cannot be queried, or is not one, is dropped.
+    for name in ["page", "any", "nonexistent", "rnd_hidden"] {
+        assert_eq!(asked(&format!("random=1&post_type={name}")), ["post"]);
+    }
+    assert_eq!(
+        asked("random=1&post_type[]=rnd_note&post_type[]=rnd_off"),
+        ["rnd_note"]
+    );
+    assert_eq!(
+        asked("random=1&post_type[]=rnd_note&post_type[]=post"),
+        ["post", "rnd_note"]
+    );
+    assert_eq!(asked("random=1&post_type[]=page"), ["post"]);
+    assert!(asked("random=1&post_type[]=rnd_off&post_type[]=attachment").is_empty());
+}
+
+/// Author archives are on in the oracle's answers above (`/random/author/admin/`
+/// goes to a post of the author's); with `AUTHOR_ARCHIVES` off they are as
+/// 404 as the author archive itself, whatever the request's other vars.
+#[tokio::test]
+async fn random_author_archives_follow_the_setting() {
+    for archives in [true, false] {
+        let mut site = Arc::into_inner(oracle_site().await)
+            .unwrap()
+            .with_author_archives(archives);
+        let options = [
+            ("permalink_structure", "/%postname%/"),
+            ("wp_random_base", ""),
+        ];
+        for (name, value) in options {
+            Arc::make_mut(&mut site.options).insert(name.into(), value.as_bytes().to_vec());
+        }
+        site.build_rewriter();
+        let site = Arc::new(site);
+        for path in [
+            "/random/author/admin/",
+            "/?random=1&author=1",
+            "/?random=1&author_name=admin",
+        ] {
+            let reply = request(&site, "GET", path).await;
+            if archives {
+                assert_eq!(reply.status, StatusCode::FOUND, "{path}");
+            } else {
+                assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+                assert!(!reply.headers.contains_key("location"), "{path}");
+            }
+        }
+    }
+}
+
+/// A pool of post IDs is kept for ten minutes, as the object cache group of
+/// `wp_random_content_posts_pre_query()` keeps it, and one request at a time
+/// looks up another.
+#[tokio::test]
+async fn random_pools_are_kept_and_looked_up_one_request_at_a_time() {
+    use std::time::{Duration, Instant};
+    let site = oracle_site().await;
+    let pools = crate::random::Pools::default();
+    let now = Instant::now();
+    let later = |minutes: u64| now + Duration::from_secs(minutes * 60);
+    let sparse = 10_000_000_000;
+    let types = ["post".to_string()];
+    let ask = |at: Instant| {
+        let (db, pools, types) = (&site.db, &pools, &types);
+        async move {
+            crate::random::choose(db, pools, (PostQuery::default(), types), sparse, at)
+                .await
+                .unwrap()
+                .map(|post| post.id)
+        }
+    };
+    // The ID drawn is not a post: every post is read for a pool.
+    assert_eq!(ask(now).await, Some(1));
+    let keys = pools.keys();
+    assert_eq!(keys.len(), 1);
+    let key = &keys[0];
+    assert_eq!(pools.pool(key, now), Some((vec![1], true)));
+    // A fresh pool with no post in it is the archive having none.
+    pools.set(key.clone(), Vec::new(), now);
+    assert_eq!(ask(later(9)).await, None);
+    // One that has no eligible post is looked up anew.
+    pools.set(key.clone(), vec![9_999_999], now);
+    assert_eq!(ask(now).await, Some(1));
+    assert_eq!(pools.pool(key, now), Some((vec![1], true)));
+    // Once it is ten minutes old it is looked up anew too, and this
+    // request holds the lock meanwhile and leaves none.
+    pools.set(key.clone(), Vec::new(), now);
+    assert_eq!(ask(later(11)).await, Some(1));
+    assert!(pools.lock(key, later(11)));
+    pools.unlock_for_tests(key);
+    // With another request looking one up, the old pool is used.
+    pools.set(key.clone(), vec![9_999_999, 1], now);
+    assert!(pools.lock(key, later(11)));
+    assert_eq!(ask(later(11)).await, Some(1));
+    // Its own, empty, is the archive having no post, and one with no
+    // eligible post is looked up regardless.
+    pools.set(key.clone(), Vec::new(), now);
+    assert_eq!(ask(later(11)).await, None);
+    pools.set(key.clone(), vec![9_999_999], now);
+    assert_eq!(ask(later(11)).await, Some(1));
+    // Over an hour on, no pool is left, and too many are not kept.
+    assert_eq!(pools.pool(key, later(72)), None);
+    for at in 0..1100 {
+        pools.set(format!("k{at}"), vec![at], now);
+    }
+    assert!(pools.keys().len() < 1100);
+    // An archive of no posts at all is remembered as such.
+    let none = || PostQuery {
+        include: Some(vec![9_999_999]),
+        ..PostQuery::default()
+    };
+    let pools = crate::random::Pools::default();
+    let types = ["post".to_string()];
+    for _ in 0..2 {
+        let found = crate::random::choose(&site.db, &pools, (none(), &types), sparse, now)
+            .await
+            .unwrap();
+        assert!(found.is_none());
+    }
+    assert_eq!(pools.keys().len(), 1);
+}
+
 /// Where the lookup finds nothing among the IDs it draws, it reads the
 /// posts in random order, and with no post there is none.
 #[tokio::test]
 async fn random_choices_fall_back_to_reading_all_posts() {
     let site = oracle_site().await;
     let query = || PostQuery::default();
-    let sparse = crate::random::choose(&site.db, query(), 10_000_000_000)
+    let post = ["post".to_string()];
+    let pools = crate::random::Pools::default();
+    let now = std::time::Instant::now();
+    let sparse = crate::random::choose(&site.db, &pools, (query(), &post), 10_000_000_000, now)
         .await
         .unwrap();
     assert_eq!(sparse.map(|post| post.id), Some(1));
-    let dense = crate::random::choose(&site.db, query(), 3).await.unwrap();
+    let dense = crate::random::choose(&site.db, &pools, (query(), &post), 3, now)
+        .await
+        .unwrap();
     assert_eq!(dense.map(|post| post.id), Some(1));
     // An archive that allows no ID has no post to go to.
     let none = PostQuery {
@@ -3319,7 +3534,7 @@ async fn random_choices_fall_back_to_reading_all_posts() {
         ..query()
     };
     assert!(
-        crate::random::choose(&site.db, none, 3)
+        crate::random::choose(&site.db, &pools, (none, &post), 3, now)
             .await
             .unwrap()
             .is_none()
