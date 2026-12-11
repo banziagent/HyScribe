@@ -66,6 +66,18 @@ $cases = array(
 	search( array( 'className' => 'is-style-x', 'align' => 'wide', 'anchor' => 'find' ) ),
 	search( array( 'placeholder' => '"Quoted" & <tag>' ) ),
 	search( array( 'showLabel' => true, 'label' => '' ) ),
+	search( array( 'style' => array( 'dimensions' => array( 'minWidth' => '200px', 'minHeight' => '3rem' ) ) ) ),
+	search( array( 'width' => 50, 'widthUnit' => '%', 'style' => array( 'dimensions' => array( 'minHeight' => '4em' ) ) ) ),
+	search( array( 'style' => array( 'dimensions' => array( 'minWidth' => null, 'minHeight' => '' ) ) ) ),
+	search( array( 'style' => array( 'shadow' => '4px 4px 0 #000' ) ) ),
+	search( array( 'buttonPosition' => 'button-inside', 'style' => array( 'shadow' => 'var:preset|shadow|natural' ) ) ),
+	search( array( 'buttonPosition' => 'no-button', 'style' => array( 'shadow' => '1px 1px 2px red', 'border' => $border ) ) ),
+	search( array( 'style' => array( 'shadow' => array( 'x' => 1 ) ) ) ),
+	search( array( 'style' => array( 'shadow' => '0' ) ) ),
+	search( array( 'style' => array( 'background' => array( 'gradient' => 'linear-gradient(red,blue)' ) ) ) ),
+	search( array( 'buttonPosition' => 'no-button', 'style' => array( 'background' => array( 'gradient' => 'linear-gradient(red,blue)' ), 'color' => array( 'text' => '#111' ) ) ) ),
+	search( array( 'style' => array( 'background' => array( 'gradient' => 'var:preset|gradient|cool' ) ) ) ),
+	search( array( 'style' => array( 'background' => array( 'backgroundSize' => 'cover' ) ) ) ),
 );
 foreach ( $cases as $markup ) {
 	foreach ( array( '', 'hello "world" <b>&amp;</b>' ) as $query ) {

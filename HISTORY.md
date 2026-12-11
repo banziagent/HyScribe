@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: Core block renders of WordPress 7.2, part one
+
+- The gallery, cover, video, icon, button, avatar and search blocks render as 7.2 does, matched against goldens recorded on the 7.2 oracle (`reference/gallery`, `cover`, `video`, `icon`, `button`, `search`, `core-blocks`, `attachment-image`), each with new cases for what 7.2 changed
+- Cover and video enqueue their new view modules where PHP does, from the render path
+- The image lightbox and an embedded video background stay unported, as before; a gallery assumes no `disable-layout-styles` theme support, as no bundled theme sets it
+
 ## 2026-12-11: The Interactivity API's each and router region directives
 
 - `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed

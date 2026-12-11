@@ -4,11 +4,12 @@
 //! when the link or button is empty, with its width applied.
 
 use hyscribe_html::{Attribute, TagProcessor};
-use hyscribe_phpser::{Value, float_to_string, string_to_float};
+use hyscribe_phpser::{Key, Value, float_to_string, string_to_float};
 use hyscribe_theme_json::kebab_case;
 
 use super::{Block, Context};
 use crate::formatting::find;
+use crate::style::get_styles;
 
 const PRESET: &str = "var:preset|dimension|";
 
@@ -31,13 +32,13 @@ pub(super) fn button(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     if !found || is_empty(content.get(tags.parsed_up_to()..).unwrap_or_default(), &tag) {
         return Vec::new();
     }
-    let width = block
-        .attributes
-        .get_path(&["style", "dimensions", "width"])
-        .filter(|w| !w.is_empty())
-        .map(|w| String::from_utf8_lossy(&w.to_php_string()).into_owned());
-    let Some(width) = width else {
-        return content.to_vec();
+    let content = background(block, &tag).unwrap_or_else(|| content.to_vec());
+    let content = &content[..];
+    let width = match block.attributes.get_path(&["style", "dimensions", "width"]) {
+        Some(Value::String(width)) if !width.is_empty() => {
+            String::from_utf8_lossy(width).into_owned()
+        }
+        _ => return content.to_vec(),
     };
     let slug = width.strip_prefix(PRESET);
     let preset = slug.and_then(|slug| preset_size(context, slug));
@@ -73,6 +74,72 @@ pub(super) fn button(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     };
     tags.set_attribute(b"style", &style);
     tags.get_updated_html().to_vec()
+}
+
+/// The block's background applied to its link or button, which a
+/// background skips serialization for: `None` when it changes nothing.
+fn background(block: &Block<'_>, tag: &[u8]) -> Option<Vec<u8>> {
+    let background = block
+        .attributes
+        .get_path(&["style", "background"])
+        .filter(|background| background.as_array().is_some())?;
+    let get = |name: &str| background.get_str(name).filter(|v| **v != Value::Null);
+    let image = get("backgroundImage").is_some_and(|image| !image.is_empty());
+    let size = get("backgroundSize")
+        .cloned()
+        .or_else(|| image.then(|| Value::String(b"cover".to_vec())));
+    let contain = size
+        .as_ref()
+        .is_some_and(|size| size.to_php_string() == b"contain");
+    let position = get("backgroundPosition").cloned();
+    let position = if image && contain && position.as_ref().is_none_or(Value::is_empty) {
+        Some(Value::String(b"50% 50%".to_vec()))
+    } else {
+        position
+    };
+    let entry = |name: &str, value: Option<Value>| {
+        (
+            Key::String(name.as_bytes().to_vec()),
+            value.unwrap_or_default(),
+        )
+    };
+    let given = |name: &str| entry(name, get(name).cloned());
+    let styles = Value::Array(vec![(
+        Key::String(b"background".to_vec()),
+        Value::Array(vec![
+            given("backgroundImage"),
+            entry("backgroundSize", size),
+            entry("backgroundPosition", position),
+            given("backgroundRepeat"),
+            given("backgroundAttachment"),
+            given("gradient"),
+        ]),
+    )]);
+    let css = get_styles(&styles, false).css;
+    if css.is_empty() {
+        return None;
+    }
+    let mut tags = TagProcessor::new(block.content);
+    while tags.next_tag(None, None) {
+        if tags.get_tag().as_deref() != Some(tag) {
+            continue;
+        }
+        let existing = match tags.get_attribute(b"style") {
+            Some(Attribute::Value(style)) if !style.is_empty() => style,
+            _ => Vec::new(),
+        };
+        let separator: &[u8] = if existing.is_empty() || existing.ends_with(b";") {
+            b""
+        } else {
+            b";"
+        };
+        tags.set_attribute(b"style", &[&existing[..], separator, &css].concat());
+        if image || get("gradient").is_some_and(|gradient| !gradient.is_empty()) {
+            tags.add_class(b"has-background");
+        }
+        break;
+    }
+    Some(tags.get_updated_html().to_vec())
 }
 
 /// Whether the tokens after the opening `tag` reach its closer (or another

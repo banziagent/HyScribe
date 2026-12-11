@@ -42,6 +42,22 @@ $attrs = array(
 	'{"style":{"spacing":{"padding":"1em"}}}',
 	'{"style":{"spacing":"x"}}',
 	'{"style":"x"}',
+	'{"layout":{"type":"constrained"}}',
+	'{"layout":{"type":"flex"},"columns":2}',
+	'{"layout":{"type":""},"imageCrop":false}',
+	'{"layout":"x"}',
+	'{"style":{"@mobile":{"aspectRatio":"16/9"}}}',
+	'{"style":{"@tablet":{"aspectRatio":" 4 / 3 "}}}',
+	'{"style":{"@mobile":{"aspectRatio":"auto"}}}',
+	'{"style":{"@mobile":{"aspectRatio":"1;color:red"}}}',
+	'{"style":{"@mobile":{"aspectRatio":"1.5"},"@tablet":{"aspectRatio":"2/1.5"}}}',
+	'{"style":{"@mobile":{"aspectRatio":"1."}}}',
+	'{"style":{"@mobile":{"aspectRatio":5}}}',
+	'{"layout":{"type":"constrained"},"style":{"@mobile":{"aspectRatio":"1/1"},"@tablet":{"columns":2,"imageCrop":true}}}',
+	'{"style":{"@mobile":{"columns":1},"@tablet":{"columns":4}}}',
+	'{"style":{"@mobile":{"columns":9},"@tablet":{"columns":"3"}}}',
+	'{"style":{"@mobile":{"imageCrop":true},"@tablet":{"imageCrop":false}}}',
+	'{"style":{"@mobile":{"imageCrop":"yes","columns":2,"aspectRatio":"3/2"},"spacing":{"blockGap":"2px"}}}',
 );
 foreach ( $images as $inner ) {
 	foreach ( $attrs as $attr ) {
