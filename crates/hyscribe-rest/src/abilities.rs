@@ -21,6 +21,7 @@ use crate::schema::{Refusal, sanitize_value_from_schema, validate_value_from_sch
 use crate::types::context_arg;
 use crate::{Context, Endpoint};
 
+mod content;
 mod core;
 
 const DATA: &[u8] = include_bytes!("../../../wordpress/wp-includes/abilities.json");

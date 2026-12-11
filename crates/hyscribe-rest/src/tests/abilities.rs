@@ -12,13 +12,10 @@ fn abilities_answer_as_php() {
     )];
     let (failures, not_served) = super::mismatches(&goldens, true, &|case| {
         // PHP's answers a visitor and the wrong methods get never reach
-        // the abilities that need the PHP environment or the content
-        // query, or a list of user names.
+        // the ability that reads the PHP environment.
         case.status == 200
             && case.method == "GET"
-            && (case.target.contains("get-environment-info/run")
-                || case.target.contains("content-query/run")
-                || case.target.contains("input[where][usernames]"))
+            && case.target.contains("get-environment-info/run")
     });
     assert!(
         failures.is_empty(),
@@ -26,7 +23,7 @@ fn abilities_answer_as_php() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!(not_served, 16);
+    assert_eq!(not_served, 1);
 }
 
 /// Ipsum's ability is registered while Ipsum is the active theme: listed,
@@ -49,4 +46,25 @@ fn a_theme_s_ability_answers_as_php() {
         failures.join("\n")
     );
     assert_eq!(not_served, 1);
+}
+
+/// The content query over posts and pages of every status, by each role,
+/// in the time zone of Kolkata, as PHP answers it.
+#[test]
+fn content_queries_answer_as_php() {
+    static CONTENT: std::sync::OnceLock<super::Content> = std::sync::OnceLock::new();
+    let content = CONTENT.get_or_init(|| {
+        super::content::default_install_with(include_str!(
+            "../../../../reference/rest/abilities-content.sql"
+        ))
+    });
+    let golden = include_str!("../../tests/golden/abilities-content.tsv");
+    let (failures, not_served) = super::mismatches(&[(content, golden, false)], true, &|_| false);
+    assert!(
+        failures.is_empty(),
+        "{} failures\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(not_served, 0);
 }

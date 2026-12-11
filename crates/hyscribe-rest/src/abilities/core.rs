@@ -21,17 +21,17 @@ const VERSION: &str = include_str!("../../../../wordpress/VERSION");
 /// `WP_Abilities_Users::MAX_PER_PAGE`.
 const MAX_PER_PAGE: i64 = 100;
 
-fn key(name: &str) -> Key {
+pub(super) fn key(name: &str) -> Key {
     Key::String(name.as_bytes().to_vec())
 }
 
 /// `rest_sanitize_object()` of an input: its entries, none for a value not
 /// an object.
-fn entries(input: &Value) -> &[(Key, Value)] {
+pub(super) fn entries(input: &Value) -> &[(Key, Value)] {
     input.as_array().unwrap_or_default()
 }
 
-fn member<'a>(input: &'a Value, name: &str) -> Option<&'a Value> {
+pub(super) fn member<'a>(input: &'a Value, name: &str) -> Option<&'a Value> {
     entries(input)
         .iter()
         .find(|(known, _)| *known == key(name))
@@ -39,7 +39,7 @@ fn member<'a>(input: &'a Value, name: &str) -> Option<&'a Value> {
 }
 
 /// `rest_sanitize_array( $input['fields'] ?? array() )`, as strings.
-fn strings(value: Option<&Value>) -> Vec<Vec<u8>> {
+pub(super) fn strings(value: Option<&Value>) -> Vec<Vec<u8>> {
     value
         .and_then(Value::as_array)
         .unwrap_or_default()
@@ -88,6 +88,7 @@ pub(super) fn execute(context: &Context, name: &[u8], input: &Value) -> Result<V
         b"core/get-user-info" => Ok(user_info(context, input)),
         b"core/settings-get" => Ok(settings(context, input)),
         b"core/users-query" => users_query(context, input),
+        b"core/content-query" => super::content::query(context, input),
         _ => Err(RestError::not_ported()),
     }
 }
@@ -218,7 +219,7 @@ fn settings(context: &Context, input: &Value) -> Value {
     }
 }
 
-fn int_of(value: &Value) -> Option<i64> {
+pub(super) fn int_of(value: &Value) -> Option<i64> {
     match value {
         Value::Int(number) => Some(*number),
         _ => None,
@@ -239,9 +240,14 @@ fn users_permission(context: &Context, input: &Value) -> bool {
     !(filled("roles") || filled("usernames")) || context.can("list_users")
 }
 
-/// `invalid_filter_error()`.
+/// `invalid_filter_error()` of the users ability.
 fn invalid_filter(param: &str, message: &str) -> RestError {
-    let mut error = RestError::status("users_invalid_filter", message, 400);
+    invalid_filter_of("users_invalid_filter", param, message)
+}
+
+/// `invalid_filter_error()` of an ability, by its code.
+pub(super) fn invalid_filter_of(code: &'static str, param: &str, message: &str) -> RestError {
+    let mut error = RestError::status(code, message, 400);
     error.data = object([
         ("status", int(400)),
         ("params", Value::Array(vec![(key(param), text(message))])),
@@ -250,7 +256,7 @@ fn invalid_filter(param: &str, message: &str) -> RestError {
 }
 
 /// `rest_is_field_included()` of a path in the requested fields.
-fn included(path: &str, fields: &[Vec<u8>]) -> bool {
+pub(super) fn included(path: &str, fields: &[Vec<u8>]) -> bool {
     let fields: Vec<Vec<u8>> = fields.to_vec();
     crate::fields::is_field_included(path, &fields)
 }
@@ -278,10 +284,6 @@ fn users_query(context: &Context, input: &Value) -> Result<Value, RestError> {
         order: (UserOrder::Login, false),
         ..UserQuery::default()
     };
-    // Lists of usernames are not ported: the query has no `login__in`.
-    if member(where_, "usernames").is_some() {
-        return Err(RestError::not_ported());
-    }
     let mut listed = false;
     if let Some(ids) = member(where_, "ids") {
         let mut unique: Vec<u64> = Vec::new();
@@ -313,6 +315,20 @@ fn users_query(context: &Context, input: &Value) -> Result<Value, RestError> {
             ));
         }
         query.nicenames = slugs;
+        listed = true;
+    }
+    if let Some(names) = member(where_, "usernames") {
+        let names: Vec<Vec<u8>> = strings(Some(names))
+            .into_iter()
+            .filter(|name| !name.is_empty())
+            .collect();
+        if names.is_empty() {
+            return Err(invalid_filter(
+                "where[usernames]",
+                "The usernames filter must list one or more valid values.",
+            ));
+        }
+        query.logins = names;
         listed = true;
     }
     let default_per_page = if listed { MAX_PER_PAGE } else { 10 };

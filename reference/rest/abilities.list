@@ -91,6 +91,12 @@ GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][ro
 GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][roles][]=editor&input[where][roles][]=author
 GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][roles][]=nope
 GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][usernames][]=admin
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][usernames][]=ADMIN&input[where][usernames][]=nobody
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][usernames][]=nobody
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][usernames]=admin,nobody
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][usernames][]=
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][usernames][]=admin&input[where][slugs][]=admin
+GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][usernames][]=admin&input[fields][]=username&input[fields][]=email
 GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][has_published_posts]=1
 GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][has_published_posts][]=page
 GET	/?rest_route=/wp-abilities/v1/abilities/core/users-query/run&input[where][has_published_posts][]=nope
