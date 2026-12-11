@@ -2,6 +2,15 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: WordPress 7.2 subsystems
+
+- The entity actions and fields registries, the view config and the Abilities API answer as PHP 7.2 does: their definitions are exported from the oracle (`entities.json`, `abilities.json`) and the routes replay goldens recorded for a visitor and each role
+- Abilities: the list filters (`category`, `namespace`, `meta`, `has_required_capabilities`), required capabilities, the run route with `data_processing` off (so `_fields` leaves a result unchanged), the core abilities for the site, the current user, settings and users, and a theme's ability registered while the theme is active; the PHP environment, the content query, a list of user names and Ipsum's design guide stay refused (501)
+- `rest_validate_value_from_schema()` and `rest_sanitize_value_from_schema()` handle `anyOf`
+- The block editor's preloads add the view config of the post type and the entity actions and fields of the post types the page edits, in the order PHP lists them
+- Icon registry data re-exported: `icons.json` holds every registered icon, `icon-library.json` the collections (with the `public` flag) and each icon's keywords
+- The 7.2 AI client (embeddings) adds nothing a default install exercises: no routes, no outbound calls
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen

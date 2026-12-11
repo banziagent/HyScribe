@@ -1641,7 +1641,7 @@ fn site_editor_with(
     let styles = admin.styles?;
     let post = context_post(admin, query)?;
     let stylesheet = admin.site.option("stylesheet");
-    let paths = preload_paths(post.as_ref(), styles, &stylesheet);
+    let paths = preload_paths(post.as_ref(), styles, &stylesheet, query);
     let preloads = preloads(&paths)?;
     let page = site_editor_page(admin, post.as_ref(), &preloads, request);
     Some(Answer::from_page(page))
