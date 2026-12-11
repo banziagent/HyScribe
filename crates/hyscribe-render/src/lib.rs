@@ -33,6 +33,7 @@ pub use excerpt::{the_excerpt, wp_trim_words};
 pub use navigation::{
     Classic, Fallback, NavMenu, NavMenuArgs, Printed, navigation_fallback, wp_nav_menu,
 };
+mod custom_css;
 pub mod feed;
 mod file_block;
 #[cfg(test)]

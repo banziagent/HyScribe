@@ -92,7 +92,7 @@ pub(crate) fn stylesheet(rules: &[Rule]) -> String {
 }
 
 /// `wp_unique_id_from_values( $data, $prefix )`.
-fn unique_id(data: &Value, prefix: &str) -> String {
+pub(crate) fn unique_id(data: &Value, prefix: &str) -> String {
     let hash = md5(&json_encode(data).unwrap_or_default());
     format!("{prefix}{}", hash.get(..8).unwrap_or_default())
 }

@@ -38,6 +38,21 @@ pub use kebab::kebab_case;
 pub use resolver::{THEME_SUPPORTS, ThemeSupport};
 pub use variations::instance_class;
 
+/// `WP_Theme_JSON::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] ?? array()`.
+pub fn block_pseudo_selectors(block: &str) -> &'static [&'static str] {
+    sanitize::lookup(&sanitize::BLOCK_PSEUDO, block)
+}
+
+/// `WP_Theme_JSON::VALID_ELEMENT_PSEUDO_SELECTORS[ $element ] ?? array()`.
+pub fn element_pseudo_selectors(element: &str) -> &'static [&'static str] {
+    sanitize::lookup(&sanitize::ELEMENT_PSEUDO, element)
+}
+
+/// `WP_Theme_JSON::process_blocks_custom_css( $css, $selector )`.
+pub fn process_blocks_custom_css(css: &str, selector: &str) -> String {
+    css::nest_custom(css, selector)
+}
+
 use stylesheet::{Options, Tree, Types};
 
 /// Everything the engine reads, for one site and theme.
@@ -243,6 +258,13 @@ impl GlobalStyles {
     /// is missing (PHP would return every setting).
     pub fn setting(&self, path: &[&str]) -> Option<&Value> {
         php::get(self.settings(), path)
+    }
+
+    /// `wp_get_block_css_selector( $block_type )` and the block's `selectors`
+    /// (`WP_Block_Type::$selectors`, empty for a block without).
+    pub fn block_selectors(&self, block: &str) -> Option<(&str, &Value)> {
+        let meta = self.blocks.get(block)?;
+        Some((meta.selector.as_str(), &meta.selectors))
     }
 
     /// `WP_Theme_JSON::get_viewport_media_queries( $settings['viewport'] )`:

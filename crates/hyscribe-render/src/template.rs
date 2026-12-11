@@ -392,6 +392,8 @@ impl Renderer<'_> {
         let block = styled.as_ref().unwrap_or(block);
         let varied = self.style_variation(block);
         let block = varied.as_ref().unwrap_or(block);
+        let custom = self.custom_css(block);
+        let block = custom.as_ref().unwrap_or(block);
         let root_interactive = !self.in_interactive
             && block.name.as_deref().and_then(block_type).is_some_and(|t| {
                 t.supports.get_str("interactivity") == Some(&Value::Bool(true))
@@ -541,7 +543,8 @@ impl Renderer<'_> {
         let types = block.name.as_deref().and_then(block_type);
         let hidden = types.is_some() && !visible(block);
         let html = if hidden { Vec::new() } else { html };
-        variation_class(html, block)
+        let html = variation_class(html, block);
+        self.custom_css_class(block, html)
     }
 
     /// Core's `render_block_{$name}` callbacks.
