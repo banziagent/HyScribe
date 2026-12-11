@@ -42,7 +42,7 @@ fn matches_php() {
         failures.len(),
         failures[..failures.len().min(4)].join("\n")
     );
-    assert_eq!(golden.lines().count(), 76);
+    assert_eq!(golden.lines().count(), 152);
 }
 
 /// Only images get a `data-id`, and only from attributes that parsed.
