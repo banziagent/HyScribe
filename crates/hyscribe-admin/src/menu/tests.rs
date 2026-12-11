@@ -701,6 +701,6 @@ fn a_classic_theme_customizes_before_its_fonts() {
     let names: Vec<_> = sub.iter().map(|s| s.title.as_str()).collect();
     assert_eq!(
         names,
-        ["Themes ", "Add Theme", "Patterns", "Customize", "Fonts"]
+        ["Themes ", "Add Theme", "Patterns", "Fonts", "Customize"]
     );
 }

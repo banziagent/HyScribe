@@ -169,10 +169,10 @@ fn block_styles_script(theme: &Theme) -> String {
 /// variables, the theme's block styles, and `preloads`, the memo
 /// [`preloaded`] gives.
 pub(crate) fn editor_assets(site: &dyn PostsSite, assets: &mut Assets, preloads: &Value) {
-    // `enqueue_block_assets`' own styles of the theme, queued after the color scheme's.
+    // `enqueue_block_assets`' own styles of the theme, queued after the session check's.
     for (handle, src, ver) in site.active_theme().editor_styles().iter().rev() {
         assets.register_style(handle, src, ver);
-        assets.enqueue_style_after("colors", handle);
+        assets.enqueue_style_after("wp-auth-check", handle);
     }
     let variables = site
         .active_theme()
