@@ -119,7 +119,10 @@ impl Site for Typed {
         let post_type = match id {
             1 => "attachment",
             2 => "revision",
-            _ => "wp_block",
+            3 => "wp_block",
+            4 => "wp_template",
+            5 => "wp_template_part",
+            _ => "wp_navigation",
         };
         Some(Post {
             id,
@@ -150,8 +153,9 @@ impl Site for Typed {
     }
 }
 
-/// `post_type_supports( $type, 'author' )`: attachments and revisions
-/// have authors, reusable blocks do not; with no post, nothing shows.
+/// `post_type_supports( $type, 'author' )`: attachments, revisions and the
+/// types of patterns and templates have authors (7.2 adds the last three),
+/// navigation menus do not; with no post, nothing shows.
 #[test]
 fn post_types_and_no_post() {
     let theme = twentytwentyfive();
@@ -167,9 +171,10 @@ fn post_types_and_no_post() {
         !author.is_empty()
     };
     assert_eq!(
-        [shows(Some(1)), shows(Some(2)), shows(Some(3)), shows(None)],
-        [true, true, false, false]
+        [1, 2, 3, 4, 5, 6].map(|id| shows(Some(id))),
+        [true, true, true, true, true, false]
     );
+    assert!(!shows(None));
 }
 
 /// A post author block that hides its avatar still gets it, as PHP does,

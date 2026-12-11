@@ -21,13 +21,24 @@ pub(super) enum Subject<'a> {
 pub(super) fn avatar(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     let size = block.attribute("size").map_or(96, Value::to_int);
     let wrapper = block.wrapper(context, b"");
-    let (border_class, border_style) = border_attributes(block);
+    let (border_class, border) = border_attributes(block);
+    let shadow = Value::Array(vec![(
+        Key::String(b"shadow".to_vec()),
+        block
+            .attributes
+            .get_path(&["style", "shadow"])
+            .cloned()
+            .unwrap_or_default(),
+    )]);
+    let border_style = [border, get_styles(&shadow, false).css].concat();
     let class = if border_class.is_empty() {
         "wp-block-avatar__image".to_owned()
     } else {
         format!("wp-block-avatar__image {border_class}")
     };
-    // get_avatar() escapes the class but not the extra attributes.
+    // get_avatar() escapes the class but not the extra attributes. The
+    // style engine passes the border and shadow styles through
+    // `safecss_filter_attr()`.
     let style = if is_empty_string(&border_style) {
         String::new()
     } else {

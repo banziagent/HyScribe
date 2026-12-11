@@ -42,6 +42,30 @@ foreach ( $widths as $width ) {
 $markups[] = '<!-- wp:button {"style":{"dimensions":{"width":"50%"}}} --><div class="other">' . $link . '</div><!-- /wp:button -->';
 $markups[] = '<!-- wp:button {"style":{"dimensions":{"width":"50%"}}} --><div class="wp-block-button" style>' . $link . '</div><!-- /wp:button -->';
 $markups[] = '<!-- wp:button {"style":{"dimensions":{"width":""}}} --><div class="wp-block-button">' . $link . '</div><!-- /wp:button -->';
+$image    = array( 'url' => 'http://127.0.0.1:8081/wp-content/uploads/a.png', 'source' => 'file' );
+$styled   = '<a class="wp-block-button__link wp-element-button" style="color:red">Go</a>';
+$trailing = '<a class="wp-block-button__link wp-element-button" style="color:red;">Go</a>';
+$backgrounds = array(
+	array( 'backgroundImage' => $image ),
+	array( 'backgroundImage' => $image, 'backgroundSize' => 'contain' ),
+	array( 'backgroundImage' => $image, 'backgroundSize' => 'contain', 'backgroundPosition' => '10% 20%', 'backgroundRepeat' => 'no-repeat', 'backgroundAttachment' => 'fixed' ),
+	array( 'backgroundImage' => $image, 'backgroundSize' => 'auto' ),
+	array( 'gradient' => 'linear-gradient(red,blue)' ),
+	array( 'backgroundSize' => 'cover' ),
+	array( 'backgroundImage' => '' ),
+	array(),
+);
+foreach ( $backgrounds as $background ) {
+	$attrs = wp_json_encode( array( 'style' => array( 'background' => $background ) ), JSON_UNESCAPED_SLASHES );
+	foreach ( array( $link, $styled, $trailing, '<span>no link</span>' ) as $inner ) {
+		$markups[] = "<!-- wp:button $attrs --><div class=\"wp-block-button\">$inner</div><!-- /wp:button -->";
+	}
+}
+$markups[] = '<!-- wp:button {"style":{"background":"x"}} --><div class="wp-block-button">' . $link . '</div><!-- /wp:button -->';
+$markups[] = '<!-- wp:button {"style":{"background":{"gradient":"linear-gradient(red,blue)"},"dimensions":{"width":"50%"}}} --><div class="wp-block-button">' . $styled . '</div><!-- /wp:button -->';
+$markups[] = '<!-- wp:button {"style":{"background":{"backgroundImage":{"url":"http://127.0.0.1:8081/a.png"}}}} --><div class="wp-block-button"><button class="wp-block-button__link">Press</button></div><!-- /wp:button -->';
+$markups[] = '<!-- wp:button {"style":{"dimensions":{"width":50}}} --><div class="wp-block-button">' . $link . '</div><!-- /wp:button -->';
+$markups[] = '<!-- wp:button {"style":{"dimensions":{"width":"0"}}} --><div class="wp-block-button">' . $link . '</div><!-- /wp:button -->';
 $markups[] = '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button">' . $link . '</div><!-- /wp:button --><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button"></a></div><!-- /wp:button --></div><!-- /wp:buttons -->';
 
 foreach ( $markups as $markup ) {
