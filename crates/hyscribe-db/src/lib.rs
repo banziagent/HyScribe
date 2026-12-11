@@ -641,7 +641,7 @@ impl Db {
         }
         let mut sql = Sql::new(
             "SELECT comment_post_ID, COUNT(comment_ID) AS found FROM {prefix}comments \
-             WHERE comment_approved = '0' AND comment_type != 'note' AND comment_post_ID IN (",
+             WHERE comment_approved = '0' AND comment_type NOT IN ('note', 'reaction') AND comment_post_ID IN (",
         );
         list(&mut sql, post_ids.iter().map(|id| Bind::Int(*id)));
         sql.push(" GROUP BY comment_post_ID");
@@ -736,7 +736,7 @@ impl Db {
     pub async fn comments(&self, post_id: u64) -> Result<Vec<Comment>, DbError> {
         let mut sql = select_comments(
             " FROM {prefix}comments \
-             WHERE comment_post_ID = ? AND comment_approved = '1' AND comment_type != 'note' \
+             WHERE comment_post_ID = ? AND comment_approved = '1' AND comment_type NOT IN ('note', 'reaction') \
              ORDER BY comment_date_gmt ASC, comment_ID ASC",
         );
         sql.bind(Bind::Int(post_id));
@@ -745,7 +745,7 @@ impl Db {
     }
 
     /// The comments of `post_id` held for moderation whose author's email
-    /// is `email`, notes left out, oldest first then by ID: what a comment
+    /// is `email`, notes and reactions left out, oldest first then by ID: what a comment
     /// query's `include_unapproved` adds. With `only`, just that comment.
     pub async fn held_comments(
         &self,
@@ -755,7 +755,7 @@ impl Db {
     ) -> Result<Vec<Comment>, DbError> {
         let mut sql = select_comments(
             " FROM {prefix}comments \
-             WHERE comment_post_ID = ? AND comment_approved = '0' AND comment_type != 'note' \
+             WHERE comment_post_ID = ? AND comment_approved = '0' AND comment_type NOT IN ('note', 'reaction') \
              AND comment_author_email = ?",
         );
         sql.bind(Bind::Int(post_id));
@@ -793,7 +793,7 @@ impl Db {
             " FROM {prefix}comments JOIN {prefix}posts ON comment_post_ID = ID \
              WHERE (? IS NULL AND (post_status = 'publish' \
              OR (post_status = 'inherit' AND post_type = 'attachment')) OR comment_post_ID = ?) \
-             AND comment_approved = '1' AND comment_type != 'note' \
+             AND comment_approved = '1' AND comment_type NOT IN ('note', 'reaction') \
              ORDER BY comment_date_gmt DESC LIMIT ?",
         );
         sql.bind(Bind::Maybe(post));
@@ -809,7 +809,7 @@ impl Db {
         let mut sql = select_comments(
             " FROM {prefix}comments JOIN {prefix}posts ON comment_post_ID = ID \
              WHERE post_status = 'publish' AND comment_approved = '1' \
-             AND comment_type != 'note' \
+             AND comment_type NOT IN ('note', 'reaction') \
              ORDER BY comment_date_gmt DESC, comment_ID DESC LIMIT ?",
         );
         sql.bind(Bind::Int(limit));
@@ -825,7 +825,7 @@ impl Db {
         limit: u64,
     ) -> Result<Vec<Comment>, DbError> {
         let mut sql = select_comments(
-            " FROM {prefix}comments WHERE comment_approved = '1' AND comment_type != 'note' \
+            " FROM {prefix}comments WHERE comment_approved = '1' AND comment_type NOT IN ('note', 'reaction') \
              AND comment_post_ID IN (SELECT ID FROM {prefix}posts WHERE ",
         );
         post_criteria(&mut sql, query);
@@ -836,11 +836,14 @@ impl Db {
     }
 
     /// `get_lastcommentmodified( 'GMT' )`: the latest approved comment's
-    /// time, `None` without one.
+    /// time, `None` without one; notes and reactions left out.
     pub async fn last_comment_modified(&self) -> Result<Option<String>, DbError> {
         let mut sql = Sql::new("SELECT ");
         Engine::date_text(&mut sql, "MAX(comment_date_gmt)");
-        sql.push(" AS latest FROM {prefix}comments WHERE comment_approved = '1'");
+        sql.push(
+            " AS latest FROM {prefix}comments \
+             WHERE comment_approved = '1' AND comment_type NOT IN ('note', 'reaction')",
+        );
         self.latest(sql).await
     }
 
@@ -995,7 +998,7 @@ impl Db {
     pub async fn pending_comments(&self, post_id: u64) -> Result<u64, DbError> {
         let sql = Sql::new(
             "SELECT COUNT(comment_ID) AS found FROM {prefix}comments \
-             WHERE comment_post_ID = ? AND comment_approved = '0' AND comment_type != 'note'",
+             WHERE comment_post_ID = ? AND comment_approved = '0' AND comment_type NOT IN ('note', 'reaction')",
         );
         let row = sql.and(post_id).one(self).await?;
         integer(&row, "found").map_err(db_error)
@@ -1025,7 +1028,7 @@ impl Db {
     }
 
     /// `wp_count_comments( $post )`'s approved, moderated, spam and trashed
-    /// comments, and `user`'s approved and pending ones; notes left out, and
+    /// comments, and `user`'s approved and pending ones; notes and reactions left out, and
     /// those on other posts when `post` is not 0.
     pub async fn comment_counts(&self, user: u64, post: u64) -> Result<[u64; 5], DbError> {
         let mut sql = Sql::new(
@@ -1034,7 +1037,7 @@ impl Db {
              COUNT(CASE WHEN comment_approved = 'spam' THEN 1 END) AS spam, \
              COUNT(CASE WHEN comment_approved = 'trash' THEN 1 END) AS trash, \
              COUNT(CASE WHEN user_id = ? AND comment_approved IN ('0', '1') THEN 1 END) AS mine \
-             FROM {prefix}comments WHERE comment_type != 'note'",
+             FROM {prefix}comments WHERE comment_type NOT IN ('note', 'reaction')",
         );
         sql.bind(Bind::Int(user));
         post_filter(&mut sql, post);
@@ -2487,7 +2490,7 @@ fn user_filter(sql: &mut Sql, filter: &UserFilter<'_>) {
     }
 }
 
-/// The comments `Db::list_comments()` lists, notes aside.
+/// The comments `Db::list_comments()` lists, notes and reactions aside.
 pub struct CommentFilter<'a> {
     /// The `comment_approved` values.
     pub approved: &'a [&'a str],
@@ -2512,7 +2515,7 @@ fn post_filter(sql: &mut Sql, post: u64) {
 
 /// The `WHERE` of `filter`.
 fn comment_filter(sql: &mut Sql, filter: &CommentFilter<'_>) {
-    sql.push("comment_type != 'note'");
+    sql.push("comment_type NOT IN ('note', 'reaction')");
     post_filter(sql, filter.post);
     sql.push(" AND comment_approved IN (");
     list(sql, filter.approved.iter().map(|v| Bind::Text((*v).into())));
