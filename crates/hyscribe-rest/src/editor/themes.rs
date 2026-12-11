@@ -139,7 +139,7 @@ fn item_permission(context: &Context, params: &Params) -> Result<(), RestError> 
 }
 
 /// Whether the site's theme is an embedded one.
-pub(super) fn bundled(context: &Context) -> bool {
+pub(crate) fn bundled(context: &Context) -> bool {
     context.option("stylesheet").as_deref() == Some(context.site.theme().slug().as_bytes())
 }
 

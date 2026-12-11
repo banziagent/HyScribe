@@ -5,7 +5,8 @@
 
 use hyscribe_auth::caps::post_type_exists;
 use hyscribe_model::Post;
-use hyscribe_phpser::{Key, Value, add_query_arg, is_empty_string, remove_query_arg};
+use hyscribe_phpser::{Key, Value, add_query_arg, is_empty_string, remove_query_arg, stripslashes};
+use hyscribe_render::formatting::sanitize_text_field;
 use hyscribe_render::post::POST_FORMATS;
 use hyscribe_render::template_types::{DEFAULT_TYPES, default_type};
 
@@ -174,12 +175,39 @@ fn page_of(path: &[u8]) -> Option<i64> {
     numeric.then(|| Value::String(digits.to_vec()).to_int())
 }
 
-/// `site-editor.php`'s `$preload_paths` with `post`, the post it names:
+/// The post types the screen of the `p` argument of `query` lists or edits,
+/// from its first segment (`_wp_add_entity_preload_paths()`).
+fn screen_post_types(query: &str) -> &'static [&'static str] {
+    let args = query_strings(query).unwrap_or_default();
+    let screen = args
+        .iter()
+        .find(|(key, _)| key == "p")
+        .map(|(_, value)| value);
+    let screen = screen.map(|screen| sanitize_text_field(&stripslashes(screen.as_bytes())));
+    let screen = String::from_utf8_lossy(&screen.unwrap_or_default()).into_owned();
+    match screen
+        .trim_matches('/')
+        .split('/')
+        .next()
+        .unwrap_or_default()
+    {
+        "page" => &["page"],
+        "template" | "wp_template" => &["wp_template"],
+        "pattern" => &["wp_block", "wp_template_part"],
+        "wp_block" => &["wp_block"],
+        "wp_template_part" => &["wp_template_part"],
+        _ => &[],
+    }
+}
+
+/// `site-editor.php`'s `$preload_paths` with `post`, the post it names, and
+/// the entity paths the post types of the post and of `query`'s screen add:
 /// each method and path. `styles` is the theme's global styles post.
 pub fn preload_paths(
     post: Option<&Post>,
     styles: u64,
     stylesheet: &str,
+    query: &str,
 ) -> Vec<(&'static str, String)> {
     let get = |path: &str| ("GET", path.to_string());
     let options = |path: &str| ("OPTIONS", path.to_string());
@@ -223,6 +251,20 @@ pub fn preload_paths(
         None => {
             paths.push(get("/wp/v2/templates/lookup?slug=front-page"));
             paths.push(get("/wp/v2/templates/lookup?slug=home"));
+        }
+    }
+    let mut types: Vec<&str> = post
+        .map(|post| post.post_type.as_str())
+        .into_iter()
+        .collect();
+    for screen in screen_post_types(query) {
+        if !types.contains(screen) {
+            types.push(screen);
+        }
+    }
+    for route in ["/wp/v2/entity-actions", "/wp/v2/entity-fields"] {
+        for post_type in &types {
+            paths.push(get(&format!("{route}?kind=postType&name={post_type}")));
         }
     }
     paths
