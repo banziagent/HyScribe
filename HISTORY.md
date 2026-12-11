@@ -4,11 +4,27 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 
 ## 2026-12-11: The kses HTML API sanitizer
 
-- `wp_kses()` runs WordPress 7.2's HTML API sanitizer, `wp_sanitize_html_kses()`, unless the `wp_kses_force_legacy_parser` filter returns true, as PHP 7.2 does; the legacy parser stays beside it, and `hyscribe_render::kses::set_force_legacy_parser()` is the switch for that filter
+- `wp_kses()` runs WordPress 7.2's HTML API sanitizer, `wp_sanitize_html_kses()`, unless the `wp_kses_force_legacy_parser` filter returns true, as PHP 7.2 does; the legacy parser stays beside it; the filter reaches extensions through `apply_filters()`, after core's `__return_false` at priority 10
 - A new oracle, `reference/kses-modes/golden.sh`, records `wp_kses()` in both modes over the post, data, comment, biography and empty lists and two lists of its own; a new fuzz target, `kses_html_api`, checks that the sanitizer's output holds only the tags its list allows and no event handler
 - Block attribute strings inside block delimiters are sanitized again one level deeper; past eight levels a string becomes empty, where PHP would run out of stack first
 - `safecss_filter_attr()` allows 7.2's new properties: `background-clip` with its WebKit companions, `text-shadow` and the anchor positioning properties
 - The legacy parser's block attribute filtering differs from PHP 7.2 only where 7.2's rewritten block parser does
+## 2026-12-11: The extension host on WordPress 7.2
+
+- `wp_kses_force_legacy_parser`, the 7.2 filter that picks the sanitizer, is a sensitive hook (ADR 0022 amended): an extension needs the sensitive grant to attach to it; `wp_upgrade`, `after_db_upgrade` and `wp_inline_script_attributes` reach extensions under their WordPress names
+- The save hooks, the Plugins screen, the extension's admin pages, front end URLs, reads, content and REST routes were re-recorded from PHP 7.2 with the plugin the test extension stands in for, which loads unchanged; only the rewrite rules (the random rules, no sitemap stylesheets), 7.2's block styles and the version texts differ
+
+## 2026-12-11: WordPress 7.2 subsystems
+
+- The entity actions and fields registries, the view config and the Abilities API answer as PHP 7.2 does: their definitions are exported from the oracle (`entities.json`, `abilities.json`) and the routes replay goldens recorded for a visitor and each role
+- Abilities: the list filters (`category`, `namespace`, `meta`, `has_required_capabilities`), required capabilities, the run route with `data_processing` off (so `_fields` leaves a result unchanged), the core abilities for the site, the current user, settings and users, and the content query (statuses, authors, parents, slugs, ids, fields and pages, over posts and pages of every status), a list of user names for the users query (`login__in`), and a theme's ability registered while the theme is active; the PHP environment and running Ipsum's design guide stay refused (501)
+- `rest_validate_value_from_schema()` and `rest_sanitize_value_from_schema()` handle `anyOf`
+- The block editor's preloads add the view config of the post type and the entity actions and fields of the post types the page edits, in the order PHP lists them
+- The icon and icon collection routes (`/wp/v2/icons`, `/wp/v2/icon-collections`) answer for the public collections; an icon of a non-public collection, such as the admin one, is not found. Schema `pattern` accepts a leading `^` and a trailing `$`
+- The REST index answers `generate_animated_image_subsizes` with the other client-side media settings, and the block editor no longer preloads the post author's user
+- Icon registry data re-exported: `icons.json` holds every registered icon, `icon-library.json` the collections (with the `public` flag) and each icon's keywords
+- The 7.2 AI client (embeddings) adds nothing a default install exercises: no routes, no outbound calls
+
 ## 2026-12-11: The Interactivity API's each and router region directives
 
 - `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed

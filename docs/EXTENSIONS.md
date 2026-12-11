@@ -393,6 +393,8 @@ HyScribe's own writes fire WordPress's save actions to extensions, so a plugin t
 - Comments: `edit_comment`, `transition_comment_status` (status changes, the trash, spam and deletion), `deleted_comment`, and `clean_post_cache` and `edit_post` of the post whose count changes
 - Meta: `added_{$type}_meta`, `updated_{$type}_meta` and `deleted_{$type}_meta` of posts, terms, users and comments
 - Options: `added_option`, `updated_option` and `deleted_option`
+- Upgrades (7.2): `wp_upgrade` (the new and the old database version) and `after_db_upgrade`, fired by `hyscribe upgrade` and hs-admin's Database Update Required screen where `wp_upgrade()` and `upgrade.php` fire them
+- Filters (7.2): `wp_inline_script_attributes` (an inline script tag's attributes and its text) and the sensitive `wp_kses_force_legacy_parser`
 
 No secret crosses: the actions of the keys and salts and `secret_key` options and of the `session_tokens`, `_application_passwords`, `*capabilities` and `*user_level` user meta keys are not fired to extensions, and a post's `post_password`, a comment's `comment_author_email` and `comment_author_IP`, and a user's `user_pass` and `user_activation_key` are left out of the arguments; the golden test compares PHP's arguments with the same fields left out.
 

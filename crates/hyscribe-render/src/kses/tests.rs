@@ -238,3 +238,69 @@ fn a_json_list_names_what_is_kept() {
     );
     assert_eq!(kept, b"<a href=\"x\">t</a>u");
 }
+
+/// An extension on `wp_kses_force_legacy_parser`: its answer at its
+/// priority, and whether it took core's `__return_false` off.
+struct LegacyParser {
+    at: i32,
+    answer: Value,
+    removes_core: bool,
+}
+
+impl hyscribe_model::hooks::Dispatch for LegacyParser {
+    fn attached(&self, hook: &str) -> bool {
+        hook == "wp_kses_force_legacy_parser"
+    }
+
+    fn filter(&self, _: &str, value: Value, _: &[Value]) -> Value {
+        value
+    }
+
+    fn action(&self, _: &str, _: &[Value]) {}
+
+    fn filtering(
+        &self,
+        _: &str,
+        value: Value,
+        args: &[Value],
+        core: &mut dyn FnMut(Option<i32>, Value) -> Value,
+    ) -> Value {
+        assert!(args.is_empty());
+        let value = core(Some(self.at), value);
+        // Core's `__return_false` runs first at its priority, unless taken off.
+        let core_ran = self.at >= 10 && !self.removes_core;
+        assert_eq!(value, Value::Bool(!core_ran));
+        core(None, self.answer.clone())
+    }
+
+    fn core_removed(&self, hook: &str, function: &str, priority: i32) -> bool {
+        self.removes_core
+            && (hook, function, priority) == ("wp_kses_force_legacy_parser", "__return_false", 10)
+    }
+}
+
+/// WordPress 7.2 runs the HTML API sanitizer, which drops a script's text
+/// with it, unless `wp_kses_force_legacy_parser` ends true: an extension
+/// answering after core's `__return_false`, or one that took it off.
+#[test]
+fn the_filter_picks_the_parser() {
+    let input = b"<p>a<script>alert(1)</script>&amp</p>";
+    let sanitized = b"<p>a&amp;</p>";
+    let legacy = b"<p>aalert(1)&amp;amp</p>";
+    let run = |at: i32, answer: Value, removes_core: bool| {
+        let dispatch: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> =
+            std::sync::Arc::new(LegacyParser {
+                at,
+                answer,
+                removes_core,
+            });
+        hyscribe_model::hooks::scoped(&dispatch, || wp_kses_post(input, b""))
+    };
+    assert_eq!(wp_kses_post(input, b""), sanitized);
+    assert_eq!(run(20, Value::Bool(true), false), legacy);
+    assert_eq!(run(5, Value::Bool(true), false), sanitized);
+    assert_eq!(run(20, Value::Bool(false), true), sanitized);
+    assert_eq!(run(5, Value::Bool(true), true), legacy);
+    // An answer that is not a boolean is not taken.
+    assert_eq!(run(20, Value::Int(1), false), sanitized);
+}

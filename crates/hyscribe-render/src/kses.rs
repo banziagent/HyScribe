@@ -3,8 +3,8 @@
 //! `wp_kses()`, ported from WordPress 7.2's `wp-includes/kses.php`, and
 //! `wp_kses_post()` over the exported `wp_kses_allowed_html( 'post' )`.
 //! WordPress 7.2 runs the HTML API sanitizer of [`sanitize`] unless the
-//! `wp_kses_force_legacy_parser` filter returns true
-//! ([`set_force_legacy_parser`]); the legacy parser runs the default
+//! `wp_kses_force_legacy_parser` filter returns true (core's own callback,
+//! `__return_false`, says it does not); the legacy parser runs the default
 //! `pre_kses` filters (`wp_pre_kses_less_than()` and
 //! `wp_pre_kses_block_attributes()`).
 //!
@@ -15,13 +15,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use hyscribe_html::{Attribute, TagProcessor, decode_attribute, escape};
 use hyscribe_kses::{
     ALLOWED_PROTOCOLS, esc_attr, esc_html, safecss_filter_attr, url_host, url_scheme,
     wp_kses_bad_protocol, wp_kses_no_null_keep_slash_zero, wp_kses_normalize_entities,
 };
+use hyscribe_model::hooks::{CoreFilter, apply_filters_among, core_removed};
 use hyscribe_phpser::{Key, Value, is_empty_string, json_decode, php_trim};
 
 use crate::blocks::{Block, is_pcre_space, parse_blocks, serialize_blocks};
@@ -29,16 +29,6 @@ use crate::formatting::{Next, find};
 use crate::template::replace;
 
 mod sanitize;
-
-/// What the `wp_kses_force_legacy_parser` filter returns: WordPress 7.2's
-/// default is `false`.
-static FORCE_LEGACY_PARSER: AtomicBool = AtomicBool::new(false);
-
-/// Sets what the `wp_kses_force_legacy_parser` filter returns for every
-/// later `wp_kses()` call: `true` runs the legacy parser.
-pub fn set_force_legacy_parser(force: bool) {
-    FORCE_LEGACY_PARSER.store(force, Ordering::Relaxed);
-}
 
 /// Nested comments and declarations deeper than this are dropped.
 const MAX_DEPTH: usize = 8;
@@ -369,11 +359,22 @@ pub(crate) fn is_internal_link(link: &[u8], home: Option<&[u8]>) -> bool {
 
 /// `wp_kses( $content, $allowed_html )` with the default protocols.
 pub(crate) fn wp_kses(content: &[u8], allowed: &AllowedHtml, upload_host: &[u8]) -> Vec<u8> {
-    if FORCE_LEGACY_PARSER.load(Ordering::Relaxed) {
+    if force_legacy_parser() {
         wp_kses_legacy(content, allowed, upload_host)
     } else {
         sanitize::wp_sanitize_html_kses(content, allowed, upload_host, 0)
     }
+}
+
+/// `apply_filters( 'wp_kses_force_legacy_parser', true )`, with core's
+/// `__return_false` at 10 from `default-filters.php`.
+fn force_legacy_parser() -> bool {
+    const HOOK: &str = "wp_kses_force_legacy_parser";
+    let mut core: Vec<CoreFilter<'_>> = Vec::new();
+    if !core_removed(HOOK, "__return_false", 10) {
+        core.push((10, Box::new(|_| Value::Bool(false))));
+    }
+    apply_filters_among(HOOK, Value::Bool(true), &[], core) == Value::Bool(true)
 }
 
 /// `wp_kses()` with the legacy parser.
