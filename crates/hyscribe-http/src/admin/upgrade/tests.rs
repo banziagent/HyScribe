@@ -63,11 +63,13 @@ fn request(path: &str) -> String {
 async fn the_screens_answer_as_php() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
-    let site = site_over(&db, true).await;
+    let mut site = site_over(&db, true).await;
     for line in GOLDEN.lines() {
         let [name, path, status, to, body] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("{line}");
         };
+        // Each request begins from the database as the last left it.
+        site = Arc::new(site.reloaded().await.unwrap());
         let response = send(&site, "GET", &request(path), "", None).await;
         assert_eq!(response.status().as_str(), status, "{name}");
         if !to.is_empty() {
@@ -83,6 +85,14 @@ async fn the_screens_answer_as_php() {
     assert!(!needed(&site.reloaded().await.unwrap()));
 }
 
+/// Whether `response` redirects to the upgrade screen.
+fn to_upgrade(response: &axum::response::Response) -> bool {
+    response
+        .headers()
+        .get(axum::http::header::LOCATION)
+        .is_some_and(|to| to.to_str().unwrap().contains("/hs-admin/upgrade"))
+}
+
 /// The redirect waits for no user and leaves a request that posts alone.
 #[tokio::test(flavor = "multi_thread")]
 async fn only_a_request_posting_nothing_is_redirected() {
@@ -91,13 +101,13 @@ async fn only_a_request_posting_nothing_is_redirected() {
     let site = site_over(&db, false).await;
     let form = Some(("application/x-www-form-urlencoded", "a=1"));
     let posted = send(&site, "POST", "/hs-admin/index", "", form).await;
-    assert_ne!(posted.status().as_u16(), 302);
+    assert!(!to_upgrade(&posted));
     let empty = Some(("application/x-www-form-urlencoded", ""));
     let nothing = send(&site, "POST", "/hs-admin/index", "", empty).await;
-    assert_eq!(nothing.status().as_u16(), 302);
+    assert!(location(&nothing).contains("/hs-admin/upgrade?_wp_http_referer="));
     // admin-ajax.php does not load admin.php.
     let ajax = send(&site, "GET", "/hs-admin/admin-ajax", "", None).await;
-    assert_ne!(ajax.status().as_u16(), 302);
+    assert!(!to_upgrade(&ajax));
     // Nothing is written without a writer: the screen is not ported.
     let screen = send(&site, "GET", "/hs-admin/upgrade", "", None).await;
     assert_eq!(screen.status().as_u16(), 501);
