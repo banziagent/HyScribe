@@ -20,7 +20,23 @@ async fn saves(version: &str) -> Database {
         ..hyscribe_testkit::fixture_database()
     };
     load_install(&db, version).await.unwrap();
+    // The oracle's `prepare` step: PHP's first page views leave pattern
+    // caches and the core block CSS list, which the cases set when needed.
+    let clean = "DELETE FROM wp_options WHERE option_name LIKE '%wp\\_theme\\_files\\_patterns-%' \
+         OR option_name LIKE '%wp\\_core\\_block\\_css\\_files'";
+    hyscribe_testkit::writes::run_sql(&db, clean.to_string()).await.unwrap();
     db
+}
+
+/// The names of `options` but the caches PHP's page views leave.
+fn lived(options: &[(String, Vec<u8>)]) -> Vec<String> {
+    let mut names: Vec<String> = options
+        .iter()
+        .map(|(name, _)| name.clone())
+        .filter(|name| !name.contains("wp_theme_files_patterns-") && !name.ends_with("wp_core_block_css_files"))
+        .collect();
+    names.sort();
+    names
 }
 
 /// The golden `name`: `setup`, then the upgrade at the oracle's time, each
@@ -114,6 +130,7 @@ async fn a_site_at_7_2_is_left_alone() {
     let mut write = writer.begin().await.unwrap();
     assert_eq!(upgrade(&mut write, now()).await.unwrap(), Upgraded::From(61833));
     assert_eq!(upgrade(&mut write, now()).await.unwrap(), Upgraded::Current);
+    write.commit().await.unwrap();
     check_case(&db, "admin-upgrade-current", async |_| {}, true).await;
 }
 
@@ -123,7 +140,10 @@ async fn the_page_deletes_the_update_check() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
     let set = async |write: &mut Write<'_>| {
-        let found = Value::Array(vec![(Key::String(b"last_checked".to_vec()), Value::Int(1))]);
+        let found = Value::Object {
+            class: b"stdClass".to_vec(),
+            properties: vec![(Key::String(b"last_checked".to_vec()), Value::Int(1))],
+        };
         crate::options::set_site_transient(write, "update_core", &found, 0)
             .await
             .unwrap();
@@ -154,11 +174,7 @@ async fn every_install_upgrades_to_the_fixture() {
                 assert_eq!(was, value, "{version} {name}");
             }
         }
-        let names = |options: &[(String, Vec<u8>)]| -> Vec<String> {
-            let mut names: Vec<String> = options.iter().map(|(n, _)| n.clone()).collect();
-            names.sort();
-            names
-        };
+        let names = lived;
         // 7.0 and 7.1 installs carry the same option names.
         assert_eq!(names(&ours), names(&fixture), "{version}");
         let version_of = |options: &[(String, Vec<u8>)]| {
