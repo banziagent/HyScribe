@@ -2,6 +2,11 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: dbDelta follows WordPress 7.2
+
+- The `dbDelta()` port of ADR 0025 reads `INTEGER` as `INT` and, on MariaDB and on MySQL before 8.0.17, takes an integer type written without a display width as equal to the width the server stores (tinyint 4 and 3, smallint 6 and 5, mediumint 9 and 8, int 11 and 10, bigint 20, signed and unsigned), so a repeated call no longer alters those columns, as in WordPress 7.2
+- `delta.tsv` and `delta-mysql.tsv` re-recorded over PHP 7.2 on both engines, with a case of bare, aliased and changed integer columns
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen

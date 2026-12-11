@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Current phase
 
@@ -250,6 +250,8 @@ The releases and what works today: [docs/ROADMAP.md](docs/ROADMAP.md).
 Mutation testing (`cargo mutants --workspace`, 2026-10-27): 270 mutants, 249 caught, 21 unviable, none missed. `hyscribe-service` and `hyscribe` after the service commands: 90 mutants, none missed.
 
 ## Recently done
+
+Done 2026-12-11: the `dbDelta()` port of extensions' own tables follows WordPress 7.2's comparison of integer types (`INTEGER` read as `INT`, a bare integer type equal to the display width MariaDB and MySQL before 8.0.17 store), matching PHP 7.2 on 23 calls over MariaDB and MySQL 8.4 (`reference/db/delta-golden.sh`, with a new case of bare, aliased and changed integer columns).
 
 Done 2026-12-09 (ADR 0024 amendment): installing plugins from hs-admin behind `EXTENSION_BROWSER_INSTALL`, for administrators only: Add Plugins lists and searches the kept registry index and takes an upload of a signed `.hyx`, verified by the command line's code; the install follows a confirmation with the password; matched against PHP (`reference/plugin-install/golden.sh`)
 
