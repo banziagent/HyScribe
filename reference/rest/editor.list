@@ -36,21 +36,21 @@ GET	/wp-json/wp/v2/block-patterns/categories	pretty
 GET	/?rest_route=/wp/v2/themes	skip=administrator
 GET	/?rest_route=/wp/v2/themes&status=inactive	skip=administrator
 GET	/?rest_route=/wp/v2/themes&status=bogus
-GET	/?rest_route=/wp/v2/themes/twentytwentyfive	skip=administrator+editor+author+contributor
+GET	/?rest_route=/wp/v2/themes/%theme%	skip=administrator+editor+author+contributor
 GET	/?rest_route=/wp/v2/themes/twentytwentyfour	skip=administrator
 GET	/?rest_route=/wp/v2/themes/nope
-GET	/?rest_route=/wp/v2/themes/twentytwentyfive&context=edit	writes
-GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive
-GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive&context=embed
-GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive&_fields=settings.color.palette,_links
+GET	/?rest_route=/wp/v2/themes/%theme%&context=edit	writes
+GET	/?rest_route=/wp/v2/global-styles/themes/%theme%
+GET	/?rest_route=/wp/v2/global-styles/themes/%theme%&context=embed
+GET	/?rest_route=/wp/v2/global-styles/themes/%theme%&_fields=settings.color.palette,_links
 GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfour
 GET	/?rest_route=/wp/v2/global-styles/themes/twenty%74wentyfive
-HEAD	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive
-GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive/variations
-GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive/variations&_fields=title
+HEAD	/?rest_route=/wp/v2/global-styles/themes/%theme%
+GET	/?rest_route=/wp/v2/global-styles/themes/%theme%/variations
+GET	/?rest_route=/wp/v2/global-styles/themes/%theme%/variations&_fields=title
 GET	/?rest_route=/wp/v2/global-styles/themes/nope/variations
 GET	/?rest_route=/wp/v2/global-styles/themes/twenty%2574wentyfive
 GET	/?rest_route=/wp/v2/global-styles/themes/twenty%2574wentyfive/variations
 GET	/?rest_route=/wp/v2/themes/twenty%2574wentyfive	skip=administrator+editor+author+contributor
-GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive&_fields=styles.color
-GET	/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive&_embed&_fields=_embedded
+GET	/?rest_route=/wp/v2/global-styles/themes/%theme%&_fields=styles.color
+GET	/?rest_route=/wp/v2/global-styles/themes/%theme%&_embed&_fields=_embedded
