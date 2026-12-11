@@ -1648,6 +1648,19 @@ fn is_processing_instruction(rest: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    /// The spans kses's sanitizer reads the input's own escaping from.
+    #[test]
+    fn spans_point_into_the_input() {
+        let html = b"<p a=1 title='x' a=2>text</p>";
+        let mut tags = TagProcessor::new(html);
+        tags.next_token();
+        assert_eq!(tags.attribute_span(b"title"), (7, 9));
+        assert_eq!(tags.attribute_span(b"a"), (3, 3));
+        assert_eq!(tags.attribute_span(b"lang"), (0, 0));
+        tags.next_token();
+        assert_eq!(tags.modifiable_text_span(), (21, 4));
+    }
+
     /// A special atomic element the tree builder does not insert is no atom:
     /// its contents are read as markup (WordPress 7.2).
     #[test]
