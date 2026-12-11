@@ -110,10 +110,12 @@ fn shown_month(context: &Context<'_>, chosen: Option<(i64, i64)>) -> (i64, i64) 
 /// `get_calendar( true, false )` for `month` of `year`.
 fn get_calendar(context: &Context<'_>, year: i64, month: i64) -> String {
     let site = context.site;
-    // `absint( get_option( 'start_of_week' ) ) % 7`: Sunday is 0.
-    let week_begins = (absint(&Value::String(
+    // `absint( get_option( 'start_of_week' ) ) % 7`: Sunday is 0; every use
+    // below takes the weeks modulo 7, so the remainder is left to them.
+    let week_begins = i64::try_from(absint(&Value::String(
         site.option("start_of_week").unwrap_or_default(),
-    )) % 7) as i64;
+    )))
+    .unwrap_or_default();
     // mktime() of the 1st carries a month past 12 into the next year.
     let (first_year, first_month) = (
         year + (month - 1).div_euclid(12),

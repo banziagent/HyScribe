@@ -59,3 +59,33 @@ fn matches_php() {
     );
     assert_eq!(golden.lines().count(), 117);
 }
+
+/// The term description block prints the description through the display
+/// filters (texturize, characters, paragraphs) and nothing when it is empty.
+#[test]
+fn the_term_description_goes_through_the_display_filters() {
+    let theme = twentytwentyfive();
+    let site = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let render = |description: &[u8]| {
+        let term = Term {
+            id: 1,
+            name: b"Cats".to_vec(),
+            slug: b"cats".to_vec(),
+            description: description.to_vec(),
+            ..Term::default()
+        };
+        let request = Request {
+            archive: Some(Archive::Term(Taxonomy::Category, Some(term))),
+            ..Request::default()
+        };
+        let html = Renderer::new(&theme, &site, &request).render(b"<!-- wp:term-description /-->");
+        String::from_utf8(html).unwrap()
+    };
+    assert_eq!(
+        render(b"A \"quoted\" <b>line</b>\n\nSecond"),
+        "<div class=\"wp-block-term-description\"><p>A &#8220;quoted&#8221; <b>line</b></p>\n<p>Second</p>\n</div>"
+    );
+    assert_eq!(render(b""), "");
+}

@@ -192,11 +192,11 @@ fn the_lists_take_the_state_class_and_lose_the_custom_css_class() {
     let (html, _) = filtered(
         "navigation",
         "{}",
-        "<nav class=\"wp-block-navigation wp-states-0123abcd wp-custom-css-1a2b3c4d\"><ul class=\"wp-block-navigation__container wp-block-navigation wp-custom-css-1a2b3c4d\"></ul><ul class=\"wp-block-navigation__container wp-states-0123abcd\"></ul><ul class=\"other\"></ul><nav class=\"wp-block-navigation\"><ul class=\"wp-block-navigation__container\"></ul></nav></nav>",
+        "<nav class=\"wp-block-navigation wp-states-0123abcd wp-custom-css-1a2b3c4d\"><ul class=\"wp-block-navigation__container wp-block-navigation wp-custom-css-1a2b3c4d\"></ul><ul class=\"other\"></ul><ul class=\"wp-block-navigation__container\"></ul><nav class=\"wp-block-navigation\"><ul class=\"wp-block-navigation__container\"></ul></nav></nav>",
     );
     assert_eq!(
         html,
-        "<nav class=\"wp-block-navigation wp-states-0123abcd wp-custom-css-1a2b3c4d\"><ul class=\"wp-block-navigation__container wp-block-navigation wp-states-0123abcd\"></ul><ul class=\"wp-block-navigation__container wp-states-0123abcd\"></ul><ul class=\"other\"></ul><nav class=\"wp-block-navigation\"><ul class=\"wp-block-navigation__container\"></ul></nav></nav>"
+        "<nav class=\"wp-block-navigation wp-states-0123abcd wp-custom-css-1a2b3c4d\"><ul class=\"wp-block-navigation__container wp-block-navigation wp-states-0123abcd\"></ul><ul class=\"other\"></ul><ul class=\"wp-block-navigation__container wp-states-0123abcd\"></ul><nav class=\"wp-block-navigation\"><ul class=\"wp-block-navigation__container\"></ul></nav></nav>"
     );
 }
 
@@ -211,6 +211,10 @@ fn other_output_is_left_alone() {
         );
     };
     kept("group", LISTS);
+    kept(
+        "group",
+        "<div class=\"wp-states-0123abcd\"><ul class=\"wp-block-navigation__container\"></ul></div>",
+    );
     kept("navigation", "");
     kept("navigation", "0");
     kept("navigation", "no tag here");

@@ -147,7 +147,6 @@ fn layout_declarations(layout: &Value) -> Vec<(String, Value)> {
         _ => b"left".to_vec(),
     };
     let (justification, justify) = match justify.as_slice() {
-        b"left" => ("flex-start", b"left".to_vec()),
         b"center" => ("center", justify),
         b"right" => ("flex-end", justify),
         b"space-between" => ("space-between", justify),
