@@ -8,6 +8,7 @@ use hyscribe_model::{
 };
 use hyscribe_phpser::Value;
 
+pub use crate::embed::OembedCache;
 use crate::head::classic::Link;
 pub use crate::outbound::{EmbedHosts, Get, Hooks, NavMenuItem, Response};
 
@@ -257,6 +258,12 @@ pub trait Site {
     /// `RSS_ALLOWED_HOSTS` names it. None may by default.
     fn feed_allowed(&self, _host: &[u8]) -> bool {
         false
+    }
+
+    /// Where embeds a block fetches are kept for a while, in memory: none
+    /// for sites that keep nothing, which fetch every time.
+    fn oembed_cache(&self) -> Option<&OembedCache> {
+        None
     }
 
     /// Where embeds may fetch from: nowhere, as sites without a

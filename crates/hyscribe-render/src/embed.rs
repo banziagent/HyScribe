@@ -12,6 +12,7 @@
 //! extension stays as it is), the `oembed_cache` posts of content without
 //! a post, and embeds of the site's own posts; none of them fetch.
 
+mod cache;
 mod oembed;
 
 use hyscribe_kses::url_host;
@@ -22,6 +23,7 @@ use crate::outbound::Size;
 use crate::site::Site;
 use crate::template::{Renderer, replace};
 
+pub use cache::OembedCache;
 use oembed::{Got, wp_oembed_get};
 
 /// What a failed embed caches.
@@ -41,10 +43,26 @@ const MEDIA: [&[u8]; 10] = [
 /// `wp_oembed_get( $url )` as the cover block calls it: the embed's HTML,
 /// `None` for `false` and while fetches are off.
 pub(crate) fn oembed_html(site: &dyn Site, url: &[u8]) -> Option<Vec<u8>> {
-    match wp_oembed_get(site, url, DEFAULTS) {
-        Got::Html(html) => Some(html),
-        Got::Failed | Got::Off => None,
+    let cache = site.oembed_cache();
+    let key =
+        cache.map(|_| OembedCache::key(&site.home_url(), url, DEFAULTS.width, DEFAULTS.height));
+    let now = std::time::Instant::now();
+    if let Some(kept) = cache.zip(key.as_deref()).and_then(|(c, k)| c.get(k, now)) {
+        return kept;
     }
+    // A fetch that failed is kept as well, so a page that cannot be reached
+    // is not asked for again on every render; one that was off is not.
+    let got = match wp_oembed_get(site, url, DEFAULTS) {
+        Got::Html(html) => Some(Some(html)),
+        Got::Failed => Some(None),
+        Got::Off => None,
+    };
+    if let Some((cache, key)) = cache.zip(key)
+        && let Some(kept) = &got
+    {
+        cache.put(key, kept.clone(), now);
+    }
+    got.flatten()
 }
 
 /// A pattern's match at a position: the ends of its leading part, its URL

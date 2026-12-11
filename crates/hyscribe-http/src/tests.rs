@@ -283,6 +283,7 @@ async fn database_errors_show_no_details() {
         fetch: None,
         feed_hosts: Arc::default(),
         embed_hosts: Arc::default(),
+        oembeds: Arc::default(),
         mailer: Arc::new(crate::mail_off()),
         hooks: Arc::new(()),
         page_cache: None,
@@ -1067,6 +1068,7 @@ async fn the_front_page_links_to_home() {
         fetch: None,
         feed_hosts: Arc::default(),
         embed_hosts: Arc::default(),
+        oembeds: Arc::default(),
         mailer: Arc::new(crate::mail_off()),
         hooks: Arc::new(()),
         page_cache: None,
@@ -1264,6 +1266,7 @@ async fn failed_reads_answer_defaults() {
         fetch: None,
         feed_hosts: Arc::default(),
         embed_hosts: Arc::default(),
+        oembeds: Arc::default(),
         mailer: Arc::new(crate::mail_off()),
         hooks: Arc::new(()),
         page_cache: None,
@@ -4643,4 +4646,25 @@ async fn bare_501s_are_explained() {
         assert_eq!(got.map(|kind| kind.to_str().unwrap()), kind, "{uri}");
         assert_eq!(reply.body, body, "{uri}");
     }
+}
+
+/// Embeds a block fetched are kept on the site, which every request's
+/// reads share.
+#[tokio::test(flavor = "multi_thread")]
+async fn embeds_are_kept_on_the_site() {
+    use hyscribe_render::site::Site as _;
+    let db = Db::connect(&fixture_config()).await.unwrap();
+    let site = Site::load(db, None, None).await.unwrap();
+    let handle = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        let first = Reads::new(&site, handle.clone());
+        let second = Reads::new(&site, handle);
+        let (one, two) = (
+            first.oembed_cache().unwrap(),
+            second.oembed_cache().unwrap(),
+        );
+        assert!(std::ptr::eq(one, two));
+    })
+    .await
+    .unwrap();
 }

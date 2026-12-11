@@ -519,6 +519,7 @@ async fn a_failed_read_is_the_database_error_page() {
         fetch: None,
         feed_hosts: Arc::default(),
         embed_hosts: Arc::default(),
+        oembeds: Arc::default(),
         mailer: Arc::new(crate::mail_off()),
         hooks: Arc::new(()),
         page_cache: None,

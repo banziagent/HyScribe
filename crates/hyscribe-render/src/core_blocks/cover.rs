@@ -18,6 +18,7 @@ use crate::attachment::{
 };
 use crate::blocks::is_pcre_space;
 use crate::embed::oembed_html;
+use crate::figure::Figures;
 use crate::formatting::{find, is_word};
 
 /// `render_block_core_cover()`.
@@ -301,46 +302,7 @@ fn http_build_query(data: &[(Key, Value)], parent: &[u8]) -> Vec<u8> {
 /// `/<figure\s+[^>]*\bwp-block-embed\b[^>]*>.*?<\/figure>/is`: where the first
 /// match starts and ends.
 fn embed_figure(content: &[u8]) -> Option<(usize, usize)> {
-    const CLASS: &[u8] = b"wp-block-embed";
-    let lower = content.to_ascii_lowercase();
-    let mut from = 0;
-    while let Some(start) = find(&lower, from, b"<figure") {
-        from = start + 1;
-        let after = start + b"<figure".len();
-        if !lower.get(after).copied().is_some_and(is_pcre_space) {
-            continue;
-        }
-        // The opening tag ends at the first `>`; the class is in what
-        // follows the first space.
-        let Some(end) = lower
-            .get(after..)
-            .and_then(|rest| rest.iter().position(|b| *b == b'>'))
-            .map(|at| after + at)
-        else {
-            continue;
-        };
-        let mut at = after;
-        let class = loop {
-            match find(&lower, at, CLASS).filter(|found| found + CLASS.len() <= end) {
-                Some(found) => {
-                    let before = found.checked_sub(1).and_then(|b| lower.get(b)).copied();
-                    let next = lower.get(found + CLASS.len()).copied();
-                    if !before.is_some_and(is_word) && !next.is_some_and(is_word) {
-                        break true;
-                    }
-                    at = found + 1;
-                }
-                None => break false,
-            }
-        };
-        if !class {
-            continue;
-        }
-        if let Some(close) = find(&lower, end, b"</figure>") {
-            return Some((start, close + b"</figure>".len()));
-        }
-    }
-    None
+    Figures::new(content, b"wp-block-embed", true).next()
 }
 
 /// The view module of a cover with a video background.

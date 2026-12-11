@@ -25,6 +25,9 @@ pub(crate) struct Embeds {
     /// Whether every fetch is stopped by a redirect off the list.
     pub(crate) away: bool,
     pub(crate) redirects: RefCell<Vec<Redirects>>,
+    /// Whether the site keeps embeds a block fetched, in `cache`.
+    pub(crate) cached: bool,
+    pub(crate) cache: crate::embed::OembedCache,
 }
 
 impl Embeds {
@@ -41,6 +44,8 @@ impl Embeds {
             limits: RefCell::new(Vec::new()),
             away: false,
             redirects: RefCell::new(Vec::new()),
+            cached: false,
+            cache: Default::default(),
             allowed: EmbedHosts {
                 providers: true,
                 hosts: vec![
@@ -63,6 +68,10 @@ impl Embeds {
 }
 
 impl Site for Embeds {
+    fn oembed_cache(&self) -> Option<&crate::embed::OembedCache> {
+        self.cached.then_some(&self.cache)
+    }
+
     fn option(&self, name: &str) -> Option<Vec<u8>> {
         self.install.option(name)
     }
