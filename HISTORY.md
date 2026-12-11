@@ -13,6 +13,15 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - `wp_prefetch_admin_assets()` is ported: the Dashboard and the post lists prefetch the block editor's styles for users who can edit that post type, and every login screen prefetches the admin's assets (the editor's too when `redirect_to` opens the block editor) when the destination is this site's admin; the `wp_prefetch_admin_assets` filter applies
 - The compression test is gone with 7.2's: the footer prints none and `wp-compression-test` is an Ajax action nothing answers
 - `settings_errors()` prints through `wp_admin_notice()`, notices put the class before the id as 7.2's tag builder does, the login notices follow, the Remember Me toggletip gains its hint, and a failed upload prints 7.2's notice and inline script
+## 2026-12-11: WordPress 7.2 block supports and theme.json
+
+- theme.json and the style engine follow 7.2: text shadow presets (`typography.textShadow`, `--wp--preset--text-shadow--<slug>`, `has-<slug>-text-shadow`), the `background.backgroundClip` style with its vendor prefixed declarations, the `label` element, `:required`, `:user-valid`, `:user-invalid` and `::placeholder` states on text inputs and `:hover`, `:focus`, `:focus-visible` and `:active` on selects, and the text clip escapes of states over a text clipped base
+- The style engine takes string values only, preset leaves with a non-scalar slug are dropped when sanitizing, and a variation partial's `blockTypes` decide its pseudo-class keys
+- Alignment rules use `margin-left` and `margin-right`, a block gap with one side set gives the missing side `0`, and the layout support rejects non-string gaps except zero
+- The typography support serializes the text shadow, and the colors support leaves out `has-background` for a color clipped to the text
+- The position support (sticky and fixed rules for the default and viewport states, with a unique container class), the custom CSS support (a class per block, rules in the `wp-block-custom-css` style) and the block states support (`wp-states-<hash>` rules for pseudo-classes and viewport states, always `!important`, with border style, background image, dimension and text clip fallbacks) render as PHP does; the kses list allows `background-clip` and its vendor prefixed forms
+- A variation's custom CSS, and that of its breakpoints, follows the block's `css` selector under the variation's class
+- The theme.json, layout, supports, core block and gallery goldens were recorded again from 7.2 with Twenty Twenty-Five
 
 ## 2026-12-11: WordPress 7.2 data and assets
 

@@ -36,13 +36,14 @@ const INDIRECT: &[(&str, &[&[&str]])] = &[
 ];
 
 /// The CSS properties each preset of `PRESETS_METADATA` is checked as.
-const PRESET_PROPERTIES: [&[&str]; 10] = [
+const PRESET_PROPERTIES: [&[&str]; 11] = [
     &["aspect-ratio"],
     &["color", "background-color", "border-color"],
     &["background"],
     &["filter"],
     &["font-size"],
     &["font-family"],
+    &["text-shadow"],
     &["padding", "margin"],
     &["box-shadow"],
     &["border-radius"],

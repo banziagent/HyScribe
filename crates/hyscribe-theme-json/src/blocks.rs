@@ -21,7 +21,7 @@ pub struct BlockType {
 }
 
 /// The elements `styles.elements` may style, with their selectors.
-pub(crate) const ELEMENTS: [(&str, &str); 13] = [
+pub(crate) const ELEMENTS: [(&str, &str); 14] = [
     ("link", "a:where(:not(.wp-element-button))"),
     ("heading", "h1, h2, h3, h4, h5, h6"),
     ("h1", "h1"),
@@ -36,6 +36,7 @@ pub(crate) const ELEMENTS: [(&str, &str); 13] = [
         ".wp-element-caption, .wp-block-audio figcaption, .wp-block-embed figcaption, .wp-block-gallery figcaption, .wp-block-image figcaption, .wp-block-table figcaption, .wp-block-video figcaption",
     ),
     ("cite", "cite"),
+    ("label", "label"),
     (
         "textInput",
         "textarea, input:where([type=email],[type=number],[type=password],[type=search],[type=text],[type=tel],[type=url])",
@@ -64,6 +65,8 @@ pub(crate) struct BlockMeta {
     pub(crate) supports: Value,
     pub(crate) selector: String,
     pub(crate) selectors: Value,
+    /// The block's own `selectors`, as `block.json` has them.
+    pub(crate) declared_selectors: Value,
     pub(crate) elements: Vec<(&'static str, String)>,
     pub(crate) duotone: Option<String>,
     pub(crate) style_variations: Vec<(String, String)>,
@@ -206,6 +209,7 @@ fn meta(block: &BlockType) -> BlockMeta {
         name: block.name.clone(),
         supports: supports(block).clone(),
         selectors: block_selectors(block, &selector),
+        declared_selectors: selectors(block).cloned().unwrap_or(Value::Null),
         elements: element_selectors(&selector),
         duotone,
         style_variations,

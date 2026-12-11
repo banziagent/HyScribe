@@ -15,6 +15,10 @@
 		[
 			"core/quote",
 			"hs-empty"
+		],
+		[
+			"core/button",
+			"hs-clip"
 		]
 	],
 	"theme": {
@@ -189,6 +193,100 @@
 							},
 							"spacing": {
 								"blockGap": "3rem"
+							}
+						},
+						"hs-clip": {
+							"background": {
+								"backgroundClip": "text"
+							},
+							"color": {
+								"text": "red"
+							},
+							":hover": {
+								"color": {
+									"text": "blue"
+								}
+							},
+							":focus": {
+								"background": {
+									"backgroundClip": "border-box"
+								}
+							},
+							":active": {
+								"css": "& i{x:y}",
+								"background": {
+									"gradient": "linear-gradient(red,blue)"
+								},
+								"color": {
+									"text": "g"
+								}
+							},
+							"@mobile": {
+								"color": {
+									"text": "c"
+								},
+								":hover": {
+									"color": {
+										"text": "d"
+									}
+								},
+								"elements": {
+									"link": {
+										"color": {
+											"text": "x"
+										},
+										":hover": {
+											"color": {
+												"text": "y"
+											}
+										}
+									},
+									"textInput": {
+										"::placeholder": {
+											"color": {
+												"text": "z"
+											}
+										}
+									}
+								},
+								"css": "& a{x:y}"
+							},
+							"@tablet": {
+								"background": {
+									"backgroundClip": "padding-box"
+								}
+							},
+							"css": "& b{color:red}",
+							"elements": {
+								"label": {
+									"color": {
+										"text": "r"
+									}
+								},
+								"textInput": {
+									":focus": {
+										"color": {
+											"text": "f"
+										}
+									},
+									"::placeholder": {
+										"color": {
+											"text": "p"
+										}
+									}
+								},
+								"select": {
+									":hover": {
+										"color": {
+											"text": "h"
+										}
+									}
+								}
+							},
+							"spacing": {
+								"blockGap": {
+									"left": "1em"
+								}
 							}
 						}
 					}
