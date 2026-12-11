@@ -11,7 +11,10 @@ impl Write<'_> {
     /// database's order, as `populate_options()` reads the options it has.
     pub async fn existing_options(&mut self, names: &[&str]) -> Result<Vec<String>, DbError> {
         let mut sql = Sql::new("SELECT option_name FROM {prefix}options WHERE option_name IN (");
-        list(&mut sql, names.iter().map(|name| Bind::Text((*name).into())));
+        list(
+            &mut sql,
+            names.iter().map(|name| Bind::Text((*name).into())),
+        );
         let query = sql.query(&self.writer.prefix);
         let rows = self.rows(query).await?;
         rows.iter()
@@ -21,11 +24,15 @@ impl Write<'_> {
 
     /// `populate_options()`'s one `INSERT` of the options a site lacks: each
     /// with its serialized value and its autoload.
-    pub async fn insert_options(&mut self, options: &[(&str, Vec<u8>, &str)]) -> Result<u64, DbError> {
+    pub async fn insert_options(
+        &mut self,
+        options: &[(&str, Vec<u8>, &str)],
+    ) -> Result<u64, DbError> {
         if options.is_empty() {
             return Ok(0);
         }
-        let mut sql = Sql::new("INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ");
+        let mut sql =
+            Sql::new("INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ");
         for (at, (name, value, autoload)) in options.iter().enumerate() {
             sql.push(if at == 0 { "(?, ?, ?)" } else { ", (?, ?, ?)" });
             sql.bind(Bind::Text((*name).into()));
@@ -38,9 +45,8 @@ impl Write<'_> {
 
     /// `populate_options()`'s deletion of the obsolete magpie caches.
     pub async fn delete_magpie_options(&mut self) -> Result<u64, DbError> {
-        let query = self.sql(
-            "DELETE FROM {prefix}options WHERE option_name REGEXP '^rss_[0-9a-f]{32}(_ts)?$'",
-        );
+        let query = self
+            .sql("DELETE FROM {prefix}options WHERE option_name REGEXP '^rss_[0-9a-f]{32}(_ts)?$'");
         self.change(Table::Options, query).await
     }
 

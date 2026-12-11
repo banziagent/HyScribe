@@ -715,8 +715,11 @@ pub async fn load_default_install(db: &hyscribe_config::Database) -> Result<(), 
 /// upgrade starts from.
 pub async fn load_install(db: &hyscribe_config::Database, version: &str) -> Result<(), String> {
     let path = crate::fixture_path(&format!("default-install/{version}/database.sql"));
-    let dump = std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
-    run_sql(db, portable(&dump)).await.map_err(|err| err.to_string())
+    let dump =
+        std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+    run_sql(db, portable(&dump))
+        .await
+        .map_err(|err| err.to_string())
 }
 
 /// Runs `sql` on `db` as HyScribe's writer never would, then empties the

@@ -2511,7 +2511,8 @@ fn upgrade_brings_the_database_to_7_2() {
     let done = upgrade(&primary);
     assert_eq!(done.code, 0, "{}", done.err);
     assert!(
-        done.out.starts_with("Upgraded the database from db_version 61833 to 64486.\n"),
+        done.out
+            .starts_with("Upgraded the database from db_version 61833 to 64486.\n"),
         "{}",
         done.out
     );
@@ -2521,14 +2522,22 @@ fn upgrade_brings_the_database_to_7_2() {
     );
     let unreachable = upgrade(&[("MODE", "primary"), ("DB_PORT", "1")]);
     assert!(
-        unreachable.err.starts_with("error: cannot open the writer: "),
+        unreachable
+            .err
+            .starts_with("error: cannot open the writer: "),
         "{}",
         unreachable.err
     );
     // A database at a version this release does not write to is refused.
-    saves_with(&["UPDATE wp_options SET option_value = '1' WHERE option_name = 'db_version'".into()]);
+    saves_with(&[
+        "UPDATE wp_options SET option_value = '1' WHERE option_name = 'db_version'".into(),
+    ]);
     let refused = upgrade(&primary);
-    assert!(refused.err.starts_with("error: cannot upgrade: "), "{}", refused.err);
+    assert!(
+        refused.err.starts_with("error: cannot upgrade: "),
+        "{}",
+        refused.err
+    );
     let root = run_as(&["upgrade"], site_env(home), home, 0, child_server());
     assert!(root.err.starts_with("error: refusing to run as root"));
     load("7.1.3-upgraded-7.2");
