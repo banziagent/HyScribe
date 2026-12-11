@@ -7,9 +7,15 @@ Read [not-supported.md](not-supported.md) first: what a site needs and HyScribe 
 ## Before you start
 
 - Back up the database and the uploads folder (see [maintenance.md](maintenance.md))
-- The site must be WordPress 7.0 or 7.1 (`db_version` 61833), single site, not multisite
+- The site must be WordPress 7.0, 7.1 or 7.2 (`db_version` 61833 or 64486), single site, not multisite
 - Leave the WordPress folder in place. It is what you switch back to, and its `wp-content/uploads` stays where it is
 - Set up mail: HyScribe sends through an SMTP relay (`SMTP_HOST` and the keys beside it, [configuration.md](configuration.md#mail)), never through a local `sendmail`. Without one, comment notices and password reset links stop while it is primary
+
+## The database upgrade
+
+A site on WordPress 7.0 or 7.1 has `db_version` 61833. HyScribe serves it as PHP WordPress 7.2 does, and hs-admin asks for the database update (Database Update Required, as `wp-admin/upgrade.php` does) before any screen opens. Run it from that screen, or with `./hyscribe upgrade` (primary mode). HyScribe never runs it on its own.
+
+The upgrade writes what PHP 7.2's upgrade writes: the option `wp_random_base`, the unused options deleted, `db_version` 64486. No table changes. After it, **switching back needs PHP WordPress 7.2 or later**: PHP 7.1 and older refuse a newer database. Back up the database before the upgrade, and rehearse it on a copy.
 
 ## Rehearse on a copy
 

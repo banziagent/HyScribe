@@ -2,6 +2,13 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: The database upgrade to WordPress 7.2
+
+- ADR 0003 amended: HyScribe writes what PHP 7.2's upgrade writes (`wp_random_base`, the unused options deleted, `db_version` 61833 to 64486, `db_upgraded`), never a table change
+- hs-admin shows Database Update Required (`/hs-admin/upgrade`, `wp-admin/upgrade.php`'s steps) and sends every admin screen that posts nothing there while the database is at 61833; the next admin page after it flushes the rewrite rules and clears `db_upgraded`, as `admin.php` does; `hyscribe upgrade` does the same from the command line; the service never upgrades on its own
+- Writes are accepted at 61833 and 64486; after the upgrade switching back needs PHP WordPress 7.2 or later
+- New installs write 7.2's rows (`wp_random_base`, `db_version` and `initial_db_version` 64486, the default theme `ipsum`); `wp_random_base` is sanitized and untrailingslashed like the taxonomy bases
+- The test database is now the 7.1.3 install after PHP 7.2's upgrade (`fixtures/default-install/7.1.3-upgraded-7.2`), checked against PHP by `reference/upgrade/golden.sh`; the 7.2 install is a fixture too
 ## 2026-12-11: dbDelta follows WordPress 7.2
 
 - The `dbDelta()` port of ADR 0025 reads `INTEGER` as `INT` and, on MariaDB and on MySQL before 8.0.17, takes an integer type written without a display width as equal to the width the server stores (tinyint 4 and 3, smallint 6 and 5, mediumint 9 and 8, int 11 and 10, bigint 20, signed and unsigned), so a repeated call no longer alters those columns, as in WordPress 7.2

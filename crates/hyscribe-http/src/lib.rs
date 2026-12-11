@@ -962,6 +962,13 @@ async fn current(
     match site.reloaded().await {
         Ok(now) => {
             let now = admin::saves::themes::checked(now).await;
+            // `wp-admin/admin.php` of every screen but admin-ajax.php.
+            let path = under_folder(home_path(&now.option("siteurl")), uri.path()).unwrap_or("/");
+            let now = if admin::is_admin(path) && path != "/hs-admin/admin-ajax" {
+                admin::next_load(now).await
+            } else {
+                now
+            };
             extensions::upgrade(&now);
             // The extensions answer the hooks of the request's work (ADR 0022).
             let running = extensions::request(

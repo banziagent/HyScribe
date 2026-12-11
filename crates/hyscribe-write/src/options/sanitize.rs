@@ -204,7 +204,7 @@ pub async fn sanitize_option(
             }
             value
         }
-        "permalink_structure" | "category_base" | "tag_base" => {
+        "permalink_structure" | "category_base" | "tag_base" | "wp_random_base" => {
             let url = esc_url_raw(&strip_invalid(&text(&value)?));
             let url = String::from_utf8_lossy(&url).replace("http://", "");
             if option == "permalink_structure" && !url.is_empty() && !has_tag(url.as_bytes()) {

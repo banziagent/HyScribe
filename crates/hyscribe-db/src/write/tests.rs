@@ -334,6 +334,8 @@ async fn writes_are_refused_unless_db_version_is_supported() {
         ("70000", true),
         ("new", true),
         ("61833", false),
+        ("64486", false),
+        ("64487", true),
     ] {
         let mut tx = writer.pool.begin().await.unwrap();
         sqlx::query(set)
@@ -348,7 +350,7 @@ async fn writes_are_refused_unless_db_version_is_supported() {
                 err.to_string(),
                 format!(
                     "the database's db_version ({value}) is not one this release writes to \
-                     (61833 to 61833), so HyScribe writes nothing to it"
+                     (61833 or 64486), so HyScribe writes nothing to it"
                 )
             );
         }
@@ -2127,4 +2129,42 @@ async fn the_post_cache_keeps_and_gives_up_a_row() {
     assert_eq!(write.cached_post(7).map(|(_, count)| *count), Some(3));
     assert_eq!(write.uncache_post(7).map(|(_, count)| count), Some(3));
     assert!(write.cached_post(7).is_none());
+}
+
+/// The statements of the database upgrade: what exists, what is inserted,
+/// the magpie caches deleted and the links asked after, all rolled back.
+#[tokio::test]
+async fn the_upgrade_statements_read_and_write_the_options() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let writer = writer().await;
+    let mut write = writer.begin().await.unwrap();
+    let names = ["db_version", "hyscribe_no_such_option"];
+    assert_eq!(write.existing_options(&names).await.unwrap(), ["db_version"]);
+    assert_eq!(write.insert_options(&[]).await.unwrap(), 0);
+    let added = [
+        ("hyscribe_upgrade_a", b"x".to_vec(), "on"),
+        ("hyscribe_upgrade_b", b"y".to_vec(), "off"),
+    ];
+    assert_eq!(write.insert_options(&added).await.unwrap(), 2);
+    let names = ["hyscribe_upgrade_a", "hyscribe_upgrade_b"];
+    assert_eq!(write.existing_options(&names).await.unwrap().len(), 2);
+    let magpie = format!("rss_{}", "0123456789abcdef".repeat(2));
+    let ts = format!("{magpie}_ts");
+    let caches = [
+        (magpie.as_str(), b"1".to_vec(), "off"),
+        (ts.as_str(), b"2".to_vec(), "off"),
+        ("rss_short", b"3".to_vec(), "off"),
+    ];
+    assert_eq!(write.insert_options(&caches).await.unwrap(), 3);
+    assert_eq!(write.delete_magpie_options().await.unwrap(), 2);
+    assert_eq!(
+        write.existing_options(&[&magpie, &ts, "rss_short"]).await.unwrap(),
+        ["rss_short"]
+    );
+    assert!(!write.has_links().await.unwrap());
+    sqlx::query("INSERT INTO wp_links (link_url) VALUES ('http://example.org/')")
+        .execute(&mut *write.tx)
+        .await
+        .unwrap();
+    assert!(write.has_links().await.unwrap());
 }
