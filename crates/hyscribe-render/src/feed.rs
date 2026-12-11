@@ -648,8 +648,8 @@ pub fn atom(
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &option("blog_charset"),
         b"\"?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\
-          \txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\
-          \txml:lang=\"en-US\"\n\t>\n\t<title type=\"text\">",
+          \txml:lang=\"en-US\"\n\
+          \txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t>\n\t<title type=\"text\">",
         title,
         b"</title>\n\t<subtitle type=\"text\">",
         &bloginfo(&option("blogdescription")),

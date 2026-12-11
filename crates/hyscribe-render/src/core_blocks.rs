@@ -1177,7 +1177,7 @@ fn post_excerpt(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     } else if more_text.is_empty() {
         b"</p>".to_vec()
     } else {
-        // No space before a more link that has no excerpt to follow.
+        // 7.2: the separating space only follows an excerpt.
         let separator: &[u8] = if excerpt.is_empty() { b"" } else { b" " };
         [separator, &more_text, b"</p>"].concat()
     };

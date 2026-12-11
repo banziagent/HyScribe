@@ -1,4 +1,5 @@
-/wp-content/themes/twentytwentyfive/.nvmrc	200		5378796307535df3ec8d8b15a2e2dc5641419c3d3060cfe32238c0fa973f7aa3	Wed, 28 Oct 2026 22:01:03 GMT
+/wp-content/themes/twentytwentyfive/.nvmrc	200		4a78c044a7506511097a552f817918138c97d2b02a9292d3647f261adb82e5fc	Tue, 08 Sep 2026 16:56:58 GMT
+/wp-content/themes/twentytwentyfive/accessibility.txt	200	text/plain	21fff5ccc48b0a39f99e7faca95e1617d9240e92316815f7c2cfe3cd25f0f71a	Sun, 08 Nov 2026 17:13:53 GMT
 /wp-content/themes/twentytwentyfive/assets/css/editor-style.css	200	text/css	88d55cbf818b1f096163378de3da66db215c9eb19f18a5463fe58e46b4efd240	Mon, 30 Sep 2024 23:58:16 GMT
 /wp-content/themes/twentytwentyfive/assets/fonts/beiruti/Beiruti-VariableFont_wght.woff2	200	font/woff2	8e90b74450f015ce63dd5e0b4b05cda71ca342df0f73eb5f17092d7e704a0936	Mon, 30 Sep 2024 23:58:16 GMT
 /wp-content/themes/twentytwentyfive/assets/fonts/fira-code/FiraCode-VariableFont_wght.woff2	200	font/woff2	b6e7adca884c51549c66384fec54747fa2967ac6ad5655ed02c5da5b682a9ba2	Tue, 29 Oct 2024 00:02:18 GMT
@@ -81,8 +82,8 @@
 /wp-content/themes/twentytwentyfive/assets/images/vash-gon-square.webp	200	image/webp	cd002e55371e7992b699db416113475bc4752968b15ac7297a42b1c533649876	Mon, 30 Sep 2024 23:58:16 GMT
 /wp-content/themes/twentytwentyfive/assets/images/woman-splashing-water.webp	200	image/webp	28d34b8d619a795f88f315dbe60ab45d13053fcb253c17ff727c6cb9165a9b69	Mon, 07 Oct 2024 18:09:21 GMT
 /wp-content/themes/twentytwentyfive/contributing.txt	200	text/plain	055b5a8b66e1b090ed8857f72fe77d923fe1b19122bec9c25a8fdfe1b55ae029	Wed, 15 Oct 2025 05:40:31 GMT
-/wp-content/themes/twentytwentyfive/package-lock.json	200	application/json	608110aa82e03301f6df2db16ac7b4d78549a95a28c97888257f3fb56315470d	Sun, 10 May 2026 10:09:44 GMT
-/wp-content/themes/twentytwentyfive/package.json	200	application/json	dcfcfe70a9ac4da8c894eb48f1806fe6b053363093112331c51217180daf28b8	Sun, 10 May 2026 10:09:44 GMT
+/wp-content/themes/twentytwentyfive/package-lock.json	200	application/json	51c7d7397d0cd7e18cd7678e5dc375c90a823a4540be8f291507032fb4893219	Fri, 04 Dec 2026 05:21:11 GMT
+/wp-content/themes/twentytwentyfive/package.json	200	application/json	eacc47f324463fbcbc1bc6173a0f631a96ddd66f924be880ec16a7d8cfd734cf	Fri, 04 Dec 2026 05:21:11 GMT
 /wp-content/themes/twentytwentyfive/parts/footer-columns.html	200	text/html	72a13f85d46ba9e3389a039b49d3a4ac24e81e84020d3a9bd775c6a0c6621d0c	Tue, 22 Oct 2024 01:43:17 GMT
 /wp-content/themes/twentytwentyfive/parts/footer-newsletter.html	200	text/html	d644864553b62b4a7228268d3813441a4de6f700debfe1597aef18403fbd6199	Mon, 30 Sep 2024 23:58:16 GMT
 /wp-content/themes/twentytwentyfive/parts/footer.html	200	text/html	7d08f40a56e7b2fd9f7004ff2b3f52b6f8d3fd209b41f89201436a679a69ceb6	Mon, 30 Sep 2024 23:58:16 GMT
@@ -90,9 +91,9 @@
 /wp-content/themes/twentytwentyfive/parts/header.html	200	text/html	a517b91628cc33c6f584d6e42403ad19149af1fd6f44678f41a9ad56ed56a724	Mon, 30 Sep 2024 23:58:16 GMT
 /wp-content/themes/twentytwentyfive/parts/sidebar.html	200	text/html	cf928bb2e23ccfd759cefd30d180d7902cc446a26b31729a8d03740c6a202555	Mon, 30 Sep 2024 23:58:16 GMT
 /wp-content/themes/twentytwentyfive/parts/vertical-header.html	200	text/html	405bacb530efc777f31fb32acd5c1f6530533421e680de5ef6cbf15868773eb0	Mon, 30 Sep 2024 23:58:16 GMT
-/wp-content/themes/twentytwentyfive/readme.txt	200	text/plain	4a534419331d9ee40c2f3187eb73057279b1f628075a6bf82191cb8ea79cb0f2	Wed, 12 Aug 2026 14:45:48 GMT
+/wp-content/themes/twentytwentyfive/readme.txt	200	text/plain	f1248856f0cdf2660820b6e5e0b098902d6a6e75dcddee13d92a1b5aa6832ab6	Fri, 04 Dec 2026 05:21:11 GMT
 /wp-content/themes/twentytwentyfive/screenshot.png	200	image/png	a0285155b82c0d210810be1efc9ea5242fa1088a86fe929467988bfc047a1949	Mon, 07 Oct 2024 18:09:21 GMT
-/wp-content/themes/twentytwentyfive/style.css	200	text/css	f21ff7e12ce351b9a2e081f517233bc46287b2d9afaabe3cb0f6cdf2653a721e	Wed, 12 Aug 2026 14:45:48 GMT
+/wp-content/themes/twentytwentyfive/style.css	200	text/css	8a085313d73ea5113fd30bf034c2a9aada472cb580392805742717e3e116dcd5	Fri, 04 Dec 2026 05:21:11 GMT
 /wp-content/themes/twentytwentyfive/style.min.css	200	text/css	a30b0b32946b2d9800eed84510b635e7330ffa19447fe5688f74b28b1daa6cec	Wed, 15 Oct 2025 05:40:31 GMT
 /wp-content/themes/twentytwentyfive/styles/01-evening.json	200	application/json	fc0ba07a733b51658b181f40a37d953ab84239c8d94084dc45663666fa51b0dd	Fri, 22 Nov 2024 13:50:18 GMT
 /wp-content/themes/twentytwentyfive/styles/02-noon.json	200	application/json	dfb0860ca05cdb8a46caa5e9d9df00944478ec8f2ab2db2916ad2b0e518c7c14	Fri, 22 Nov 2024 13:50:18 GMT
@@ -134,4 +135,4 @@
 /wp-content/themes/twentytwentyfive/templates/page.html	200	text/html	a09bc716cd7036c8f8553fe1edd9d4f9cd36dc110b36975c49d7cea3a3ba7c4d	Mon, 30 Sep 2024 23:58:16 GMT
 /wp-content/themes/twentytwentyfive/templates/search.html	200	text/html	d9478197855d9d584380e8f4659e36ed589adff77f6d54db01f4282385740d1c	Mon, 30 Sep 2024 23:58:16 GMT
 /wp-content/themes/twentytwentyfive/templates/single.html	200	text/html	5f66ec63899ce500050a931d99fccc58cee0b6d9058e769e0c70438a757da2fb	Mon, 30 Sep 2024 23:58:16 GMT
-/wp-content/themes/twentytwentyfive/theme.json	200	application/json	4ecb78d5040a3af40740d4c00663b604b70710bc53c0bafa15cdfd6b7a3a7b75	Fri, 28 Feb 2025 17:07:23 GMT
+/wp-content/themes/twentytwentyfive/theme.json	200	application/json	22be6a2be9e385e7f7f91eba9b03afc2db918f8a91d84e2befcd81924df68ca3	Sun, 08 Nov 2026 17:10:54 GMT
