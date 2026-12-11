@@ -2,10 +2,11 @@
 
 //! The gallery block, `block_core_gallery_render()` for saved images: a
 //! unique class whose column gap goes to the block supports stylesheet,
-//! and the `data-id` its images get from `render_block_data`. Not ported:
-//! images from `dynamicContent`, `randomOrder`'s shuffle, the lightbox,
-//! breakpoints a theme sets in `viewport` (the defaults are used) and the
-//! `disable-layout-styles` theme support (no theme here has it).
+//! and the `data-id` its images get from `render_block_data`, the context
+//! its images' lightboxes read and the lightbox navigation labels, and the
+//! `disable-layout-styles` theme support. Not ported: images from
+//! `dynamicContent`, `randomOrder`'s shuffle and breakpoints a theme sets
+//! in `viewport` (the defaults are used).
 
 use hyscribe_html::TagProcessor;
 use hyscribe_kses::esc_attr;
@@ -16,6 +17,7 @@ use crate::blocks::{Block, is_pcre_space};
 use crate::core_blocks::prepared;
 use crate::formatting::contains;
 use crate::layout::Rule;
+use crate::lightbox::GalleryContext;
 use crate::template::Renderer;
 
 /// `WP_Theme_JSON::get_viewport_media_queries()` with the default
@@ -32,9 +34,25 @@ impl Renderer<'_> {
     pub(crate) fn gallery(&mut self, block: &Block) -> Vec<u8> {
         let mut block = block.clone();
         block.inner_blocks.iter_mut().for_each(data_id);
-        let content = self.saved_markup(&block);
         let parsed = block.attrs.as_deref().unwrap_or_default();
         let attributes = prepared("core/gallery", parsed);
+        // `block_core_gallery_render_context()`, and what the gallery
+        // provides: its images' lightboxes read both.
+        let id = crate::lightbox::uniqid();
+        let context = GalleryContext {
+            id: id.clone(),
+            button_type: attributes.get_str("navigationButtonType").cloned(),
+        };
+        let outer = self.gallery.replace(context);
+        let content = self.saved_markup(&block);
+        self.gallery = outer;
+        let updated = self.gallery_styles(&attributes, content);
+        self.gallery_lightbox(updated, &id)
+    }
+
+    /// The gallery's unique class and the gap, columns and aspect ratio
+    /// rules it scopes to it.
+    fn gallery_styles(&mut self, attributes: &Value, content: Vec<u8>) -> Vec<u8> {
         // Galleries from before layout variations have no layout, and missing
         // or malformed layout data keeps them flex.
         let is_flex = match attributes.get_path(&["layout", "type"]) {
@@ -48,13 +66,14 @@ impl Renderer<'_> {
             .filter(|s| s.as_array().is_some());
         // The default breakpoints, as no theme here sets `viewport`.
         let viewport = |breakpoint: &str| style.and_then(|style| style.get_str(breakpoint));
-        // The gap, columns and cropping are flex only, but the aspect ratio
-        // applies in every layout. No theme here supports
-        // `disable-layout-styles`.
+        // The gap, columns and cropping are flex only and left out by a theme
+        // that supports `disable-layout-styles`, but the aspect ratio
+        // applies in every layout.
+        let gap = is_flex && !self.context.site.theme_supports("disable-layout-styles");
         let has_ratio = VIEWPORTS
             .iter()
             .any(|(breakpoint, _)| ratio_of(viewport(breakpoint)).is_some());
-        if !is_flex && !has_ratio {
+        if !gap && !has_ratio {
             return tags.get_updated_html().to_vec();
         }
         let class = String::from_utf8_lossy(&self.unique_id("wp-block-gallery-")).into_owned();
@@ -70,7 +89,7 @@ impl Renderer<'_> {
         let gap_rule =
             |gap: &Value, group: Option<&str>| rule(&selector, group, &[(GAP, column_gap(gap))]);
         let mut rules = Vec::new();
-        if is_flex {
+        if gap {
             // The gallery's flex layout recalculates the images' widths from
             // the gap, so it can keep the selected number of columns.
             let gap = own
@@ -81,7 +100,7 @@ impl Renderer<'_> {
         }
         for (breakpoint, query) in VIEWPORTS {
             let viewport = viewport(breakpoint);
-            if is_flex {
+            if gap {
                 let global_viewport = block_gap(global.and_then(|g| g.get_str(breakpoint)));
                 if let (Some(gap), _, _) | (None, None, Some(gap)) =
                     (block_gap(viewport), own, global_viewport)

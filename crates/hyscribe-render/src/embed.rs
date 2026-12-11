@@ -19,6 +19,7 @@ use hyscribe_phpser::{Key, Value, is_empty_string, md5, urlencode};
 
 use crate::autop::replace_in_html_tags;
 use crate::outbound::Size;
+use crate::site::Site;
 use crate::template::{Renderer, replace};
 
 use oembed::{Got, wp_oembed_get};
@@ -36,6 +37,15 @@ const DEFAULTS: Size = Size {
 const MEDIA: [&[u8]; 10] = [
     b"mp3", b"ogg", b"flac", b"m4a", b"wav", b"mp4", b"m4v", b"webm", b"ogv", b"flv",
 ];
+
+/// `wp_oembed_get( $url )` as the cover block calls it: the embed's HTML,
+/// `None` for `false` and while fetches are off.
+pub(crate) fn oembed_html(site: &dyn Site, url: &[u8]) -> Option<Vec<u8>> {
+    match wp_oembed_get(site, url, DEFAULTS) {
+        Got::Html(html) => Some(html),
+        Got::Failed | Got::Off => None,
+    }
+}
 
 /// A pattern's match at a position: the ends of its leading part, its URL
 /// and the whole.
@@ -256,4 +266,4 @@ impl Renderer<'_> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -263,6 +263,11 @@ pub(crate) struct Renderer<'a> {
     pub(crate) autop_restored: bool,
     /// The theme has no `theme.json`: a classic theme without one.
     pub(crate) without_theme_json: bool,
+    /// The image block's lightbox filter is added: the last image that
+    /// rendered had the lightbox on.
+    pub(crate) lightbox: bool,
+    /// The gallery being rendered, its images' context.
+    pub(crate) gallery: Option<crate::lightbox::GalleryContext>,
 }
 
 /// A string attribute.
@@ -323,6 +328,8 @@ impl<'a> Renderer<'a> {
             shortcode_depth: 0,
             autop_restored: false,
             without_theme_json: false,
+            lightbox: false,
+            gallery: None,
         }
     }
 
@@ -491,8 +498,13 @@ impl Renderer<'_> {
                 if let Some(module) = core_blocks::view_module(name, parsed, &computed, &content) {
                     self.assets.enqueue_module(module);
                 }
-                core_blocks::render_bound(&self.context, name, parsed, &computed, &content)
-                    .unwrap_or(content)
+                let rendered =
+                    core_blocks::render_bound(&self.context, name, parsed, &computed, &content)
+                        .unwrap_or(content);
+                if name == "core/image" {
+                    self.image_rendered(parsed, &computed, &rendered);
+                }
+                rendered
             }
             None => self.saved_markup(block),
         };
@@ -525,8 +537,17 @@ impl Renderer<'_> {
         let core: Vec<CoreFilter<'_>> = vec![(10, Box::new(supports))];
         let html = apply_filters_among_with("render_block", Value::String(html), parsed, core);
         let named = format!("render_block_{}", block.name.as_deref().unwrap_or_default());
-        let own = |html: Value| Value::String(self.own_filters(block, html.to_php_string()));
-        let core: Vec<CoreFilter<'_>> = vec![(10, Box::new(own))];
+        let this = std::cell::RefCell::new(&mut *self);
+        let own =
+            |html: Value| Value::String(this.borrow().own_filters(block, html.to_php_string()));
+        let lightbox =
+            |html: Value| Value::String(this.borrow_mut().lightbox(block, html.to_php_string()));
+        let mut core: Vec<CoreFilter<'_>> = vec![(10, Box::new(own))];
+        // `add_filter( 'render_block_core/image', 'block_core_image_render_lightbox', 15, 3 )`,
+        // which an image with the lightbox on leaves added for the next.
+        if block.name.as_deref() == Some("core/image") && this.borrow().lightbox {
+            core.push((15, Box::new(lightbox)));
+        }
         let html = apply_filters_among_with(&named, html, parsed, core).to_php_string();
         if root_interactive {
             self.in_interactive = false;
@@ -620,6 +641,7 @@ impl Renderer<'_> {
             attributes: &attributes,
             parent_layout: self.parent_layout.as_ref(),
             first_chunk,
+            disable_styles: self.context.site.theme_supports("disable-layout-styles"),
         };
         let (html, rules) = render_layout(&layout_block, &self.context.theme.global, html);
         self.assets.rules.extend(rules);

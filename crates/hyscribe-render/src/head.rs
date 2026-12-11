@@ -27,7 +27,7 @@ use classic::Link;
 mod block_styles;
 pub mod classic;
 mod embed;
-mod footer;
+pub(crate) mod footer;
 mod title;
 
 use block_styles::{BLOCK_STYLES, THEME_STYLES};
@@ -99,6 +99,13 @@ pub struct Assets {
     pub(crate) scripts: Vec<String>,
     /// The Interactivity API's server state, by store namespace.
     pub(crate) state: Vec<(Key, Value)>,
+    /// The Interactivity API's configuration, by store namespace.
+    pub(crate) config: Vec<(Key, Value)>,
+    /// What the image block's lightbox prints in the footer, once: the
+    /// overlay, put in the footer by the first lightbox of the request.
+    pub(crate) overlay: Option<Vec<u8>>,
+    /// The overlay was added to the footer before the router's markup.
+    pub(crate) overlay_first: bool,
     /// A `data-wp-router-region` was processed, which adds the router's
     /// markup to the footer: `has_processed_router_region`.
     pub(crate) router_region: bool,
@@ -136,6 +143,25 @@ impl Assets {
             Value::Array(state),
         );
         self.state = array_replace_recursive(std::mem::take(&mut self.state), vec![entry]);
+    }
+
+    /// `wp_interactivity_config( $namespace, $config )`: merged into what
+    /// the namespace holds.
+    pub(crate) fn interactivity_config(&mut self, namespace: &str, config: Vec<(Key, Value)>) {
+        let entry = (
+            Key::String(namespace.as_bytes().to_vec()),
+            Value::Array(config),
+        );
+        self.config = array_replace_recursive(std::mem::take(&mut self.config), vec![entry]);
+    }
+
+    /// `add_action( 'wp_footer', 'block_core_image_print_lightbox_overlay' )`:
+    /// the overlay's markup, kept from the first image with a lightbox.
+    pub(crate) fn add_overlay(&mut self, markup: impl FnOnce() -> Vec<u8>) {
+        if self.overlay.is_none() {
+            self.overlay_first = !self.router_region;
+            self.overlay = Some(markup());
+        }
     }
 }
 
@@ -1522,19 +1548,30 @@ impl Modules<'_> {
     /// for a page that loads it; namespaces with an empty state are left
     /// out. The router, which a query block with enhanced pagination loads
     /// on a client side navigation, brings its translated messages.
-    fn data(&self, state: &[(Key, Value)]) -> Vec<u8> {
+    fn data(&self, config: &[(Key, Value)], state: &[(Key, Value)]) -> Vec<u8> {
         let id = "@wordpress/interactivity";
         let loaded_ids = self.dependencies(self.queue, false);
         let loaded = self.queue.iter().any(|q| q == id) || loaded_ids.iter().any(|d| d == id);
-        let state: Vec<(Key, Value)> = state
-            .iter()
-            .filter(|(_, value)| !value.is_empty())
-            .cloned()
-            .collect();
-        if !loaded || state.is_empty() {
+        let kept = |entries: &[(Key, Value)]| -> Vec<(Key, Value)> {
+            entries
+                .iter()
+                .filter(|(_, value)| !value.is_empty())
+                .cloned()
+                .collect()
+        };
+        let (config, state) = (kept(config), kept(state));
+        if !loaded || (state.is_empty() && config.is_empty()) {
             return Vec::new();
         }
-        let data = Value::Array(vec![(Key::String(b"state".to_vec()), Value::Array(state))]);
+        let data = Value::Array(
+            [("config", config), ("state", state)]
+                .into_iter()
+                .filter(|(_, entries)| !entries.is_empty())
+                .map(|(name, entries)| {
+                    (Key::String(name.as_bytes().to_vec()), Value::Array(entries))
+                })
+                .collect(),
+        );
         let mut out = Self::data_tag(id, &data);
         if loaded_ids.iter().any(|d| d == ROUTER_MODULE) {
             let messages = Value::Array(vec![

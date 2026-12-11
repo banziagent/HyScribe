@@ -714,7 +714,7 @@ fn script_module_data_matches_php() {
             queue: &renderer.assets.modules,
         };
         assert_eq!(
-            String::from_utf8_lossy(&modules.data(&renderer.assets.state)),
+            String::from_utf8_lossy(&modules.data(&renderer.assets.config, &renderer.assets.state)),
             String::from_utf8_lossy(&unhex(fields[2])),
             "{}",
             String::from_utf8_lossy(&markup)
@@ -738,7 +738,7 @@ fn script_module_data_needs_the_interactivity_api() {
             registry: &registry,
             queue: &queue,
         }
-        .data(&state)
+        .data(&[], &state)
     };
     assert_eq!(data(&["@wordpress/a11y"]), [] as [u8; 0]);
     assert_ne!(data(&["@wordpress/interactivity"]), [] as [u8; 0]);
@@ -763,7 +763,7 @@ fn the_router_brings_its_messages_and_the_a11y_regions() {
         registry: &registry,
         queue: &queue,
     }
-    .data(&state);
+    .data(&[], &state);
     let data = String::from_utf8(data).unwrap();
     assert!(data.contains(r#"id="wp-script-module-data-@wordpress/interactivity""#));
     assert!(
@@ -776,7 +776,7 @@ fn the_router_brings_its_messages_and_the_a11y_regions() {
         registry: &registry,
         queue: &plain,
     }
-    .data(&state);
+    .data(&[], &state);
     assert!(!String::from_utf8(data).unwrap().contains("i18n"));
     let assets = |modules: Vec<String>| Assets {
         modules,

@@ -615,6 +615,8 @@ pub(crate) struct LayoutBlock<'a> {
     pub(crate) parent_layout: Option<&'a Value>,
     /// The first chunk of the block's markup, when it has inner blocks.
     pub(crate) first_chunk: Option<&'a [u8]>,
+    /// The theme supports `disable-layout-styles`.
+    pub(crate) disable_styles: bool,
 }
 
 /// `wp_render_layout_support_flag()`: the layout classes on the block's
@@ -733,63 +735,67 @@ pub(crate) fn render_layout(
     if !layout_classname.is_empty() {
         classes.push(sanitize_title(&layout_classname));
     }
-    let gap_value = sanitize_gap(style.get_path(&["spacing", "blockGap"]));
-    let fallback_gap = block_type
-        .supports
-        .get_path(&["spacing", "blockGap", "__experimentalDefault"])
-        .cloned()
-        .unwrap_or_else(|| string("0.5em"));
-    let spacing = style.get_str("spacing").filter(|v| **v != Value::Null);
-    let skip = match block_type
-        .supports
-        .get_path(&["spacing", "__experimentalSkipSerialization"])
-    {
-        Some(Value::Array(features)) => features.iter().any(|(_, f)| *f == string("blockGap")),
-        skip => skip.is_some_and(|v| !v.is_empty()),
-    };
-    let has_gap_support = global.has_block_gap_support();
-    // `??` passes over nulls as well as missing keys.
-    let global_gap = global
-        .block_style(block.name, &["spacing", "blockGap"])
-        .filter(|v| **v != Value::Null)
-        .or_else(|| {
-            global
-                .style(&["spacing", "blockGap"])
-                .filter(|v| **v != Value::Null)
-        });
-    let fallback_gap = global_gap.cloned().unwrap_or(fallback_gap);
-    let input = Value::Array(
-        [
-            used.clone(),
-            Value::Bool(has_gap_support),
-            gap_value.clone(),
-            Value::Bool(skip),
-            fallback_gap.clone(),
-            spacing.cloned().unwrap_or_default(),
-        ]
-        .into_iter()
-        .zip(0..)
-        .map(|(value, i)| (Key::Int(i), value))
-        .collect(),
-    );
-    let container = unique_id(
-        &input,
-        &format!(
-            "wp-container-{}-is-layout-",
-            String::from_utf8_lossy(&sanitize_title(block.name.as_bytes()))
-        ),
-    );
-    let gap = Gap {
-        supported: has_gap_support,
-        value: &gap_value,
-        skip,
-        fallback: &fallback_gap,
-        spacing,
-    };
-    let container_rules = layout_style(&format!(".{container}"), &used, &gap);
-    if !stylesheet(&container_rules).is_empty() {
-        classes.push(container.into_bytes());
-        rules.extend(container_rules);
+    // Only generate layout styles if the theme has not opted out; the
+    // classes of the attributes are added in every case.
+    if !block.disable_styles {
+        let gap_value = sanitize_gap(style.get_path(&["spacing", "blockGap"]));
+        let fallback_gap = block_type
+            .supports
+            .get_path(&["spacing", "blockGap", "__experimentalDefault"])
+            .cloned()
+            .unwrap_or_else(|| string("0.5em"));
+        let spacing = style.get_str("spacing").filter(|v| **v != Value::Null);
+        let skip = match block_type
+            .supports
+            .get_path(&["spacing", "__experimentalSkipSerialization"])
+        {
+            Some(Value::Array(features)) => features.iter().any(|(_, f)| *f == string("blockGap")),
+            skip => skip.is_some_and(|v| !v.is_empty()),
+        };
+        let has_gap_support = global.has_block_gap_support();
+        // `??` passes over nulls as well as missing keys.
+        let global_gap = global
+            .block_style(block.name, &["spacing", "blockGap"])
+            .filter(|v| **v != Value::Null)
+            .or_else(|| {
+                global
+                    .style(&["spacing", "blockGap"])
+                    .filter(|v| **v != Value::Null)
+            });
+        let fallback_gap = global_gap.cloned().unwrap_or(fallback_gap);
+        let input = Value::Array(
+            [
+                used.clone(),
+                Value::Bool(has_gap_support),
+                gap_value.clone(),
+                Value::Bool(skip),
+                fallback_gap.clone(),
+                spacing.cloned().unwrap_or_default(),
+            ]
+            .into_iter()
+            .zip(0..)
+            .map(|(value, i)| (Key::Int(i), value))
+            .collect(),
+        );
+        let container = unique_id(
+            &input,
+            &format!(
+                "wp-container-{}-is-layout-",
+                String::from_utf8_lossy(&sanitize_title(block.name.as_bytes()))
+            ),
+        );
+        let gap = Gap {
+            supported: has_gap_support,
+            value: &gap_value,
+            skip,
+            fallback: &fallback_gap,
+            spacing,
+        };
+        let container_rules = layout_style(&format!(".{container}"), &used, &gap);
+        if !stylesheet(&container_rules).is_empty() {
+            classes.push(container.into_bytes());
+            rules.extend(container_rules);
+        }
     }
     let short_name = match block.name.split_once('/') {
         Some(("core", name)) => name.to_string(),

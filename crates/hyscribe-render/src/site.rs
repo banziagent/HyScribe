@@ -246,6 +246,13 @@ pub trait Site {
         None
     }
 
+    /// `current_theme_supports( $feature )` for a feature the blocks read
+    /// of a classic theme, such as `disable-layout-styles`: no embedded
+    /// theme supports one.
+    fn theme_supports(&self, _feature: &str) -> bool {
+        false
+    }
+
     /// Whether the RSS block may fetch from `host`, in lower case: whether
     /// `RSS_ALLOWED_HOSTS` names it. None may by default.
     fn feed_allowed(&self, _host: &[u8]) -> bool {
