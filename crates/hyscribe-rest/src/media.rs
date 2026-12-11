@@ -410,7 +410,10 @@ fn edit_root(context: &Context, id: u64) -> u64 {
     let stored = context.site.post_meta(id, "_wp_attachment_edit_root_id");
     let root = stored.map_or(0, |stored| Value::String(stored).to_int());
     // A record of the attachment as its own root is broken, not a chain.
-    u64::try_from(root).ok().filter(|root| *root != id).unwrap_or(0)
+    u64::try_from(root)
+        .ok()
+        .filter(|root| *root != id)
+        .unwrap_or(0)
 }
 
 /// The `edit-root` link of an attachment's edit context, which like

@@ -95,6 +95,7 @@ const BLOCK: &Properties = &[
     ("title", &["view", "edit", "embed"]),
     ("content", &["view", "edit"]),
     ("excerpt", &["view", "edit", "embed"]),
+    ("author", &["view", "edit", "embed"]),
     ("meta", &["view", "edit"]),
     ("template", &["view", "edit"]),
     ("wp_pattern_category", &["view", "edit"]),
@@ -755,8 +756,7 @@ pub(super) fn actions(
         action("assign-author");
     }
     // WordPress 7.2: the trash and the front page actions.
-    if kind != Kind::MenuItem && post.status != "trash" && context.can_for("delete_post", post.id)
-    {
+    if kind != Kind::MenuItem && post.status != "trash" && context.can_for("delete_post", post.id) {
         let trashes = if kind == Kind::Attachment {
             context.site.uses_media_trash()
         } else {
@@ -768,12 +768,9 @@ pub(super) fn actions(
     }
     if kind == Kind::Page && post.status == "publish" && context.can("manage_options") {
         let is_set = |option: &str| {
-            context
-                .site
-                .option(option)
-                .is_some_and(|stored| {
-                    i64::try_from(post.id) == Ok(crate::unserialized(&stored).to_int())
-                })
+            context.site.option(option).is_some_and(|stored| {
+                i64::try_from(post.id) == Ok(crate::unserialized(&stored).to_int())
+            })
         };
         if !is_set("page_on_front") && !is_set("page_for_posts") {
             action("set-homepage");

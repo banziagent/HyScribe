@@ -20,7 +20,8 @@ use hyscribe_rest::{
 use hyscribe_write::Error;
 use hyscribe_write::comments::{
     CommentEdit, Commenter, NewComment, Refused, allow_and_insert_comment, delete_comment,
-    insert_note, insert_reaction, restore_comment, set_comment_status, spam_comment, trash_comment, update_comment,
+    insert_note, insert_reaction, restore_comment, set_comment_status, spam_comment, trash_comment,
+    update_comment,
 };
 use hyscribe_write::options::{
     add_option, delete_metadata, delete_option, get_option, sanitize_option, update_metadata,

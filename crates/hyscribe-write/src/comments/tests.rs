@@ -691,7 +691,10 @@ async fn reactions_are_inserted_approved() {
         };
         let id = insert_reaction(write, context(), new, false).await.unwrap();
         let row = write.comment(id).await.unwrap().unwrap();
-        assert_eq!((row.comment_type.as_str(), row.approved.as_str()), ("reaction", "1"));
+        assert_eq!(
+            (row.comment_type.as_str(), row.approved.as_str()),
+            ("reaction", "1")
+        );
         // Newest first, the approved alone or all of them.
         let all = write.child_reaction_ids(note, false).await.unwrap();
         assert_eq!(all.len(), 3);
@@ -710,9 +713,8 @@ async fn trashing_a_note_trashes_its_reactions() {
     rolled_back(async |write| {
         let [note, approved, held, reply, on_reply] = reacted(write).await;
         assert!(trash_comment(write, context(), note).await.unwrap());
-        let status = async |write: &mut Write<'_>, id| {
-            write.comment(id).await.unwrap().unwrap().approved
-        };
+        let status =
+            async |write: &mut Write<'_>, id| write.comment(id).await.unwrap().unwrap().approved;
         assert_eq!(status(write, approved).await, "trash");
         assert_eq!(status(write, held).await, "0");
         assert_eq!(status(write, reply).await, "trash");
@@ -722,8 +724,14 @@ async fn trashing_a_note_trashes_its_reactions() {
     rolled_back(async |write| {
         let [_, approved, _, reply, on_reply] = reacted(write).await;
         assert!(trash_comment(write, context(), reply).await.unwrap());
-        assert_eq!(write.comment(on_reply).await.unwrap().unwrap().approved, "trash");
-        assert_eq!(write.comment(approved).await.unwrap().unwrap().approved, "1");
+        assert_eq!(
+            write.comment(on_reply).await.unwrap().unwrap().approved,
+            "trash"
+        );
+        assert_eq!(
+            write.comment(approved).await.unwrap().unwrap().approved,
+            "1"
+        );
     })
     .await;
 }

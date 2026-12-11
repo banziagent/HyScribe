@@ -53,7 +53,10 @@ fn selects(query: &CommentQuery, row: &CommentRow) -> bool {
         && listed(&query.parents, comment.parent)
         && listed(&query.posts, comment.post_id)
         && listed(&query.authors, comment.user_id)
-        && query.approved.as_ref().is_none_or(|a| a.contains(&row.approved))
+        && query
+            .approved
+            .as_ref()
+            .is_none_or(|a| a.contains(&row.approved))
         && (query.types.is_empty() || query.types.contains(&kind))
         && !query.excluded_types.contains(&kind)
 }
@@ -130,7 +133,9 @@ impl Site for Changed {
     /// The fixture's user, and a subscriber (704) beside the administrator.
     fn user(&self, id: u64) -> Option<User> {
         let other = (id == 704).then(|| self.oracle.user(1)).flatten();
-        self.oracle.user(id).or_else(|| other.map(|user| User { id, ..user }))
+        self.oracle
+            .user(id)
+            .or_else(|| other.map(|user| User { id, ..user }))
     }
     fn users(&self, query: &UserQuery) -> Vec<User> {
         self.oracle.users(query)
@@ -1717,7 +1722,11 @@ fn added(id: u64, kind: &str, parent: u64, user: u64, approved: &str) -> Comment
             comment_type: kind.into(),
             parent,
             user_id: user,
-            content: if kind == "reaction" { b"2764".to_vec() } else { b"A note".to_vec() },
+            content: if kind == "reaction" {
+                b"2764".to_vec()
+            } else {
+                b"A note".to_vec()
+            },
             ..Comment::default()
         },
         approved: approved.into(),
@@ -1743,7 +1752,13 @@ fn noted() -> Changed {
 }
 
 /// What `who`'s `method target` with `body` comes to on `site`.
-fn comes_to(site: &Changed, who: &str, method: &'static str, target: &str, body: &str) -> (Option<Write>, u16, String) {
+fn comes_to(
+    site: &Changed,
+    who: &str,
+    method: &'static str,
+    target: &str,
+    body: &str,
+) -> (Option<Write>, u16, String) {
     let asked = Asked::new(who, method, target, body);
     let (plan, served) = on(site, &asked, Outcome::Written(5100));
     (plan.map(|plan| plan.write), served.status, text_of(&served))
@@ -1761,19 +1776,57 @@ fn reactions_are_checked_and_pinned() {
         assert_eq!(got, status, "{body}");
         assert!(text.contains(code), "{body}: {text}");
     };
-    refused(r#"{"type":"reaction","post":2,"content":"1f44d"}"#, 400, "rest_comment_invalid_parent");
-    refused(r#"{"type":"reaction","post":2,"parent":9999,"content":"1f44d"}"#, 400, "rest_comment_invalid_parent");
-    refused(r#"{"type":"reaction","post":1,"parent":5001,"content":"1f44d"}"#, 400, "same post");
-    refused(r#"{"type":"reaction","post":2,"parent":5002,"content":"1f44d"}"#, 400, "resolved note");
-    refused(r#"{"type":"reaction","post":2,"parent":5001,"content":"nope"}"#, 400, "rest_comment_invalid_reaction");
-    refused(r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d","status":"hold"}"#, 400, "rest_comment_invalid_status");
-    refused(r#"{"type":"reaction","post":2,"parent":5001,"content":"2764"}"#, 409, "rest_comment_duplicate_reaction");
-    refused(r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d","author":704}"#, 403, "on behalf of another user");
+    refused(
+        r#"{"type":"reaction","post":2,"content":"1f44d"}"#,
+        400,
+        "rest_comment_invalid_parent",
+    );
+    refused(
+        r#"{"type":"reaction","post":2,"parent":9999,"content":"1f44d"}"#,
+        400,
+        "rest_comment_invalid_parent",
+    );
+    refused(
+        r#"{"type":"reaction","post":1,"parent":5001,"content":"1f44d"}"#,
+        400,
+        "same post",
+    );
+    refused(
+        r#"{"type":"reaction","post":2,"parent":5002,"content":"1f44d"}"#,
+        400,
+        "resolved note",
+    );
+    refused(
+        r#"{"type":"reaction","post":2,"parent":5001,"content":"nope"}"#,
+        400,
+        "rest_comment_invalid_reaction",
+    );
+    refused(
+        r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d","status":"hold"}"#,
+        400,
+        "rest_comment_invalid_status",
+    );
+    refused(
+        r#"{"type":"reaction","post":2,"parent":5001,"content":"2764"}"#,
+        409,
+        "rest_comment_duplicate_reaction",
+    );
+    refused(
+        r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d","author":704}"#,
+        403,
+        "on behalf of another user",
+    );
     let trashed = Changed {
         comments: vec![added(5001, "note", 0, 1, "trash")],
         ..changed(Vec::new(), Vec::new())
     };
-    let (plan, status, text) = comes_to(&trashed, "administrator", "POST", "/wp/v2/comments", r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d"}"#);
+    let (plan, status, text) = comes_to(
+        &trashed,
+        "administrator",
+        "POST",
+        "/wp/v2/comments",
+        r#"{"type":"reaction","post":2,"parent":5001,"content":"1f44d"}"#,
+    );
     assert_eq!((plan, status), (None, 400));
     assert!(text.contains("trashed or spam note"), "{text}");
     // The key is stored, tags stripped, whichever way the content is given.
@@ -1782,11 +1835,16 @@ fn reactions_are_checked_and_pinned() {
         r#"{"type":"reaction","post":2,"parent":5001,"content":{"raw":" 1f44d "},"status":"approved"}"#,
     ] {
         let (plan, status, _) = create(body);
-        let Some(Write::Comment(save)) = plan else { panic!("{body}") };
+        let Some(Write::Comment(save)) = plan else {
+            panic!("{body}")
+        };
         assert_eq!(status, 201, "{body}");
         assert_eq!(save.content.as_deref(), Some(&b"1f44d"[..]));
         assert!(save.reaction && !save.note);
-        assert_eq!((save.status, save.user_id), (None, Some(super::role("administrator").1)));
+        assert_eq!(
+            (save.status, save.user_id),
+            (None, Some(super::role("administrator").1))
+        );
     }
 }
 
@@ -1813,13 +1871,22 @@ fn note_replies_need_a_note_on_the_same_post() {
 fn reactions_are_immutable_and_removed_by_their_author() {
     let site = noted();
     let on_comment = |method, id: u64, body: &str| {
-        comes_to(&site, "administrator", method, &format!("/wp/v2/comments/{id}"), body)
+        comes_to(
+            &site,
+            "administrator",
+            method,
+            &format!("/wp/v2/comments/{id}"),
+            body,
+        )
     };
     let (plan, status, text) = on_comment("POST", 5003, r#"{"content":"x"}"#);
     assert_eq!((plan, status), (None, 403));
     assert!(text.contains("rest_comment_update_not_allowed"));
     let (plan, status, _) = on_comment("DELETE", 5003, "");
-    assert!(matches!(plan, Some(Write::TrashComment(5003))) && status == 200, "{plan:?} {status}");
+    assert!(
+        matches!(plan, Some(Write::TrashComment(5003))) && status == 200,
+        "{plan:?} {status}"
+    );
     let (plan, status, text) = on_comment("DELETE", 5004, "");
     assert_eq!((plan, status), (None, 403));
     assert!(text.contains("only remove your own reactions"));
@@ -1830,8 +1897,13 @@ fn reactions_are_immutable_and_removed_by_their_author() {
         ],
         ..changed(Vec::new(), Vec::new())
     };
-    let (plan, status, text) =
-        comes_to(&frozen, "administrator", "DELETE", "/wp/v2/comments/5006", "");
+    let (plan, status, text) = comes_to(
+        &frozen,
+        "administrator",
+        "DELETE",
+        "/wp/v2/comments/5006",
+        "",
+    );
     assert_eq!((plan, status), (None, 403));
     assert!(text.contains("cannot be removed from a resolved note"));
     // A note with reactions cannot move to another post, nor take a parent
@@ -1854,10 +1926,25 @@ fn reactions_are_immutable_and_removed_by_their_author() {
 #[test]
 fn notes_summarize_their_reactions() {
     let site = noted();
-    let (_, status, text) = comes_to(&site, "administrator", "GET", "/wp/v2/comments/5001&context=edit", "");
+    let (_, status, text) = comes_to(
+        &site,
+        "administrator",
+        "GET",
+        "/wp/v2/comments/5001&context=edit",
+        "",
+    );
     assert_eq!(status, 200, "{text}");
-    assert!(text.contains(r#""reaction_summary":{"2764":{"count":2,"current_user_reaction":5003}}"#), "{text}");
-    let (_, _, text) = comes_to(&site, "administrator", "GET", "/wp/v2/comments/5003&context=edit", "");
+    assert!(
+        text.contains(r#""reaction_summary":{"2764":{"count":2,"current_user_reaction":5003}}"#),
+        "{text}"
+    );
+    let (_, _, text) = comes_to(
+        &site,
+        "administrator",
+        "GET",
+        "/wp/v2/comments/5003&context=edit",
+        "",
+    );
     assert!(!text.contains("reaction_summary"), "{text}");
     assert!(text.contains("wp:action-trash"), "{text}");
     let (_, _, text) = comes_to(&site, "administrator", "GET", "/wp/v2/comments/5003", "");
@@ -1875,8 +1962,13 @@ fn the_privacy_page_is_set_by_those_who_manage_privacy() {
         let body = r#"{"page_for_privacy_policy":2,"title":"T"}"#;
         let asked = Asked::new("administrator", "POST", "/wp/v2/settings", body);
         let (plan, _) = on(&site, &asked, Outcome::Written(1));
-        let Some(Write::Settings(save)) = plan.map(|plan| plan.write) else { panic!() };
-        save.options.into_iter().map(|setting| setting.option).collect::<Vec<_>>()
+        let Some(Write::Settings(save)) = plan.map(|plan| plan.write) else {
+            panic!()
+        };
+        save.options
+            .into_iter()
+            .map(|setting| setting.option)
+            .collect::<Vec<_>>()
     };
     assert!(plan(&[]).contains(&"wp_page_for_privacy_policy".to_string()));
     assert_eq!(plan(&["manage_privacy_options"]), ["blogname"]);
@@ -1893,18 +1985,32 @@ fn posts_link_their_trash_and_front_page_actions() {
     };
     let site = changed(Vec::new(), Vec::new());
     let page = links(site, "administrator", "/wp/v2/pages/2&context=edit");
-    for rel in ["action-trash", "action-set-homepage", "action-set-posts-page"] {
+    for rel in [
+        "action-trash",
+        "action-set-homepage",
+        "action-set-posts-page",
+    ] {
         assert!(page.contains(&format!("wp:{rel}")), "{rel}");
     }
-    let post = links(changed(Vec::new(), Vec::new()), "administrator", "/wp/v2/posts/1&context=edit");
+    let post = links(
+        changed(Vec::new(), Vec::new()),
+        "administrator",
+        "/wp/v2/posts/1&context=edit",
+    );
     assert!(post.contains("wp:action-trash") && !post.contains("set-homepage"));
     let front = changed(vec![("page_on_front", b"2")], Vec::new());
     let page = links(front, "administrator", "/wp/v2/pages/2&context=edit");
     assert!(page.contains("wp:action-trash") && !page.contains("set-homepage"));
-    let no_trash = Changed { trash: false, ..changed(Vec::new(), Vec::new()) };
+    let no_trash = Changed {
+        trash: false,
+        ..changed(Vec::new(), Vec::new())
+    };
     let page = links(no_trash, "administrator", "/wp/v2/pages/2&context=edit");
     assert!(!page.contains("wp:action-trash") && page.contains("set-homepage"));
-    let as_editor = Changed { oracle: oracle("editor", &[]), ..changed(Vec::new(), Vec::new()) };
+    let as_editor = Changed {
+        oracle: oracle("editor", &[]),
+        ..changed(Vec::new(), Vec::new())
+    };
     let editor = links(as_editor, "editor", "/wp/v2/pages/2&context=edit");
     assert!(editor.contains("wp:action-trash") && !editor.contains("set-homepage"));
 }
@@ -1915,8 +2021,14 @@ fn posts_link_their_trash_and_front_page_actions() {
 #[test]
 fn attachments_name_their_edit_root() {
     let get = |root: Option<&'static [u8]>, target: &str| {
-        let meta = root.map_or_else(Vec::new, |root| vec![(9131, "_wp_attachment_edit_root_id", root)]);
-        let site = Changed { oracle: media("administrator"), meta, ..changed(Vec::new(), Vec::new()) };
+        let meta = root.map_or_else(Vec::new, |root| {
+            vec![(9131, "_wp_attachment_edit_root_id", root)]
+        });
+        let site = Changed {
+            oracle: media("administrator"),
+            meta,
+            ..changed(Vec::new(), Vec::new())
+        };
         let (_, status, text) = comes_to(&site, "administrator", "GET", target, "");
         assert_eq!(status, 200, "{text}");
         text
@@ -1924,14 +2036,20 @@ fn attachments_name_their_edit_root() {
     let edit = "/wp/v2/media/9131&context=edit";
     let rooted = get(Some(b"9149"), edit);
     assert!(rooted.contains(r#""edit_root":9149"#), "{rooted}");
-    assert!(rooted.contains("wp:edit-root") && rooted.contains(r"media\/9149"), "{rooted}");
+    assert!(
+        rooted.contains("wp:edit-root") && rooted.contains(r"media\/9149"),
+        "{rooted}"
+    );
     // A trashed root is read by those who may read it.
     let trashed = get(Some(b"9136"), edit);
     assert!(trashed.contains(r#""edit_root":9136"#) && trashed.contains(r"media\/9136"));
     // None, itself and a negative one are no chain; a missing root has no link.
     for none in [None, Some(&b"9131"[..]), Some(&b"-4"[..]), Some(&b"x"[..])] {
         let body = get(none, edit);
-        assert!(body.contains(r#""edit_root":0"#) && !body.contains("edit-root"), "{body}");
+        assert!(
+            body.contains(r#""edit_root":0"#) && !body.contains("edit-root"),
+            "{body}"
+        );
     }
     let missing = get(Some(b"99999"), edit);
     assert!(missing.contains(r#""edit_root":99999"#) && !missing.contains("edit-root"));
@@ -1944,17 +2062,31 @@ fn attachments_name_their_edit_root() {
         meta: vec![(9133, "_wp_attachment_edit_root_id", b"9135")],
         ..changed(Vec::new(), Vec::new())
     };
-    let (_, status, text) =
-        comes_to(&site, "contributor", "GET", "/wp/v2/media/9133&context=edit", "");
+    let (_, status, text) = comes_to(
+        &site,
+        "contributor",
+        "GET",
+        "/wp/v2/media/9133&context=edit",
+        "",
+    );
     assert_eq!(status, 200, "{text}");
-    assert!(text.contains(r#""edit_root":9135"#) && !text.contains("edit-root"), "{text}");
+    assert!(
+        text.contains(r#""edit_root":9135"#) && !text.contains("edit-root"),
+        "{text}"
+    );
 }
 
 /// A media upload that names a `url` is not ported (7.2).
 #[test]
 fn an_upload_naming_a_url_is_not_ported() {
     let site = changed(Vec::new(), Vec::new());
-    let (plan, status, _) = comes_to(&site, "administrator", "POST", "/wp/v2/media", r#"{"url":"http://example.test/a.png"}"#);
+    let (plan, status, _) = comes_to(
+        &site,
+        "administrator",
+        "POST",
+        "/wp/v2/media",
+        r#"{"url":"http://example.test/a.png"}"#,
+    );
     assert_eq!((plan, status), (None, 501));
 }
 
@@ -1963,9 +2095,17 @@ fn an_upload_naming_a_url_is_not_ported() {
 #[test]
 fn cors_methods_are_the_responses_or_the_default() {
     let default = "OPTIONS, GET, POST, PUT, PATCH, DELETE";
-    let own = |value: &str| vec![("access-control-allow-methods".to_string(), value.to_string())];
+    let own = |value: &str| {
+        vec![(
+            "access-control-allow-methods".to_string(),
+            value.to_string(),
+        )]
+    };
     assert_eq!(cors_methods(&[]), default);
     assert_eq!(cors_methods(&own("")), default);
-    assert_eq!(cors_methods(&own("GET, PURGE,GET bad:method")), "GET, PURGE");
+    assert_eq!(
+        cors_methods(&own("GET, PURGE,GET bad:method")),
+        "GET, PURGE"
+    );
     assert_eq!(cors_methods(&own("bad:method")), default);
 }

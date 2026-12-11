@@ -2141,7 +2141,10 @@ async fn the_upgrade_statements_read_and_write_the_options() {
     let writer = writer().await;
     let mut write = writer.begin().await.unwrap();
     let names = ["db_version", "hyscribe_no_such_option"];
-    assert_eq!(write.existing_options(&names).await.unwrap(), ["db_version"]);
+    assert_eq!(
+        write.existing_options(&names).await.unwrap(),
+        ["db_version"]
+    );
     assert_eq!(write.insert_options(&[]).await.unwrap(), 0);
     let added = [
         ("hyscribe_upgrade_a", b"x".to_vec(), "on"),
@@ -2160,7 +2163,10 @@ async fn the_upgrade_statements_read_and_write_the_options() {
     assert_eq!(write.insert_options(&caches).await.unwrap(), 3);
     assert_eq!(write.delete_magpie_options().await.unwrap(), 2);
     assert_eq!(
-        write.existing_options(&[&magpie, &ts, "rss_short"]).await.unwrap(),
+        write
+            .existing_options(&[&magpie, &ts, "rss_short"])
+            .await
+            .unwrap(),
         ["rss_short"]
     );
     assert!(!write.has_links().await.unwrap());

@@ -259,7 +259,9 @@ fn max_lengths(save: &CommentSave) -> Result<(), RestError> {
 }
 
 /// The hex keys of the emoji a reaction accepts.
-const REACTION_KEYS: [&[u8]; 7] = [b"1f44d", b"2795", b"2764", b"1f389", b"1f604", b"1f440", b"1f680"];
+const REACTION_KEYS: [&[u8]; 7] = [
+    b"1f44d", b"2795", b"2764", b"1f389", b"1f604", b"1f440", b"1f680",
+];
 
 fn parent_error(message: &str) -> RestError {
     invalid("rest_comment_invalid_parent", message)
@@ -268,7 +270,10 @@ fn parent_error(message: &str) -> RestError {
 /// `check_note_parent()`: a note on the same post, `post` 0 being any.
 pub(super) fn note_parent(context: &Context, parent: u64, post: u64) -> Result<(), RestError> {
     match find(context, parent) {
-        Some(row) if row.comment.comment_type == b"note" && (post == 0 || post == row.comment.post_id) => {
+        Some(row)
+            if row.comment.comment_type == b"note"
+                && (post == 0 || post == row.comment.post_id) =>
+        {
             Ok(())
         }
         _ => Err(parent_error(
@@ -329,12 +334,17 @@ fn reaction_key(context: &Context, params: &Params) -> Result<Vec<u8>, RestError
         ));
     }
     if thread_resolved(context, note) {
-        return Err(parent_error("A reaction cannot be added to a resolved note."));
+        return Err(parent_error(
+            "A reaction cannot be added to a resolved note.",
+        ));
     }
     let content = hyscribe_kses::wp_strip_all_tags(&raw_content(params), false);
     let key = php_trim(&content).to_vec();
     if !REACTION_KEYS.contains(&key.as_slice()) {
-        return Err(invalid("rest_comment_invalid_reaction", "Invalid reaction emoji."));
+        return Err(invalid(
+            "rest_comment_invalid_reaction",
+            "Invalid reaction emoji.",
+        ));
     }
     let status = params.get("status").map(Value::to_php_string);
     if status.is_some_and(|status| !matches!(status.as_slice(), b"approve" | b"approved" | b"1")) {
@@ -351,11 +361,18 @@ fn reaction_key(context: &Context, params: &Params) -> Result<Vec<u8>, RestError
         ..CommentQuery::default()
     };
     let duplicate = context.site.comments(&existing).into_iter().any(|row| {
-        php_trim(&hyscribe_kses::wp_strip_all_tags(&row.comment.content, false)) == key.as_slice()
+        php_trim(&hyscribe_kses::wp_strip_all_tags(
+            &row.comment.content,
+            false,
+        )) == key.as_slice()
     });
     if duplicate {
         let message = "You have already reacted with this emoji.";
-        return Err(RestError::status("rest_comment_duplicate_reaction", message, 409));
+        return Err(RestError::status(
+            "rest_comment_duplicate_reaction",
+            message,
+            409,
+        ));
     }
     Ok(key)
 }
@@ -448,6 +465,9 @@ fn plan_update(context: &Context, params: &Params) -> Result<Plan, RestError> {
     {
         let message = "Sorry, you are not allowed to change the comment type.";
         return Err(RestError::status("rest_comment_invalid_type", message, 404));
+    }
+    if comment.comment_type == b"note" {
+        super::note_move(context, params, comment)?;
     }
     // Re-sending the current author changes nothing: the author's details
     // are not refreshed from their account (WordPress 7.2).

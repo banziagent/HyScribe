@@ -3,10 +3,10 @@
 //! `WP_REST_Comments_Controller`: `/wp/v2/comments` and its items, read
 //! only.
 
+use hyscribe_kses::sanitize_key;
 use hyscribe_model::{Comment, CommentOrder, CommentQuery, CommentRow, Post};
 use hyscribe_phpser::{Key, Value, add_query_arg, hash_equals};
 use hyscribe_render::date::{Zone, format_unix, stored_unix};
-use hyscribe_kses::sanitize_key;
 use hyscribe_render::{front_comment_text, user_name};
 
 use crate::fields::{Properties, fields_for_response, item_response, links_wanted};
@@ -434,20 +434,17 @@ fn edit_permission(context: &Context, params: &Params) -> Result<(), RestError> 
         }
         _ => {}
     }
-    if comment.comment_type == b"note" {
-        note_move(context, params, comment)?;
-    }
     Ok(())
 }
 
 /// An update of a note (7.2): a new parent is a note on the post, and a
 /// note with replies or reactions stays on its post.
-fn note_move(context: &Context, params: &Params, comment: &Comment) -> Result<(), RestError> {
-    let given = |name, current| {
-        params
-            .get(name)
-            .map_or(current, |value| value.to_int().unsigned_abs())
-    };
+pub(super) fn note_move(
+    context: &Context,
+    params: &Params,
+    comment: &Comment,
+) -> Result<(), RestError> {
+    let given = |name, current| params.get(name).map_or(current, hyscribe_phpser::absint);
     let post = given("post", comment.post_id);
     let parent = given("parent", comment.parent);
     let moving = post != comment.post_id;
@@ -902,7 +899,10 @@ fn prepare(context: &Context, params: &Params, row: &CommentRow) -> Response {
     if links_wanted(&wanted) {
         links(context, &mut response, comment);
         // `get_available_actions()` (7.2): the trash, in the edit context.
-        if edit && row.approved != "trash" && can_edit(context, comment) && context.site.uses_trash()
+        if edit
+            && row.approved != "trash"
+            && can_edit(context, comment)
+            && context.site.uses_trash()
         {
             let own = context.rest_url(&format!("{ROUTE}/{}", comment.id));
             response.add_link("https://api.w.org/action-trash", own);

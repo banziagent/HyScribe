@@ -79,9 +79,21 @@ pub fn isset(value: Option<&Value>) -> bool {
     !matches!(value, None | Some(Value::Null))
 }
 
-/// WordPress's `absint( $value )`.
+/// WordPress 7.2's `absint( $value )`: a finite float beyond the integer
+/// range, and `PHP_INT_MIN`, are capped at `PHP_INT_MAX` rather than
+/// overflowing; infinities and NaN give 0.
 pub fn absint(value: &Value) -> u64 {
-    value.to_int().unsigned_abs()
+    const MAX: u64 = i64::MAX as u64;
+    if let Value::Float(float) = value {
+        let float = float.to_f64();
+        if float.is_finite() && (float <= i64::MIN as f64 || float >= i64::MAX as f64) {
+            return MAX;
+        }
+    }
+    match value.to_int() {
+        i64::MIN => MAX,
+        n => n.unsigned_abs(),
+    }
 }
 
 /// `(int) $float`: truncated, wrapping modulo 2^64 when out of range, and
@@ -268,11 +280,29 @@ mod tests {
         assert_eq!(object.to_float(), 1.0);
         assert_eq!(object.to_int(), 1);
         assert_eq!(absint(&Value::String(b"-7".to_vec())), 7);
+        assert_eq!(absint(&Value::Int(-7)), 7);
         assert!(isset(Some(&Value::Bool(false))));
         assert!(!isset(Some(&Value::Null)));
         assert!(!isset(None));
         assert_eq!(object.to_php_string(), b"");
         assert_eq!(Value::Null.to_php_string(), b"");
         assert_eq!(Value::Bool(false).to_php_string(), b"");
+    }
+
+    #[test]
+    fn absint_caps_what_overflows_as_wordpress_7_2() {
+        let float = |f: f64| Value::Float(crate::Float::from_f64(f));
+        let max = i64::MAX as u64;
+        assert_eq!(absint(&float(9.2e20)), max);
+        assert_eq!(absint(&float(-9.2e20)), max);
+        assert_eq!(absint(&float(-9_223_372_036_854_775_808.0)), max);
+        assert_eq!(absint(&float(f64::INFINITY)), 0);
+        assert_eq!(absint(&float(f64::NAN)), 0);
+        assert_eq!(absint(&float(-3.9)), 3);
+        assert_eq!(absint(&Value::Int(i64::MIN)), max);
+        assert_eq!(
+            absint(&Value::String(b"-9223372036854775808".to_vec())),
+            max
+        );
     }
 }
