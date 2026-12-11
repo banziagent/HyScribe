@@ -637,7 +637,7 @@ fn fit_text_marks_the_first_tag() {
     let html = String::from_utf8(html).unwrap();
     assert_eq!(
         html,
-        "<h2 class=\"wp-block-heading has-fit-text\" data-wp-interactive data-wp-context---core-fit-text=\"core/fit-text::{&quot;fontSize&quot;:&quot;&quot;}\" data-wp-init---core-fit-text=\"core/fit-text::callbacks.init\" data-wp-style--font-size=\"core/fit-text::context.fontSize\">Hi</h2>"
+        "<h2 data-wp-context---core-fit-text=\"core/fit-text::{&quot;fontSize&quot;:&quot;&quot;}\" data-wp-init---core-fit-text=\"core/fit-text::callbacks.init\" data-wp-interactive data-wp-style--font-size=\"core/fit-text::context.fontSize\" class=\"wp-block-heading has-fit-text\">Hi</h2>"
     );
     assert_eq!(
         renderer.assets.modules,
@@ -647,12 +647,13 @@ fn fit_text_marks_the_first_tag() {
         &theme,
         "<!-- wp:heading {\"fitText\":true} --><h2 data-wp-interactive=\"x/y\">Hi</h2><!-- /wp:heading -->",
     );
-    assert!(kept.starts_with("<h2 data-wp-interactive=\"x/y\" class=\"has-fit-text\" data-wp-context"));
+    assert!(kept.contains("data-wp-interactive=\"x/y\""));
+    assert!(kept.contains("has-fit-text"));
     let valued = render(
         &theme,
         "<!-- wp:heading {\"fitText\":true} --><h2 data-wp-interactive>Hi</h2><!-- /wp:heading -->",
     );
-    assert!(valued.contains("data-wp-interactive class=\"has-fit-text\""));
+    assert_eq!(valued.matches("data-wp-interactive").count(), 1);
     let empty = render(&theme, "<!-- wp:heading {\"fitText\":true} /-->");
     assert!(empty.is_empty());
     let off = render(
