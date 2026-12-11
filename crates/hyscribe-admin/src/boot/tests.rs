@@ -123,3 +123,54 @@ fn only_the_options_answers_are_branded() {
     );
     assert_eq!(preloaded(&Value::Null), Value::Null);
 }
+
+/// What the Connectors module is told of a connector: whether its plugin is
+/// installed and active, and where its key is kept.
+#[test]
+fn connectors_report_their_plugins_and_keys() {
+    let state = |role: &'static str, id: &str| {
+        let data = connectors_data(&Role(role));
+        let connector = data
+            .get_str("connectors")
+            .unwrap()
+            .get_str(id)
+            .unwrap()
+            .clone();
+        let flag = |value: &Value, key: &str| value.get_str(key).unwrap().clone();
+        let plugin = connector.get_str("plugin").unwrap().clone();
+        let authentication = connector.get_str("authentication").unwrap().clone();
+        (
+            flag(&plugin, "isInstalled"),
+            flag(&plugin, "isActivated"),
+            flag(&authentication, "isConnected"),
+            String::from_utf8(flag(&authentication, "keySource").to_php_string()).unwrap(),
+        )
+    };
+    let on = |installed, active, stored: bool, source: &str| {
+        (
+            Value::Bool(installed),
+            Value::Bool(active),
+            Value::Bool(stored),
+            source.to_string(),
+        )
+    };
+    assert_eq!(
+        state("administrator", "akismet"),
+        on(true, false, false, "none")
+    );
+    assert_eq!(
+        state("c1on:administrator", "akismet"),
+        on(true, true, true, "database")
+    );
+    assert_eq!(
+        state("c1on:administrator", "google"),
+        on(false, false, false, "none")
+    );
+}
+
+/// The screens sit under the menu entries PHP's files name.
+#[test]
+fn the_boot_screens_have_their_parents() {
+    assert_eq!(Boot::FontLibrary.parent_file(), "themes.php");
+    assert_eq!(Boot::Connectors.parent_file(), "options-general.php");
+}

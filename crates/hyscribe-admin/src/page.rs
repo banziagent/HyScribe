@@ -151,14 +151,10 @@ pub trait PageSite: BarSite + Urls {
     /// The script modules of the entity actions and fields the user may use
     /// (`wp_get_all_registered_entity_action_modules()` and the fields'), in
     /// the order the editor script declares them.
-    fn entity_modules(&self) -> Vec<String> {
-        Vec::new()
-    }
+    fn entity_modules(&self) -> Vec<String>;
     /// The plugin files (`akismet/akismet.php`) an installed extension
     /// stands in for.
-    fn plugin_files(&self) -> Vec<String> {
-        Vec::new()
-    }
+    fn plugin_files(&self) -> Vec<String>;
 }
 
 /// `wp_is_meta_box_reordering_enabled()`: on unless the user turned it off.

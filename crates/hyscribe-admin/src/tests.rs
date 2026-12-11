@@ -484,6 +484,8 @@ impl Role {
             ("h9iconpdf", "site_icon") => b"953",
             ("h9iconnone", "site_icon") => b"954",
             ("h9iconbig", "site_icon") => b"955",
+            ("c1on", "active_plugins") => b"a:1:{i:0;s:19:\"akismet/akismet.php\";}",
+            ("c1on", "wordpress_api_key") => b"abc123",
             ("o36bad", "active_plugins") => b"s:3:\"abc\";",
             ("x13active" | "x24active", "active_plugins") => {
                 b"a:1:{i:0;s:31:\"hyscribe-test/hyscribe-test.php\";}"

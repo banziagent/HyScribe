@@ -73,6 +73,12 @@ impl Urls for Fake {
 }
 
 impl PageSite for Fake {
+    fn entity_modules(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn plugin_files(&self) -> Vec<String> {
+        Vec::new()
+    }
     fn user_option(&self, _: &str) -> Option<Vec<u8>> {
         self.stored.map(<[u8]>::to_vec)
     }

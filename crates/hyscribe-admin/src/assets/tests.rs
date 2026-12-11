@@ -481,4 +481,12 @@ fn entity_modules_join_a_script_s_module_dependencies() {
     // Added again, nothing changes.
     assets.add_module_dependencies("wp-editor", &modules);
     assert_eq!(declared(&assets).len(), 2);
+    // A script that gains none keeps no list.
+    assets.add_module_dependencies("other", &[]);
+    assert!(
+        assets
+            .scripts
+            .data("other", "module_dependencies")
+            .is_none()
+    );
 }
