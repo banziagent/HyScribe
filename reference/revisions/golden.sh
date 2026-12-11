@@ -34,7 +34,7 @@ trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 sql < "$ROOT/reference/revisions/content.sql"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts revisions-ajax-nonce"
+actions="log-out heartbeat-nonce wp_rest revisions-ajax-nonce"
 for id in $(seq 1301 1335); do
   actions="$actions restore-post_$id"
 done

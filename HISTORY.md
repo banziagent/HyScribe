@@ -6,6 +6,19 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 
 - The `dbDelta()` port of ADR 0025 reads `INTEGER` as `INT` and, on MariaDB and on MySQL before 8.0.17, takes an integer type written without a display width as equal to the width the server stores (tinyint 4 and 3, smallint 6 and 5, mediumint 9 and 8, int 11 and 10, bigint 20, signed and unsigned), so a repeated call no longer alters those columns, as in WordPress 7.2
 - `delta.tsv` and `delta-mysql.tsv` re-recorded over PHP 7.2 on both engines, with a case of bare, aliased and changed integer columns
+## 2026-12-11: WordPress 7.2 admin loaders and inline scripts
+
+- `load-styles.php` and `load-scripts.php` answer 410 with a line of plain text, whatever the query or method, as 7.2's do; the admin and login screens print each style and script as its own tag, so the asset printer no longer concatenates
+- The admin header and footer print their scripts as inline script tags (`addLoadEvent()`, the globals as `Object.assign( window, ... )`, the `no-js` swap and `wpOnload`), `wp-view-transitions-admin` joins the styles after the colours, and the render-blocking `expect` link prints first in the head
+- `wp_prefetch_admin_assets()` is ported: the Dashboard and the post lists prefetch the block editor's styles for users who can edit that post type, and every login screen prefetches the admin's assets (the editor's too when `redirect_to` opens the block editor) when the destination is this site's admin; the `wp_prefetch_admin_assets` filter applies
+- The compression test is gone with 7.2's: the footer prints none and `wp-compression-test` is an Ajax action nothing answers
+- `settings_errors()` prints through `wp_admin_notice()`, notices put the class before the id as 7.2's tag builder does, the login notices follow, the Remember Me toggletip gains its hint, and a failed upload prints 7.2's notice and inline script
+
+## 2026-12-11: WordPress 7.2 data and assets
+
+- The pinned release is WordPress 7.2: the build embeds its `wp-includes` and `wp-admin`, and `wordpress/` and the bundled themes (Ipsum new, Twenty Twenty-Five, Twenty Twenty-Four and Twenty Twenty-Three) are re-exported from the 7.2 oracle
+- 7.2 no longer concatenates styles and scripts (`load-styles.php` and `load-scripts.php` answer 410) and no longer ships `wp-admin/includes/noop.php`, so the export of the registered files boots from a kept copy of 7.1.5's; it dropped `css/dist/block-editor/default-editor-styles.css`, whose two rules `get_default_block_editor_settings()` now holds itself, so the editor settings carry them as a constant and the assets crate reads no file for PHP
+- New in the data: the `/wp/v2/entity-actions` route, the `page_for_privacy_policy` setting and the `author` field of the post types
 
 ## 2026-12-11: Operator test fixes
 

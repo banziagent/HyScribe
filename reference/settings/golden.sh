@@ -30,7 +30,7 @@ trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/settings/variants.php"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts reset-password-for-0 general-options writing-options reading-options dismiss-1-new_admin_email media-form media-send-to-editor set-attachment-thumbnail"
+actions="log-out heartbeat-nonce wp_rest reset-password-for-0 general-options writing-options reading-options dismiss-1-new_admin_email media-form media-send-to-editor set-attachment-thumbnail"
 # shellcheck disable=SC2086
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 1 ); foreach ( array_slice( $argv, 1 ) as $action ) { echo wp_create_nonce( $action ), "\t", $action, "\n"; }' \
   $actions > "$NONCES"

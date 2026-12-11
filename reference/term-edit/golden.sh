@@ -30,7 +30,7 @@ cleanup() {
 trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts"
+actions="log-out heartbeat-nonce wp_rest"
 for id in 1 402 405 406 407 412 416; do
   actions="$actions update-tag_$id delete-tag_$id"
 done

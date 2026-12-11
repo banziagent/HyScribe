@@ -271,9 +271,9 @@ fn kept_notices_by_type() {
     };
     let kinds = page("o5kinds:administrator");
     for notice in [
-        "<div id='setting-error-one' class='notice notice-success settings-error is-dismissible'>",
-        "<div id='setting-error-two' class='notice notice-info settings-error is-dismissible'>",
-        "<div id='setting-error-three' class='notice other settings-error is-dismissible'>",
+        "<div class=\"notice notice-success is-dismissible settings-error\" id=\"setting-error-one\">",
+        "<div class=\"notice notice-info is-dismissible settings-error\" id=\"setting-error-two\">",
+        "<div class=\"notice is-dismissible settings-error other\" id=\"setting-error-three\">",
     ] {
         assert!(kinds.contains(notice), "{notice}");
     }

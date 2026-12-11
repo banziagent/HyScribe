@@ -32,7 +32,7 @@ trap cleanup EXIT
 sql < "$ROOT/reference/site-icon/content.sql"
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-variants.php" < "$ROOT/reference/site-icon/variants.php"
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 1 ); foreach ( array_slice( $argv, 1 ) as $action ) { echo wp_create_nonce( $action ), "\t", $action, "\n"; }' \
-  log-out heartbeat-nonce wp_rest update_can_compress_scripts > "$NONCES"
+  log-out heartbeat-nonce wp_rest > "$NONCES"
 record() {
   : > "$TMP"
   curl -sf -o "$TMP" -b "hyscribe_role=$3; hyscribe_variant=$1" "$BASE/$2"

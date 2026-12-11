@@ -252,6 +252,7 @@ Mutation testing (`cargo mutants --workspace`, 2026-10-27): 270 mutants, 249 cau
 ## Recently done
 
 Done 2026-12-11: the `dbDelta()` port of extensions' own tables follows WordPress 7.2's comparison of integer types (`INTEGER` read as `INT`, a bare integer type equal to the display width MariaDB and MySQL before 8.0.17 store), matching PHP 7.2 on 23 calls over MariaDB and MySQL 8.4 (`reference/db/delta-golden.sh`, with a new case of bare, aliased and changed integer columns).
+Done 2026-12-11 (WordPress 7.2 admin loaders): `load-styles.php` and `load-scripts.php` answer 410 as 7.2's do and the asset printer no longer concatenates; the admin and login screens print inline script tags, the view transitions style and `expect` link, and `wp_prefetch_admin_assets()` (Dashboard, post lists and every login screen, with its filter); the compression test is removed; `settings_errors()` goes through `wp_admin_notice()`; the login notices, the Remember Me hint and the failed upload notice follow 7.2. Matched against the 7.2 oracle in `reference/loaders`, `reference/admin-assets`, `reference/admin-page`, `reference/login*` and the admin screens' goldens
 
 Done 2026-12-09 (ADR 0024 amendment): installing plugins from hs-admin behind `EXTENSION_BROWSER_INSTALL`, for administrators only: Add Plugins lists and searches the kept registry index and takes an upload of a signed `.hyx`, verified by the command line's code; the install follows a confirmation with the password; matched against PHP (`reference/plugin-install/golden.sh`)
 

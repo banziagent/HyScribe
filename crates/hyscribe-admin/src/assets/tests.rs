@@ -22,11 +22,11 @@ fn assets_print_as_php_prints_them() {
     let mut failures = Vec::new();
     for line in golden.lines() {
         let f: Vec<&str> = line.split('\t').collect();
-        let mut assets = Assets::new(f[0] == "1");
-        for handle in f[1].split(',').filter(|h| !h.is_empty()) {
+        let mut assets = Assets::new();
+        for handle in f[0].split(',').filter(|h| !h.is_empty()) {
             assets.enqueue_style(handle);
         }
-        for handle in f[2].split(',').filter(|h| !h.is_empty()) {
+        for handle in f[1].split(',').filter(|h| !h.is_empty()) {
             assets.enqueue_script(handle);
         }
         let mut out = assets.print_admin_styles(&Oracle::default());
@@ -34,10 +34,10 @@ fn assets_print_as_php_prints_them() {
         out.extend_from_slice(b"<!-- footer -->\n");
         out.extend(assets.print_footer_scripts(&Oracle::default()));
         let ours = placeholders(&String::from_utf8(out).unwrap());
-        let php = String::from_utf8(unhex(f[3])).unwrap();
+        let php = String::from_utf8(unhex(f[2])).unwrap();
         if ours != php {
             let difference = first_difference(&php, &ours);
-            failures.push(format!("{} {} {}{difference}", f[0], f[1], f[2]));
+            failures.push(format!("{} {}{difference}", f[0], f[1]));
         }
     }
     assert!(
@@ -47,41 +47,6 @@ fn assets_print_as_php_prints_them() {
         golden.lines().count(),
         failures.join("\n")
     );
-}
-
-/// With `can_compress_scripts` at 1 the loaders are asked for `c=1`, as
-/// PHP's dashboard asks for them (`page-1` of
-/// `crates/hyscribe-http/tests/golden/compression-test.tsv`).
-#[test]
-fn compressed_scripts_ask_the_loaders_for_c_1() {
-    let golden = include_str!("../../tests/golden/assets.tsv");
-    let print = |f: &[&str], site: &Oracle| {
-        let mut assets = Assets::new(f[0] == "1");
-        for handle in f[1].split(',').filter(|h| !h.is_empty()) {
-            assets.enqueue_style(handle);
-        }
-        for handle in f[2].split(',').filter(|h| !h.is_empty()) {
-            assets.enqueue_script(handle);
-        }
-        let mut out = assets.print_admin_styles(site);
-        out.extend(assets.print_head_scripts(site));
-        out.extend(assets.print_footer_scripts(site));
-        String::from_utf8(out).unwrap()
-    };
-    let both = golden
-        .lines()
-        .map(|line| line.split('\t').collect::<Vec<_>>())
-        .find(|f| {
-            let plain = print(f, &Oracle::default());
-            plain.contains("load-styles.php?c=0") && plain.contains("load-scripts.php?c=0")
-        })
-        .unwrap();
-    let compress = Oracle {
-        compress: true,
-        ..Oracle::default()
-    };
-    let plain = print(&both, &Oracle::default());
-    assert_eq!(print(&both, &compress), plain.replace("?c=0", "?c=1"));
 }
 
 /// What the printer leaves out of `WP_Styles` and `WP_Scripts`, because
@@ -144,7 +109,7 @@ fn a_site_url_has_its_path() {
 /// Only a style set at runtime becomes an alias.
 #[test]
 fn runtime_aliases_are_styles() {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assets.set_style_data("added", "after", Value::Null);
     assets.set_script_data("script", "data", Value::Null);
     assert!(assets.styles.item("added").is_some());
@@ -175,7 +140,7 @@ fn registered_scripts_print_as_php_prints_them() {
                     .collect()
             })
             .collect();
-        let mut assets = Assets::new(false);
+        let mut assets = Assets::new();
         for script in &scripts {
             let [
                 handle,
@@ -293,7 +258,7 @@ fn scripts_never_need_themselves() {
 /// sorted, and a script registered at run time among them.
 #[test]
 fn dependents_are_every_script_that_needs_a_handle() {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assets.register_script("mine", "/mine.js", &["jquery".to_string()], "");
     for handle in ["jquery", "wp-polyfill", "react", "wp-element", "mine"] {
         let mut needing: Vec<String> = registry()
@@ -319,7 +284,7 @@ fn dependents_are_every_script_that_needs_a_handle() {
 /// WordPress has none for answers nothing.
 #[test]
 fn helpers_answer_over_the_screen_s_queues() {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assert!(!assets.localize_script("unregistered", "o", &[]));
     assert!(assets.localize_script("jquery", "first", &[]));
     assert!(assets.localize_script("jquery", "second", &[]));
@@ -353,7 +318,7 @@ fn helpers_answer_over_the_screen_s_queues() {
 /// the lists is in none of them.
 #[test]
 fn a_status_is_the_handle_s_own() {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assets.register_script("dep", "d.js", &[], "1");
     assets.register_script("top", "t.js", &["dep".to_string()], "1");
     assets.enqueue_script("top");
@@ -367,4 +332,112 @@ fn a_status_is_the_handle_s_own() {
     assets.scripts_done(&["top".to_string()]);
     assert_eq!(assets.is(true, "top", "done"), Some(true));
     assert_eq!(assets.is(true, "absent", "done"), Some(false));
+}
+
+fn list(entries: &[(&str, &str)]) -> Value {
+    Value::Array(
+        entries
+            .iter()
+            .enumerate()
+            .map(|(at, (href, kind))| {
+                let fields = vec![
+                    (
+                        Key::String(b"href".to_vec()),
+                        Value::String(href.as_bytes().to_vec()),
+                    ),
+                    (
+                        Key::String(b"as".to_vec()),
+                        Value::String(kind.as_bytes().to_vec()),
+                    ),
+                ];
+                (Key::Int(at as i64), Value::Array(fields))
+            })
+            .collect(),
+    )
+}
+
+/// `wp_prefetch_admin_assets()` links each handle the roots need, once, roots
+/// first, and skips what the page has, aliases, conditional handles and
+/// handles nobody registered.
+#[test]
+fn prefetch_links_what_the_page_lacks() {
+    let urls = Oracle::default();
+    let mut assets = Assets::new();
+    assets.enqueue_style("buttons");
+    let out = String::from_utf8(assets.prefetch(
+        &urls,
+        (
+            &["jquery", "no-such-script"],
+            &["wp-edit-post", "buttons", "wp-embed-template-ie"],
+        ),
+        "next",
+    ))
+    .unwrap();
+    let styles: Vec<&str> = out
+        .lines()
+        .filter(|line| line.ends_with("as='style' />"))
+        .collect();
+    assert!(styles[0].contains("edit-post"), "{out}");
+    assert!(out.contains("as='script' />"));
+    assert!(!out.contains("buttons.min.css"), "the page has it: {out}");
+    assert!(!out.contains("embed-template-ie"), "conditional: {out}");
+    assert!(out.contains("//# sourceURL=wp_prefetch_admin_assets\n</script>\n"));
+    // Each link once.
+    let mut seen = styles.clone();
+    seen.dedup();
+    assert_eq!(seen, styles);
+}
+
+#[test]
+fn prefetch_has_nothing_without_roots() {
+    let assets = Assets::new();
+    assert!(
+        assets
+            .prefetch(&Oracle::default(), (&[], &[]), "x")
+            .is_empty()
+    );
+    // Roots nobody registered give no links, so no fallback script either.
+    assert!(
+        assets
+            .prefetch(&Oracle::default(), (&["nope"], &["nope"]), "x")
+            .is_empty()
+    );
+}
+
+/// The `wp_prefetch_admin_assets` filter gets the list and the next screen;
+/// its answer prints with unsafe schemes, repeats and empty parts dropped.
+#[test]
+fn the_prefetch_filter_decides_the_links() {
+    let assets = Assets::new();
+    let mut answer = list(&[
+        ("https://a.test/x.css", "style"),
+        ("https://a.test/x.css", "style"),
+        ("javascript:alert(1)", "script"),
+        ("", "script"),
+        ("https://a.test/y.js", ""),
+        ("https://a.test/z.js", "script"),
+    ]);
+    if let Value::Array(entries) = &mut answer {
+        entries.push((Key::Int(9), Value::String(b"not a resource".to_vec())));
+    }
+    let (out, fired) =
+        hyscribe_testkit::hooks::recorded(&[("wp_prefetch_admin_assets", answer)], || {
+            assets.prefetch(&Oracle::default(), (&["jquery"], &[]), "post-new.php")
+        });
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.starts_with(
+        "<link rel='prefetch' href='https://a.test/x.css' as='style' />\n<link rel='prefetch' href='https://a.test/z.js' as='script' />\n<script>"
+    ), "{out}");
+    assert_eq!(out.matches("rel='prefetch'").count(), 2);
+    let fired = fired
+        .iter()
+        .find(|f| f.0 == "wp_prefetch_admin_assets")
+        .unwrap();
+    assert_eq!(fired.2, vec![Value::String(b"post-new.php".to_vec())]);
+    // A filter that empties the list prints nothing.
+    let (out, _) = hyscribe_testkit::hooks::recorded(
+        &[("wp_prefetch_admin_assets", Value::Array(Vec::new()))],
+        || assets.prefetch(&Oracle::default(), (&["jquery"], &[]), "x"),
+    );
+    assert!(out.is_empty());
 }

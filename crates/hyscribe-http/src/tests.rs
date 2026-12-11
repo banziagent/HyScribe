@@ -1864,8 +1864,8 @@ async fn wp_admin_files_match_php() {
 }
 
 /// Every request of `reference/loaders/golden.sh`: `load-styles.php` and
-/// `load-scripts.php` at `/hs-admin/load-styles` and `/hs-admin/load-scripts`,
-/// headers and bodies as PHP sends them (`Expires` follows the clock).
+/// `load-scripts.php` at `/hs-admin/load-styles` and `/hs-admin/load-scripts`
+/// answer 410 with a line of text and no caching headers, as PHP 7.2 does.
 #[tokio::test]
 async fn loaders_match_php() {
     use sha2::Digest;
@@ -1894,16 +1894,7 @@ async fn loaders_match_php() {
             header(header::ETAG),
             header(header::CACHE_CONTROL),
         ];
-        // `Expires` is a year from now, as PHP dates it.
-        let expires = response.headers().get(header::EXPIRES).map(|date| {
-            let date = httpdate::parse_http_date(date.to_str().unwrap()).unwrap();
-            let ahead = date
-                .duration_since(std::time::SystemTime::now())
-                .unwrap()
-                .as_secs();
-            assert!((31_535_990..=31_536_000).contains(&ahead), "{ahead}");
-        });
-        let expires = expires.is_some();
+        assert!(response.headers().get(header::EXPIRES).is_none(), "{line}");
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
             .unwrap();
@@ -1912,10 +1903,9 @@ async fn loaders_match_php() {
             .map(|b| format!("{b:02x}"))
             .collect();
         assert_eq!(headers, [f[3], f[4], f[5], f[6]], "{line}");
-        assert_eq!(expires, f[3] == "200", "{line}");
         assert_eq!(sha, f[7], "{line}");
     }
-    assert_eq!(golden.lines().count(), 416);
+    assert_eq!(golden.lines().count(), 18);
     // The WordPress URL redirects, as every admin URL does.
     let moved = request(&site, "GET", "/wp-admin/load-styles.php?load=login").await;
     assert_eq!(
