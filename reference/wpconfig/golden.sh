@@ -10,7 +10,7 @@ set -euo pipefail
 
 DOCKER="${DOCKER:-docker}"
 CLI_IMAGE="${CLI_IMAGE:-wordpress:cli-php8.4}"
-WP_VERSION="${WP_VERSION:-7.1.5}"
+WP_VERSION="${WP_VERSION:-7.2}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
 # Rootless Docker maps the container's root to the caller, so it runs as root
