@@ -231,6 +231,16 @@ async fn a_database_that_refuses_writes_changes_nothing() {
     run_sql(&db, version("1")).await.unwrap();
     let broken = send(&site, "GET", "/hs-admin/upgrade?step=1", "", None).await;
     assert_eq!(broken.status().as_u16(), 500);
+    // A statement of the view that fails answers with the error page too.
+    let check = "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('_site_transient_update_core', 'x', 'off')";
+    let trigger = "CREATE TRIGGER hs_refuse BEFORE DELETE ON wp_options FOR EACH ROW \
+                   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'";
+    run_sql(&db, version("64486")).await.unwrap();
+    run_sql(&db, check.into()).await.unwrap();
+    run_sql(&db, trigger.into()).await.unwrap();
+    let refused = send(&site, "GET", "/hs-admin/upgrade", "", None).await;
+    assert_eq!(refused.status().as_u16(), 500);
+    run_sql(&db, "DROP TRIGGER hs_refuse".into()).await.unwrap();
     let marked = "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('db_upgraded', '1', 'on')";
     run_sql(&db, format!("{}; {marked}", version("64486")))
         .await
@@ -240,5 +250,29 @@ async fn a_database_that_refuses_writes_changes_nothing() {
     run_sql(&db, version("1")).await.unwrap();
     let after = super::next_load(waiting).await;
     assert!(upgraded(&after));
+    restore().await;
+}
+
+/// An error at any statement of a view or of the follow-up is returned, and
+/// the action is rolled back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failure_at_each_statement_stops_the_action() {
+    let _saves = SAVES.lock().await;
+    let db = saves("7.1.3").await;
+    let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
+    for budget in 0.. {
+        let mut write = writer.begin().await.unwrap();
+        write.fail_after(budget);
+        if super::view(&mut write, true).await.is_ok() {
+            break;
+        }
+    }
+    for budget in 0.. {
+        let mut write = writer.begin().await.unwrap();
+        write.fail_after(budget);
+        if super::flushed(&mut write).await.is_ok() {
+            break;
+        }
+    }
     restore().await;
 }

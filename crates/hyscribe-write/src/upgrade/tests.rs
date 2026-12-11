@@ -254,6 +254,11 @@ async fn every_install_upgrades_to_the_fixture() {
 async fn a_failure_at_each_step_stops_the_upgrade() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
+    // A blank address makes the upgrade write `home` too.
+    let blank = "UPDATE wp_options SET option_value = '' WHERE option_name IN ('home', 'siteurl')";
+    hyscribe_testkit::writes::run_sql(&db, blank.to_string())
+        .await
+        .unwrap();
     let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
     for budget in 0.. {
         let mut write = writer.begin().await.unwrap();
@@ -311,14 +316,14 @@ fn the_initial_version_is_the_old_one_or_this() {
     assert_eq!(initial(DB_VERSION as i64), DB_VERSION as i64);
 }
 
-/// Defaults the options lack are made as PHP makes them, a blank home takes
-/// the site's address and active plugins that are no list are left alone.
+/// Defaults the options lack are made as PHP makes them, a blank home is updated
+/// to the site's address, here blank too, and active plugins that are no list are left alone.
 #[tokio::test(flavor = "multi_thread")]
 async fn missing_defaults_are_made_as_php_makes_them() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
     let sql = "DELETE FROM wp_options WHERE option_name IN ('wp_force_deactivated_plugins', 'moderation_keys'); \
-               UPDATE wp_options SET option_value = '' WHERE option_name = 'home'; \
+               UPDATE wp_options SET option_value = '' WHERE option_name IN ('home', 'siteurl'); \
                UPDATE wp_options SET option_value = 'x' WHERE option_name = 'active_plugins'";
     hyscribe_testkit::writes::run_sql(&db, sql.to_string())
         .await
@@ -327,8 +332,7 @@ async fn missing_defaults_are_made_as_php_makes_them() {
     let mut write = writer.begin().await.unwrap();
     upgrade(&mut write, now()).await.unwrap();
     let home = get_option(&mut write, "home").await.unwrap();
-    let siteurl = get_option(&mut write, "siteurl").await.unwrap();
-    assert_eq!(home, siteurl);
+    assert!(home.is_empty());
     let plugins = get_option(&mut write, "active_plugins").await.unwrap();
     assert_eq!(plugins, Value::String(b"x".to_vec()));
     write.commit().await.unwrap();

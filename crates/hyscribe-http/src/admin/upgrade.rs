@@ -107,16 +107,10 @@ pub(super) fn screen(
     let Some(writer) = site.writer.as_ref() else {
         return not_ported();
     };
-    // `delete_site_transient( 'update_core' )` on every view.
     let run = async |doing: bool| -> Result<(), Error> {
         let mut write = writer.begin().await?;
-        delete_site_transient(&mut write, "update_core").await?;
-        let version = get_option(&mut write, "db_version").await?.to_int();
-        if doing && version != i64::try_from(DB_VERSION).unwrap_or_default() {
-            upgrade(&mut write, crate::now()).await?;
-        }
-        write.commit().await?;
-        Ok(())
+        view(&mut write, doing).await?;
+        write.commit().await.map_err(Error::from)
     };
     let steps = step.as_slice();
     let number = Value::String(step.clone()).to_int();
@@ -143,6 +137,17 @@ pub(super) fn screen(
         String::new()
     };
     response(StatusCode::OK, headers, page(reads, &content).into_bytes())
+}
+
+/// What a view of the screen writes: `delete_site_transient( 'update_core' )`
+/// every time, and the upgrade when `doing` and the site is not current.
+async fn view(write: &mut Write<'_>, doing: bool) -> Result<(), Error> {
+    delete_site_transient(write, "update_core").await?;
+    let version = get_option(write, "db_version").await?.to_int();
+    if doing && version != i64::try_from(DB_VERSION).unwrap_or_default() {
+        upgrade(write, crate::now()).await?;
+    }
+    Ok(())
 }
 
 /// The page around a step's `content`.
