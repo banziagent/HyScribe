@@ -2,8 +2,9 @@
 
 //! The image block, `render_block_core_image()`: its saved markup, gone
 //! without an image source, with a gallery's `data-id`, a bound `id` in the
-//! image's class and an empty caption left out. The lightbox, which needs
-//! `uniqid()` and the footer's interactivity state, is not ported.
+//! image's class and an empty caption left out. The lightbox is a filter
+//! on the rendered block and needs the renderer's state, so `lightbox.rs`
+//! ports it.
 
 use hyscribe_html::{Attribute, TagProcessor};
 use hyscribe_phpser::{Value, is_empty_string, isset};

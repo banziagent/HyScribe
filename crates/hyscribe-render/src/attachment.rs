@@ -438,6 +438,19 @@ pub fn is_image(file: &[u8], mime: &str) -> bool {
         && (mime.starts_with("image/") || mime == "import" && image_extension(file))
 }
 
+/// `wp_get_attachment_image_srcset( $id, $size )`: `None` for `false`.
+pub fn srcset_of(site: &dyn Site, id: u64, size: Size<'_>) -> Option<String> {
+    let (url, width, height, _) = image_src(site, id, size)?;
+    let side = |side: i64| i64::try_from(side.unsigned_abs()).unwrap_or(i64::MAX);
+    let meta = metadata(site, id)?;
+    srcset(
+        (side(width), side(height)),
+        &url,
+        &meta,
+        &upload_baseurl(&site_options(site)),
+    )
+}
+
 /// `image_downsize()` for a named size: the URL, width and height.
 pub fn image_downsize(site: &dyn Site, id: u64, size: &str) -> Option<(Vec<u8>, i64, i64)> {
     downsize(site, id, Size::Named(size))

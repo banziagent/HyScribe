@@ -46,6 +46,7 @@ mod interactivity;
 pub mod kses;
 mod latest_posts;
 mod layout;
+mod lightbox;
 pub mod link;
 mod media;
 mod media_text;
