@@ -627,3 +627,29 @@ fn masks_thumbnails_of_new_posts_and_new_email_keys() {
     assert_eq!(value(users, "_other", key), key);
     assert_eq!(value(posts, "_new_email", key), key);
 }
+
+/// The replies of a trashed note are masked where they are comments of the
+/// action, and nowhere else: not a key, not a count, not another value.
+#[test]
+fn the_replies_a_note_was_trashed_with_are_masked() {
+    let token = |id: &[u8]| (id == b"976").then(|| b"%wp_comments:2%".to_vec());
+    let masked = |text: &str| String::from_utf8(replies_masked(text.as_bytes(), token)).unwrap();
+    assert_eq!(
+        masked("a:3:{i:0;i:976;i:976;i:975;i:2;i:976;}"),
+        "a:3:{i:0;i:%wp_comments:2%;i:976;i:975;i:2;i:%wp_comments:2%;}"
+    );
+    // A text that is no list of integers is left as it is.
+    for text in [
+        "",
+        "976",
+        "i:976;",
+        "a:1:{i:0;s:3:\"976\";}",
+        "{i:0;i:;}",
+        "{i:x;i:1;}",
+    ] {
+        assert_eq!(masked(text), text);
+    }
+    assert_eq!(serialized_int(b"i:12;rest"), Some((&b"12"[..], 5)));
+    assert_eq!(serialized_int(b"i:;"), None);
+    assert_eq!(serialized_int(b"i:12"), None);
+}

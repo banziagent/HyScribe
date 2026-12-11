@@ -860,6 +860,29 @@ async fn reads_for_comment_writes() {
     assert_eq!(write.child_note_ids(id).await.unwrap(), [newer, older]);
     // The replies of comments, the notes left out.
     assert_eq!(write.comment_child_ids(&[id, 2]).await.unwrap(), [reply]);
+    // Reactions, approved or not, newest first, and not counted.
+    let reaction = |approved: &str, date: &str| CommentFields {
+        comment_type: "reaction".into(),
+        ..note(approved, date)
+    };
+    let first = write
+        .insert_comment(&reaction("1", "2026-01-01 00:00:05"))
+        .await
+        .unwrap();
+    let second = write
+        .insert_comment(&reaction("1", "2026-01-01 00:00:06"))
+        .await
+        .unwrap();
+    let held = write
+        .insert_comment(&reaction("0", "2026-01-01 00:00:07"))
+        .await
+        .unwrap();
+    assert_eq!(write.reaction_ids(id, true).await.unwrap(), [second, first]);
+    assert_eq!(
+        write.reaction_ids(id, false).await.unwrap(),
+        [held, second, first]
+    );
+    assert_eq!(write.approved_comment_count(1).await.unwrap(), 2);
 
     // Each status counted on its post and on every post, notes left out.
     let (on_post, every) = (
@@ -927,7 +950,7 @@ const USER: &str = "SELECT JSON_ARRAY(user_login, user_pass, user_nicename, user
 /// The fixture's user, as PHP wrote it.
 fn admin() -> UserFields {
     UserFields {
-        pass: "$wp$2y$12$H0NCQv.BOqgC8HC3RvJ7u.sQwrqr14ruxSEt.fWE6FVneSAfNtBYy".into(),
+        pass: "$wp$2y$12$oTWwBUm/cGYLVYatp9uRquXfzapyeNrt0SakypqV5OhX9dDbTRA5C".into(),
         nicename: b"admin".to_vec(),
         email: b"admin@default-install.test".to_vec(),
         url: b"http://default-install.test".to_vec(),
@@ -1560,6 +1583,8 @@ pub(crate) async fn every_write() -> Vec<DbError> {
         alone!(w.last_comment_date(since, (0, b"ip"), b"e").await.err()),
         alone!(w.last_comment_date(since, (1, b""), b"e").await.err()),
         alone!(w.child_note_ids(1).await.err()),
+        alone!(w.reaction_ids(1, true).await.err()),
+        alone!(w.reaction_ids(1, false).await.err()),
         alone!(w.post_author(1).await.err()),
         alone!(w.user_id_by_email(b"e").await.err()),
         alone!(w.meta_value(meta, 1, "k").await.err()),
@@ -2139,7 +2164,10 @@ async fn the_upgrade_statements_read_and_write_the_options() {
     let writer = writer().await;
     let mut write = writer.begin().await.unwrap();
     let names = ["db_version", "hyscribe_no_such_option"];
-    assert_eq!(write.existing_options(&names).await.unwrap(), ["db_version"]);
+    assert_eq!(
+        write.existing_options(&names).await.unwrap(),
+        ["db_version"]
+    );
     assert_eq!(write.insert_options(&[]).await.unwrap(), 0);
     let added = [
         ("hyscribe_upgrade_a", b"x".to_vec(), "on"),
@@ -2158,7 +2186,10 @@ async fn the_upgrade_statements_read_and_write_the_options() {
     assert_eq!(write.insert_options(&caches).await.unwrap(), 3);
     assert_eq!(write.delete_magpie_options().await.unwrap(), 2);
     assert_eq!(
-        write.existing_options(&[&magpie, &ts, "rss_short"]).await.unwrap(),
+        write
+            .existing_options(&[&magpie, &ts, "rss_short"])
+            .await
+            .unwrap(),
         ["rss_short"]
     );
     assert!(!write.has_links().await.unwrap());

@@ -96,11 +96,6 @@ async fn a_classic_page_view_keeps_the_lookup_as_php() {
         let writer = writer().await;
         let mut write = writer.begin_on(conn).await.map_err(|e| format!("{e:?}"))?;
         let css = (crate::themes::key("custom_css_post_id"), Value::Int(-1));
-        // `search_theme_directories()` keeps the roots it scanned.
-        let roots = Value::Array(Vec::new());
-        crate::options::set_site_transient(&mut write, "theme_roots", &roots, 1800)
-            .await
-            .unwrap();
         crate::options::delete_option(&mut write, "theme_mods_twentytwentyfive")
             .await
             .unwrap();
@@ -128,7 +123,23 @@ async fn a_classic_page_view_keeps_the_lookup_as_php() {
             .map_err(|e| format!("{e:?}"))?;
         write.commit().await.map_err(|e| format!("{e:?}"))
     };
+    // `search_theme_directories()` keeps the roots it scanned, which the
+    // oracle's case finds made before its rows are numbered.
+    let roots = async |kept: bool| {
+        let writer = writer().await;
+        let mut write = writer.begin().await.unwrap();
+        if kept {
+            let none = Value::Array(Vec::new());
+            crate::options::set_site_transient(&mut write, "theme_roots", &none, 1800).await
+        } else {
+            crate::options::delete_site_transient(&mut write, "theme_roots").await
+        }
+        .unwrap();
+        write.commit().await.unwrap();
+    };
+    roots(true).await;
     check("theme-classic-page-view", active, view).await;
+    roots(false).await;
 }
 
 /// A database error at any statement of the site editor's first view ends it.
