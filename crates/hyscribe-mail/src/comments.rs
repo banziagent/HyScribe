@@ -79,7 +79,7 @@ fn isolate(value: &[u8]) -> Vec<u8> {
     let is_pad = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
     let start = out.iter().position(|byte| !is_pad(byte)).unwrap_or(out.len());
     let end = out.iter().rposition(|byte| !is_pad(byte)).map_or(start, |end| end + 1);
-    out[start..end].to_vec()
+    out.get(start..end).unwrap_or_default().to_vec()
 }
 
 /// The comment with its author, address and URL isolated (see [`isolate`]).

@@ -58,6 +58,14 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Sitemaps lose their XSL: the two `.xsl` rewrite rules, the `sitemap-stylesheet` query var and the stylesheet line are gone
 - Feeds: the posts Atom feed prints `xml:lang` before `xmlns:thr`; excerpts remove footnote markers with the HTML tag processor and keep list items, as 7.2 does
 
+## 2026-12-11: WordPress 7.2 feeds, the change password address, admin email notices and isolation
+
+- `wp_feed_namespaces` is a filter under its WordPress name: each feed type's `xmlns:` list (RSS 2.0, its comments, RDF, Atom and its comments) comes from `wp_get_feed_namespaces()`, which merges an extension's answer under the defaults and drops prefixes and URIs XML does not allow (`reference/feed/namespaces-golden.php`)
+- `/.well-known/change-password`, at the root of the origin, answers 302 to `wp_change_password_url` (the profile by default), checked as `wp_safe_redirect()` checks it; the admin and login shorthands (`/admin`, `/login`) go to hs-admin and hs-login (`reference/rewrite/pages-golden.sh`)
+- Options General prints 7.2's notices: Administration email updated after a confirmed change (`admin_email_updated`), and the pending change with its Cancel request link above the form and beside the field
+- `Document-Isolation-Policy` also covers the post and page block editors; an isolated page enqueues `media-new-upload` or `media-frame-upload` with `media-upload-pipeline` and its `_wpMediaUploadPipelineSettings` (`wp_get_media_library_upload_settings()` with its four filters), and the secure context follows the request's scheme (`reference/isolation/golden.sh`)
+- The Theme Test Data hash goldens (pages, REST posts, content, embed, media and people) are recorded again over PHP 7.2, as are the P13 goldens that were patched by hand
+
 ## 2026-12-11: Operator test fixes
 
 - Add Plugins fetches the registry's index when its tab opens and none is kept yet (with `HTTP_OUTBOUND=on` and `EXTENSION_REGISTRY` set), as `hyscribe plugin update --check` does, so the list is not empty for want of `EXTENSION_UPDATE_CHECK`; a fetch that fails is said on the screen
