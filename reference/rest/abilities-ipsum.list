@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The Abilities API with Ipsum as the active theme (WordPress 7.2) for
+# reference/rest/golden.sh: the ability the theme registers, listed, filtered,
+# read and run for a visitor and each role.
+GET	/?rest_route=/wp-abilities/v1/abilities
+GET	/?rest_route=/wp-abilities/v1/abilities&namespace=ipsum
+GET	/?rest_route=/wp-abilities/v1/abilities&category=site
+GET	/?rest_route=/wp-abilities/v1/abilities&has_required_capabilities=1
+GET	/?rest_route=/wp-abilities/v1/abilities&meta[annotations][readonly]=1&per_page=3&page=2
+GET	/?rest_route=/wp-abilities/v1/abilities&_fields=name,required_capabilities
+GET	/?rest_route=/wp-abilities/v1/abilities/ipsum/get-design-guide
+GET	/?rest_route=/wp-abilities/v1/abilities/ipsum/get-design-guide&context=embed
+GET	/?rest_route=/wp-abilities/v1/abilities/ipsum/get-design-guide&_fields=name,output_schema
+GET	/?rest_route=/wp-abilities/v1/abilities/ipsum/get-design-guide/run	refused
+GET	/?rest_route=/wp-abilities/v1/abilities/ipsum/get-design-guide/run&input[fields][]=palette	refused
+GET	/?rest_route=/wp-abilities/v1/abilities/ipsum/get-design-guide/run&input[fields][]=nope
+POST	/?rest_route=/wp-abilities/v1/abilities/ipsum/get-design-guide/run	json	{}
+GET	/?rest_route=/wp-abilities/v1/abilities/ipsum/nope

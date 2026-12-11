@@ -799,8 +799,9 @@ fn font_face(face: &Value, family: &[u8], theme_uri: &dyn Fn(&str) -> String) ->
                 .as_array()
                 .unwrap_or_default()
                 .iter()
-                .flat_map(|(k, v)| [k.to_php_string(), b" ".to_vec(), v.to_php_string()].concat())
-                .collect(),
+                .map(|(k, v)| [&b"\""[..], &k.to_php_string(), b"\" ", &v.to_php_string()].concat())
+                .collect::<Vec<_>>()
+                .join(&b", "[..]),
             _ => value.to_php_string(),
         };
         if !is_empty_string(&value) {

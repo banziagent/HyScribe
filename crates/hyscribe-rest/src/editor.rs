@@ -8,7 +8,7 @@
 
 mod block_types;
 pub(crate) mod global_styles;
-mod patterns;
+pub(crate) mod patterns;
 pub(crate) mod themes;
 
 use std::sync::OnceLock;

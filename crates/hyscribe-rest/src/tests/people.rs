@@ -150,6 +150,11 @@ impl Content {
                             .nicenames
                             .iter()
                             .any(|name| lower(name) == lower(&user.nicename)))
+                    && (query.logins.is_empty()
+                        || query
+                            .logins
+                            .iter()
+                            .any(|name| lower(name) == lower(&user.login)))
                     && query.level_key.as_ref().is_none_or(|key| {
                         self.meta(user.id, key).is_some_and(|level| level != b"0")
                     })

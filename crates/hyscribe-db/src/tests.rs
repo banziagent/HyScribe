@@ -2302,6 +2302,7 @@ async fn rest_queries_read_every_clause() {
         level_key: Some("wp_user_level".into()),
         published: Some(vec!["post".into()]),
         nicenames: vec![b"admin".to_vec()],
+        logins: vec![b"admin".to_vec()],
         search: Some((vec!["user_login".into(), "ID".into()], "dmi".into())),
         include: vec![1],
         exclude: vec![2],
@@ -2335,6 +2336,18 @@ async fn rest_queries_read_every_clause() {
         ..UserQuery::default()
     };
     assert_eq!(ids(db.user_query(&slugs).await.unwrap()), [1]);
+    // `login__in` matches as the collation does, case aside.
+    let logins = UserQuery {
+        logins: vec![b"ADMIN".to_vec(), b"nobody".to_vec()],
+        ..UserQuery::default()
+    };
+    assert_eq!(ids(db.user_query(&logins).await.unwrap()), [1]);
+    assert_eq!(db.count_user_query(&logins).await.unwrap(), 1);
+    let none = UserQuery {
+        logins: vec![b"nobody".to_vec()],
+        ..UserQuery::default()
+    };
+    assert!(db.user_query(&none).await.unwrap().is_empty());
 }
 
 /// Each clause of the REST API's comment and user queries narrows the
