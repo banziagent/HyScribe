@@ -296,6 +296,8 @@ pub fn editor_page(
         body_class: " is-fullscreen-mode",
         block_editor: true,
         modules: &modules,
+        own_modules: &[],
+        enqueued: None,
         assets: Some(&more),
         footer: Some(&footer),
     };

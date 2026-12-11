@@ -309,6 +309,7 @@ async fn saves_write_php_s_rows() {
         ("permalink_structure", "archives//%post_id%#"),
         ("category_base", "topics/ "),
         ("tag_base", "#"),
+        ("wp_random_base", "//any#/base"),
     ]);
     let to = format!("{HOME}/hs-admin/options-permalink?settings-updated=true");
     let screen = "/hs-admin/options-permalink";

@@ -202,6 +202,14 @@ require '/var/www/html/wp-load.php';
 			if ( 'wp_options' === $table && 'wp_page_for_privacy_policy' === $row['option_name'] && isset( $new['wp_posts'][ $row['option_value'] ] ) ) {
 				$row['option_value'] = $new['wp_posts'][ $row['option_value'] ];
 			}
+			// The replies a note was trashed with, among the comments of the action.
+			if ( 'wp_commentmeta' === $table && '_wp_trash_meta_children' === $row['meta_key'] ) {
+				$row['meta_value'] = preg_replace_callback(
+					'/(?<=[{;])i:(\d+);i:(\d+);/',
+					fn( $m ) => "i:{$m[1]};i:" . ( isset( $new['wp_comments'][ $m[2] ] ) ? $new['wp_comments'][ $m[2] ] : $m[2] ) . ';',
+					$row['meta_value']
+				);
+			}
 			// A post's thumbnail among the posts of the action, as an audio file's new cover.
 			if ( 'wp_postmeta' === $table && '_thumbnail_id' === $row['meta_key'] && isset( $new['wp_posts'][ $row['meta_value'] ] ) ) {
 				$row['meta_value'] = $new['wp_posts'][ $row['meta_value'] ];

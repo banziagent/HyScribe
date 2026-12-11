@@ -493,6 +493,7 @@ async fn missing_comments_and_statuses() {
         assert!(!trash_comment(write, context(), MISSING).await.unwrap());
         assert!(!spam_comment(write, context(), MISSING).await.unwrap());
         assert!(!restore_comment(write, MISSING).await.unwrap());
+        assert!(!untrash_comment(write, MISSING).await.unwrap());
         assert!(!set_comment_status(write, 1, "bogus").await.unwrap());
         assert!(
             !delete_comment(write, context(), MISSING, false)
@@ -561,8 +562,8 @@ async fn trash_and_delete() {
             (held, insert(write, reader("trash")).await)
         },
         async |write, (held, trash)| {
-            assert!(restore_comment(write, held).await.unwrap());
-            assert!(restore_comment(write, trash).await.unwrap());
+            assert!(untrash_comment(write, held).await.unwrap());
+            assert!(untrash_comment(write, trash).await.unwrap());
         },
     )
     .await;
@@ -647,6 +648,175 @@ async fn trash_and_delete() {
         },
         async |write, note| assert!(trash_comment(write, context(), note).await.unwrap()),
     )
+    .await;
+    check(
+        "trash-note-reactions",
+        async |write| {
+            let at = |kind: &str, parent: u64, approved: &str, second: &str| {
+                let date = format!("2026-01-01 00:00:{second}");
+                NewComment {
+                    comment_type: kind.into(),
+                    parent,
+                    date: Some(date.clone()),
+                    date_gmt: Some(date),
+                    ..reader(approved)
+                }
+            };
+            let note = insert(write, at("note", 0, "1", "00")).await;
+            let reply = insert(write, at("note", note, "1", "01")).await;
+            for (parent, approved, second) in [(note, "1", "02"), (note, "0", "03")] {
+                insert(write, at("reaction", parent, approved, second)).await;
+            }
+            for (parent, approved, second) in [(reply, "1", "04"), (note, "1", "05")] {
+                insert(write, at("reaction", parent, approved, second)).await;
+            }
+            note
+        },
+        async |write, note| assert!(trash_comment(write, context(), note).await.unwrap()),
+    )
+    .await;
+    check(
+        "delete-note-reactions",
+        async |write| {
+            let at = |kind: &str, parent: u64, approved: &str, second: &str| {
+                let date = format!("2026-01-01 00:00:{second}");
+                NewComment {
+                    comment_type: kind.into(),
+                    parent,
+                    date: Some(date.clone()),
+                    date_gmt: Some(date),
+                    ..reader(approved)
+                }
+            };
+            let top = NewComment {
+                comment_type: "note".into(),
+                ..reader("1")
+            };
+            let note = insert(write, top).await;
+            let reply = NewComment {
+                comment_type: "note".into(),
+                parent: note,
+                ..reader("1")
+            };
+            insert(write, reply).await;
+            for (second, approved) in [("00", "1"), ("01", "0"), ("02", "spam"), ("03", "trash")] {
+                insert(write, at("reaction", note, approved, second)).await;
+            }
+            note
+        },
+        async |write, note| assert!(delete_comment(write, context(), note, true).await.unwrap()),
+    )
+    .await;
+    check(
+        "untrash-note",
+        async |write| {
+            let at = |parent: u64, second: &str| {
+                let date = format!("2026-01-01 00:00:{second}");
+                NewComment {
+                    comment_type: "note".into(),
+                    parent,
+                    date: Some(date.clone()),
+                    date_gmt: Some(date),
+                    ..reader("1")
+                }
+            };
+            let note = insert(write, at(0, "00")).await;
+            let mut replies = Vec::new();
+            for second in ["01", "02", "03"] {
+                replies.push(insert(write, at(note, second)).await);
+            }
+            assert!(trash_comment(write, context(), note).await.unwrap());
+            assert!(untrash_comment(write, replies[0]).await.unwrap());
+            note
+        },
+        async |write, note| assert!(untrash_comment(write, note).await.unwrap()),
+    )
+    .await;
+}
+
+/// A trashed note's recorded replies are read as PHP reads them: each as its
+/// number, and only a note replying to it that is in the trash comes back.
+#[tokio::test]
+async fn an_untrashed_note_restores_the_replies_it_recorded() {
+    rolled_back(async |write| {
+        let trashed = async |write: &mut Write<'_>, parent: u64, kind: &str| {
+            let comment = NewComment {
+                comment_type: kind.into(),
+                parent,
+                ..reader("trash")
+            };
+            insert(write, comment).await
+        };
+        let status = async |write: &mut Write<'_>, id: u64| {
+            write.comment(id).await.unwrap().unwrap().approved
+        };
+        let record = async |write: &mut Write<'_>, id: u64, list: &str| {
+            let list = Some(list.as_bytes());
+            write
+                .add_meta(Meta::Comment, id, TRASH_CHILDREN, list)
+                .await
+                .unwrap();
+        };
+        let top = trashed(write, 0, "note").await;
+        let reply = trashed(write, top, "note").await;
+        let plain = trashed(write, top, "comment").await;
+        let other = trashed(write, 0, "note").await;
+        let digits = reply.to_string();
+        let list = format!(
+            "a:5:{{i:0;s:{}:\"{digits}\";i:1;i:{plain};i:2;i:{other};i:3;i:-1;i:4;N;}}",
+            digits.len()
+        );
+        record(write, top, &list).await;
+        assert!(untrash_comment(write, top).await.unwrap());
+        assert_eq!(status(write, top).await, "0");
+        assert_eq!(status(write, reply).await, "0");
+        for id in [plain, other] {
+            assert_eq!(status(write, id).await, "trash");
+        }
+        assert!(
+            write
+                .meta_value(Meta::Comment, top, TRASH_CHILDREN)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        // A reply that cannot be restored fails the untrash, not the note's own.
+        let top = trashed(write, 0, "note").await;
+        let reply = trashed(write, top, "note").await;
+        let bogus = Some(&b"bogus"[..]);
+        write
+            .add_meta(Meta::Comment, reply, TRASH_STATUS, bogus)
+            .await
+            .unwrap();
+        record(write, top, &format!("a:1:{{i:0;i:{reply};}}")).await;
+        assert!(!untrash_comment(write, top).await.unwrap());
+        assert_eq!(status(write, top).await, "0");
+        assert_eq!(status(write, reply).await, "trash");
+
+        // Only a top level note restores what it recorded.
+        let top = trashed(write, 0, "note").await;
+        let under = trashed(write, top, "note").await;
+        let child = trashed(write, under, "note").await;
+        let plain = trashed(write, 0, "comment").await;
+        let beneath = trashed(write, plain, "note").await;
+        for (parent, kept) in [(under, child), (plain, beneath)] {
+            record(write, parent, &format!("a:1:{{i:0;i:{kept};}}")).await;
+            assert!(untrash_comment(write, parent).await.unwrap());
+            assert_eq!(status(write, kept).await, "trash");
+            let recorded = write.meta_value(Meta::Comment, parent, TRASH_CHILDREN);
+            assert!(recorded.await.unwrap().is_some());
+        }
+
+        // A record that is no list restores the note alone.
+        for text in ["x", "i:1;"] {
+            let top = trashed(write, 0, "note").await;
+            let reply = trashed(write, top, "note").await;
+            record(write, top, text).await;
+            assert!(untrash_comment(write, top).await.unwrap());
+            assert_eq!(status(write, reply).await, "trash");
+        }
+    })
     .await;
 }
 

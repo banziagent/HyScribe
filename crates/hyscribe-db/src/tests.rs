@@ -1561,6 +1561,18 @@ async fn posts_by_name_path_and_guess() {
         [(2, "publish".to_string()), (3, "draft".to_string())]
     );
     assert!(db.named_pages(&[]).await.unwrap().is_empty());
+    // Posts the same way, a page named like a post not among them.
+    let posts: Vec<_> = db
+        .named_posts(&names)
+        .await
+        .unwrap()
+        .iter()
+        .map(|p| (p.id, p.post_type.clone()))
+        .collect();
+    assert_eq!(posts, [(1, "post".to_string())]);
+    assert!(db.named_posts(&[]).await.unwrap().is_empty());
+    // The highest post ID, which the random sample draws below.
+    assert!(db.max_post_id().await.unwrap() >= 3);
     let guess = |name, types: &'static [&'static str], year| {
         let db = db.clone();
         async move {

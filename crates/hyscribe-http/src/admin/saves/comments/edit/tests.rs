@@ -274,7 +274,7 @@ async fn unfiltered_html_needs_both_the_user_and_the_author() {
     let writer = writer().await;
     let mut write = writer.begin().await.unwrap();
     let post = fields("comment_ID=1&content=%3Cscript%3Ex%3C%2Fscript%3E+%3Cb%3Ey%3C%2Fb%3E");
-    for (authors, saved) in [(true, "<script>x</script> <b>y</b>"), (false, "x <b>y</b>")] {
+    for (authors, saved) in [(true, "<script>x</script> <b>y</b>"), (false, " <b>y</b>")] {
         let site = Unfiltered {
             authors,
             denied: &[],

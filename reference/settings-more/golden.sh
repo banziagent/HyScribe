@@ -64,7 +64,7 @@ done
 for variant in s2media s2urlpath s2uploads; do
   record "$variant" options-media.php administrator
 done
-for variant in s2day s2month s2numeric s2postname s2custom; do
+for variant in s2day s2month s2numeric s2postname s2custom x72random x72off; do
   record "$variant" options-permalink.php administrator
 done
 for variant in s2published s2unset s2missing s2trashed s2nopages s2orphan; do

@@ -74,11 +74,11 @@ for screen in themes.php plugins.php update-core.php import.php export.php site-
     record default "$screen" "$role"
   done
 done
-for variant in a5auto a5nooptions a5noswitch tt4 tt3 kid5; do
+for variant in a5auto a5nooptions a5noswitch tt4 tt3 ip7 kid5; do
   record "$variant" themes.php administrator
 done
 # Another embedded block theme active (reference/admin-menu/as-role.php).
-for variant in tt4 tt3 kid5; do
+for variant in tt4 tt3 ip7 kid5; do
   record "$variant" index.php administrator
   record "$variant" index.php editor
 done

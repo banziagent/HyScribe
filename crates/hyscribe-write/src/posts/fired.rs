@@ -178,6 +178,7 @@ pub(super) async fn after_insert(
     update: bool,
     before: Option<&PostFields>,
 ) -> Result<()> {
+    crate::rewrite::random_content_flush(write, id, before, None).await?;
     if !fired("wp_after_insert_post") {
         return Ok(());
     }

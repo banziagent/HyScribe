@@ -34,6 +34,7 @@
 #     and js/wp-embed.min.js                         the embed template's style and scripts
 #   wordpress/wp-includes/script-modules.json      the registered script modules
 #   wordpress/wp-includes/admin-icons.json         the core-admin icons and the Dashicons they replace
+#   wordpress/wp-includes/build-pages.json         the boot module and the routes of the Font Library and Connectors screens (reference/wordpress/build-pages.php)
 #   wordpress/VERSION
 # All GPL-2.0-or-later (ADR 0004). Re-run when the pinned version changes.
 set -euo pipefail
@@ -129,6 +130,8 @@ done
 "$DOCKER" exec "$NAME" php /tmp/entities-registered.php > "$OUT/wp-includes/entities.json"
 "$DOCKER" cp "$ROOT/reference/rest/abilities-registered.php" "$NAME:/tmp/abilities-registered.php"
 "$DOCKER" exec "$NAME" php /tmp/abilities-registered.php > "$OUT/wp-includes/abilities.json"
+"$DOCKER" cp "$ROOT/reference/wordpress/build-pages.php" "$NAME:/tmp/build-pages.php"
+"$DOCKER" exec "$NAME" php /tmp/build-pages.php > "$OUT/wp-includes/build-pages.json"
 cat > "$OUT/README.md" <<'README'
 # WordPress core data
 

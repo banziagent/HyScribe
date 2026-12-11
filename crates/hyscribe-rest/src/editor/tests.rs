@@ -116,6 +116,14 @@ fn themed(slug: &str) -> &'static Content {
         };
         vec![
             (
+                "ipsum",
+                state(
+                    "ipsum",
+                    "ipsum",
+                    include_str!("../../../../reference/rest/theme-ipsum.sql"),
+                ),
+            ),
+            (
                 "twentytwentyfour",
                 state(
                     "twentytwentyfour",
@@ -170,6 +178,15 @@ fn answers_over(content: &'static Content, golden: &str, count: usize) {
         let php = String::from_utf8_lossy(&case.body).replace(CREDIT[0], CREDIT[1]);
         assert_eq!(String::from_utf8_lossy(&body), php, "{what}");
     }
+}
+
+/// Ipsum, WordPress 7.2's default theme: its theme routes, templates and
+/// parts (its sidebar variants are template types of its own), the patterns
+/// and the Search block it gives an ARIA label.
+#[test]
+fn ipsum_answers_match_php() {
+    let golden = include_str!("../../tests/golden/theme-ipsum.tsv");
+    themed_answers("ipsum", golden, 426);
 }
 
 #[test]
