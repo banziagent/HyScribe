@@ -794,7 +794,11 @@ async fn every_failed_statement_fails_the_action() {
         restore_comment(write, id).await?;
         trash_comment(write, context(), id).await?;
         delete_comment(write, context(), id, true).await?;
-        let [note, ..] = reacted(write).await;
+        let note = NewComment {
+            comment_type: "note".into(),
+            ..reader("1")
+        };
+        let note = insert_comment(write, context(), &note).await?;
         let reaction = NewComment {
             parent: note,
             ..reader("1")
