@@ -12,7 +12,9 @@ use std::sync::OnceLock;
 
 use hyscribe_phpser::{Key, Value, json_decode};
 
-use crate::fields::{Properties, fields_for_response, is_field_included, item_response, links_wanted};
+use crate::fields::{
+    Properties, fields_for_response, is_field_included, item_response, links_wanted,
+};
 use crate::request::{Arg, Params, Sanitize, arg, typed};
 use crate::response::{Response, RestError, list, pages_linked};
 use crate::schema::{Refusal, sanitize_value_from_schema, validate_value_from_schema};
@@ -134,7 +136,10 @@ pub(crate) fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
     match regex {
         CATEGORIES => endpoint(collection_args(), categories),
         CATEGORY => endpoint(
-            vec![arg("slug", r#"{"type":"string"}"#, false, Sanitize::Schema), context_arg()],
+            vec![
+                arg("slug", r#"{"type":"string"}"#, false, Sanitize::Schema),
+                context_arg(),
+            ],
             category,
         ),
         ABILITIES => {
@@ -161,7 +166,10 @@ fn filter_args() -> Vec<Arg> {
         arg("category", r#"{"type":"string"}"#, true, Sanitize::Key),
         arg("namespace", r#"{"type":"string"}"#, true, Sanitize::Key),
         typed("meta", &meta),
-        typed("has_required_capabilities", r#"{"type":"boolean","default":false}"#),
+        typed(
+            "has_required_capabilities",
+            r#"{"type":"boolean","default":false}"#,
+        ),
     ]
 }
 
@@ -181,9 +189,9 @@ fn page_of(
     prepare: fn(&Context, &Params, &Value) -> Response,
 ) -> Response {
     let number = |key: &str, default: u64| {
-        params
-            .get(key)
-            .map_or(default, |value| u64::try_from(value.to_int()).unwrap_or(default))
+        params.get(key).map_or(default, |value| {
+            u64::try_from(value.to_int()).unwrap_or(default)
+        })
     };
     let (page, per_page) = (number("page", 1), number("per_page", 50).max(1));
     let total = items.len() as u64;
@@ -204,15 +212,29 @@ fn page_of(
     // The page before is the one numbered under it, whatever the pages.
     let prev = i64::try_from(page.saturating_sub(1)).unwrap_or(i64::MAX);
     let query = (total, pages, i64::try_from(page).unwrap_or(i64::MAX));
-    pages_linked(&mut response, query, prev, &params.get, &context.rest_url(route));
+    pages_linked(
+        &mut response,
+        query,
+        prev,
+        &params.get,
+        &context.rest_url(route),
+    );
     response.totals_as_strings();
     response
 }
 
 /// `get_items()` of the categories.
 fn categories(context: &Context, params: &Params) -> Result<Response, RestError> {
-    let items = registered("categories").iter().map(|(_, item)| item).collect();
-    Ok(page_of(context, params, (CATEGORIES_ROUTE, items), prepare_category))
+    let items = registered("categories")
+        .iter()
+        .map(|(_, item)| item)
+        .collect();
+    Ok(page_of(
+        context,
+        params,
+        (CATEGORIES_ROUTE, items),
+        prepare_category,
+    ))
 }
 
 const CATEGORIES_ROUTE: &str = "/wp-abilities/v1/categories";
@@ -247,7 +269,11 @@ fn prepare_category(context: &Context, params: &Params, category: &Value) -> Res
     let shown = included(&wanted, CATEGORY_PROPERTIES);
     let mut response = item_response(&fields, &shown, CATEGORY_PROPERTIES, &params.context());
     if links_wanted(&wanted) {
-        crate::self_link(context, &mut response, &format!("{CATEGORIES_ROUTE}/{slug}"));
+        crate::self_link(
+            context,
+            &mut response,
+            &format!("{CATEGORIES_ROUTE}/{slug}"),
+        );
         response.add_link("collection", context.rest_url(CATEGORIES_ROUTE));
         response.add_link(
             "abilities",
@@ -284,7 +310,9 @@ fn matching(context: &Context, params: &Params) -> Vec<&'static Value> {
         .cloned()
         .collect();
     conditions.push((Key::String(b"show_in_rest".to_vec()), Value::Bool(true)));
-    let capable = params.get("has_required_capabilities").is_some_and(|value| !value.is_empty());
+    let capable = params
+        .get("has_required_capabilities")
+        .is_some_and(|value| !value.is_empty());
     let prefix = {
         let trimmed = namespace.strip_suffix(b"/").unwrap_or(&namespace);
         [trimmed, b"/"].concat()
@@ -311,7 +339,12 @@ fn required(ability: &Value) -> Vec<String> {
 /// `get_items()` of the abilities.
 fn abilities(context: &Context, params: &Params) -> Result<Response, RestError> {
     let items = matching(context, params);
-    Ok(page_of(context, params, (ABILITIES_ROUTE, items), prepare_ability))
+    Ok(page_of(
+        context,
+        params,
+        (ABILITIES_ROUTE, items),
+        prepare_ability,
+    ))
 }
 
 /// `get_item()` of the abilities.
@@ -334,9 +367,15 @@ fn prepare_ability(context: &Context, params: &Params, ability: &Value) -> Respo
         ("label", &|| field(ability, "label")),
         ("description", &|| field(ability, "description")),
         ("category", &|| field(ability, "category")),
-        ("required_capabilities", &|| field(ability, "required_capabilities")),
-        ("input_schema", &|| objects(field(ability, "client_input_schema"))),
-        ("output_schema", &|| objects(field(ability, "client_output_schema"))),
+        ("required_capabilities", &|| {
+            field(ability, "required_capabilities")
+        }),
+        ("input_schema", &|| {
+            objects(field(ability, "client_input_schema"))
+        }),
+        ("output_schema", &|| {
+            objects(field(ability, "client_output_schema"))
+        }),
         ("meta", &|| field(ability, "meta")),
     ];
     let shown = included(&wanted, ABILITY_PROPERTIES);
@@ -344,7 +383,10 @@ fn prepare_ability(context: &Context, params: &Params, ability: &Value) -> Respo
     if links_wanted(&wanted) {
         crate::self_link(context, &mut response, &format!("{ABILITIES_ROUTE}/{name}"));
         response.add_link("collection", context.rest_url(ABILITIES_ROUTE));
-        response.add_link("wp:action-run", context.rest_url(&format!("{ABILITIES_ROUTE}/{name}/run")));
+        response.add_link(
+            "wp:action-run",
+            context.rest_url(&format!("{ABILITIES_ROUTE}/{name}/run")),
+        );
     }
     response
 }
@@ -367,7 +409,9 @@ fn objects(schema: Value) -> Value {
         return schema;
     };
     let object_typed = |entries: &[(Key, Value)]| {
-        let ty = entries.iter().find(|(key, _)| *key == Key::String(b"type".to_vec()));
+        let ty = entries
+            .iter()
+            .find(|(key, _)| *key == Key::String(b"type".to_vec()));
         matches!(ty, Some((_, ty)) if ty.to_php_string() == b"object")
     };
     let typed = object_typed(&entries);
@@ -402,10 +446,10 @@ fn prepare_input(ability: &Value, input: Value) -> Result<Value, RestError> {
     let name = field_text(ability, "name");
     let schema = field(ability, "input_schema");
     let mut input = input;
-    if input == Value::Null {
-        if let Some(default) = schema.get_str("default") {
-            input = default.clone();
-        }
+    if input == Value::Null
+        && let Some(default) = schema.get_str("default")
+    {
+        input = default.clone();
     }
     let reason = |refusal: Refusal| match refusal.0 {
         Some(error) => invalid_input(&name, &error.message),
@@ -419,17 +463,19 @@ fn prepare_input(ability: &Value, input: Value) -> Result<Value, RestError> {
             "Ability \"{}\" does not define an input schema required to validate the provided input.",
             String::from_utf8_lossy(&name)
         );
-        return Err(RestError::status("ability_missing_input_schema", &message, 400));
+        return Err(RestError::status(
+            "ability_missing_input_schema",
+            &message,
+            400,
+        ));
     }
     validate_value_from_schema(&input, &schema, "input").map_err(reason)?;
     if input == Value::Null {
         return Ok(input);
     }
-    let sanitized = sanitize_value_from_schema(&input, &schema, "input")
-        .map_err(reason)?;
+    let sanitized = sanitize_value_from_schema(&input, &schema, "input").map_err(reason)?;
     if sanitized != input {
-        validate_value_from_schema(&sanitized, &schema, "input")
-            .map_err(reason)?;
+        validate_value_from_schema(&sanitized, &schema, "input").map_err(reason)?;
     }
     Ok(sanitized)
 }
@@ -452,18 +498,32 @@ fn request_input(params: &Params) -> Value {
 
 /// `validate_request_method()`.
 fn method_permission(method: &str, annotations: &Value) -> Result<(), RestError> {
-    let set = |key: &str| annotations.get_str(key).is_some_and(|value| !value.is_empty());
+    let set = |key: &str| {
+        annotations
+            .get_str(key)
+            .is_some_and(|value| !value.is_empty())
+    };
     let (expected, message) = if set("readonly") {
         ("GET", "Read-only abilities require GET method.")
     } else if set("destructive") && set("idempotent") {
-        ("DELETE", "Abilities that perform destructive actions require DELETE method.")
+        (
+            "DELETE",
+            "Abilities that perform destructive actions require DELETE method.",
+        )
     } else {
-        ("POST", "Abilities that perform updates require POST method.")
+        (
+            "POST",
+            "Abilities that perform updates require POST method.",
+        )
     };
     if expected == method {
         Ok(())
     } else {
-        Err(RestError::status("rest_ability_invalid_method", message, 405))
+        Err(RestError::status(
+            "rest_ability_invalid_method",
+            message,
+            405,
+        ))
     }
 }
 
@@ -499,7 +559,11 @@ fn run(context: &Context, params: &Params) -> Result<Response, RestError> {
             "Ability \"{}\" does not have necessary permission.",
             String::from_utf8_lossy(&field_text(found, "name"))
         );
-        return Err(RestError::status("ability_invalid_permissions", &message, 500));
+        return Err(RestError::status(
+            "ability_invalid_permissions",
+            &message,
+            500,
+        ));
     }
     let result = core::execute(context, &field_text(found, "name"), &input)?;
     let schema = field(found, "output_schema");
@@ -527,7 +591,9 @@ pub(crate) fn prepared(value: Value, schema: &Value) -> Value {
     }
     if has(b"object") && (!has(b"array") || !is_list) {
         let properties = schema.get_str("properties");
-        let additional = schema.get_str("additionalProperties").filter(|v| matches!(v, Value::Array(_)));
+        let additional = schema
+            .get_str("additionalProperties")
+            .filter(|v| matches!(v, Value::Array(_)));
         let entries = entries
             .into_iter()
             .map(|(key, item)| {
@@ -544,10 +610,15 @@ pub(crate) fn prepared(value: Value, schema: &Value) -> Value {
             .collect();
         return Value::Array(entries);
     }
-    if has(b"array") {
-        if let Some(items @ Value::Array(_)) = schema.get_str("items") {
-            return Value::Array(entries.into_iter().map(|(key, item)| (key, prepared(item, items))).collect());
-        }
+    if has(b"array")
+        && let Some(items @ Value::Array(_)) = schema.get_str("items")
+    {
+        return Value::Array(
+            entries
+                .into_iter()
+                .map(|(key, item)| (key, prepared(item, items)))
+                .collect(),
+        );
     }
     Value::Array(entries)
 }

@@ -50,7 +50,8 @@ const PART_FORM: &str = r#"{"layout":{"type":"panel"},"fields":[{"id":"last_edit
 
 const TEMPLATE_VIEW: &str = r#"{"type":"grid","perPage":20,"sort":{"field":"title","direction":"asc"},"titleField":"title","descriptionField":"description","mediaField":"preview","fields":["author"],"filters":[],"showMedia":true}"#;
 
-const TEMPLATE_LAYOUTS: &str = r#"{"table":{"showMedia":false},"grid":{"showMedia":true},"list":{"showMedia":false}}"#;
+const TEMPLATE_LAYOUTS: &str =
+    r#"{"table":{"showMedia":false},"grid":{"showMedia":true},"list":{"showMedia":false}}"#;
 
 const TEMPLATE_FORM: &str = r#"{"layout":{"type":"panel"},"fields":[{"id":"description","layout":{"type":"panel","labelPosition":"top","showPlaceholderIfEmpty":true}},{"id":"description_readonly","layout":{"type":"regular","labelPosition":"none"}},{"id":"reading_settings","layout":{"type":"regular","labelPosition":"none"}},{"id":"last_edited_date","layout":{"type":"panel","labelPosition":"none"}},"revisions","posts_page_title","posts_per_page","default_comment_status"]}"#;
 
@@ -81,7 +82,14 @@ pub(crate) fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
     if regex != ROUTE {
         return None;
     }
-    let required = |name| arg(name, r#"{"type":"string","required":true}"#, true, Sanitize::Schema);
+    let required = |name| {
+        arg(
+            name,
+            r#"{"type":"string","required":true}"#,
+            true,
+            Sanitize::Schema,
+        )
+    };
     let args: Vec<Arg> = vec![required("kind"), required("name")];
     Some(vec![Endpoint {
         args,
@@ -93,12 +101,19 @@ pub(crate) fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
 fn permission(context: &Context, params: &Params) -> Result<(), RestError> {
     let Some(cap) = capability(&params.text("kind"), &params.text("name")) else {
         let message = "Invalid entity kind or name.";
-        return Err(RestError::status("rest_view_config_invalid_entity", message, 404));
+        return Err(RestError::status(
+            "rest_view_config_invalid_entity",
+            message,
+            404,
+        ));
     };
     if context.can(&cap) {
         return Ok(());
     }
-    Err(context.forbidden("rest_cannot_read", "Sorry, you are not allowed to read view config."))
+    Err(context.forbidden(
+        "rest_cannot_read",
+        "Sorry, you are not allowed to read view config.",
+    ))
 }
 
 fn json(source: &str) -> Value {
@@ -144,8 +159,12 @@ struct Config {
 fn config(context: &Context, kind: &[u8], name: &str) -> Result<Config, RestError> {
     let mut all_items = "All items".to_string();
     if kind == b"postType" {
-        let labels = crate::types::post_type(name).and_then(|fields| fields.get_path(&["labels", "all_items"]));
-        if let Some(label) = labels.and_then(Value::as_bytes).filter(|label| !label.is_empty()) {
+        let labels = crate::types::post_type(name)
+            .and_then(|fields| fields.get_path(&["labels", "all_items"]));
+        if let Some(label) = labels
+            .and_then(Value::as_bytes)
+            .filter(|label| !label.is_empty())
+        {
             all_items = String::from_utf8_lossy(label).into_owned();
         }
     }
@@ -153,7 +172,11 @@ fn config(context: &Context, kind: &[u8], name: &str) -> Result<Config, RestErro
         default_view: json(DEFAULT_VIEW),
         default_layouts: json(DEFAULT_LAYOUTS),
         view_list: vec![view(all_items, "all", None)],
-        form: if kind == b"postType" { json(POST_TYPE_FORM) } else { Value::Array(Vec::new()) },
+        form: if kind == b"postType" {
+            json(POST_TYPE_FORM)
+        } else {
+            Value::Array(Vec::new())
+        },
     };
     match (kind, name) {
         (b"postType", "page") => page(&mut config),
@@ -180,7 +203,9 @@ fn page(config: &mut Config) {
         pair("layout", json(r#"{"styles":{"author":{"align":"start"}}}"#)),
         pair("filters", locked("status", "isAny", "trash")),
     ];
-    config.view_list.push(view("Trash", "trash", Some(Value::Array(trash.to_vec()))));
+    config
+        .view_list
+        .push(view("Trash", "trash", Some(Value::Array(trash.to_vec()))));
 }
 
 /// `_wp_get_entity_view_config_posttype_wp_block()`.
@@ -188,7 +213,10 @@ fn pattern(context: &Context, config: &mut Config) {
     config.default_view = json(BLOCK_VIEW);
     config.default_layouts = json(BLOCK_LAYOUTS);
     config.form = json(BLOCK_FORM);
-    config.view_list = vec![view("All patterns", "all-patterns", None), view("Site patterns", "my-patterns", None)];
+    config.view_list = vec![
+        view("All patterns", "all-patterns", None),
+        view("Site patterns", "my-patterns", None),
+    ];
     let mut categories: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     // `$categories[ $name ] = $label`: a repeated name keeps its place.
     fn put(categories: &mut Vec<(Vec<u8>, Vec<u8>)>, slug: Vec<u8>, label: Vec<u8>) {
@@ -201,7 +229,11 @@ fn pattern(context: &Context, config: &mut Config) {
         put(&mut categories, slug, label);
     }
     if !categories.iter().any(|(slug, _)| slug == b"uncategorized") {
-        put(&mut categories, b"uncategorized".to_vec(), b"Uncategorized".to_vec());
+        put(
+            &mut categories,
+            b"uncategorized".to_vec(),
+            b"Uncategorized".to_vec(),
+        );
     }
     let user = TermQuery {
         taxonomy: "wp_pattern_category".into(),
@@ -212,9 +244,11 @@ fn pattern(context: &Context, config: &mut Config) {
         put(&mut categories, term.slug, term.name);
     }
     categories.sort_by(|a, b| strnatcasecmp(&a.1, &b.1));
-    config
-        .view_list
-        .extend(categories.into_iter().map(|(slug, label)| view(label, slug, None)));
+    config.view_list.extend(
+        categories
+            .into_iter()
+            .map(|(slug, label)| view(label, slug, None)),
+    );
 }
 
 /// `_wp_get_entity_view_config_posttype_wp_template_part()`.
@@ -252,7 +286,11 @@ fn template(context: &Context, config: &mut Config) -> Result<(), RestError> {
             continue;
         }
         let shown = String::from_utf8_lossy(&author).into_owned();
-        let entry = view(author.clone(), author.clone(), Some(locked_filter("author", "is", &shown)));
+        let entry = view(
+            author.clone(),
+            author.clone(),
+            Some(locked_filter("author", "is", &shown)),
+        );
         seen.push(author);
         if source == "user" {
             users.push(entry);
@@ -301,7 +339,10 @@ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
         ("name", text(name)),
         ("version", Value::Int(VERSION)),
         ("default_view", objects(found.default_view, "default_view")),
-        ("default_layouts", objects(found.default_layouts, "default_layouts")),
+        (
+            "default_layouts",
+            objects(found.default_layouts, "default_layouts"),
+        ),
         ("view_list", objects(list(found.view_list), "view_list")),
         ("form", objects(found.form, "form")),
     ]);

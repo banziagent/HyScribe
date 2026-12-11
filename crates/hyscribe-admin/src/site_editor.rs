@@ -179,12 +179,18 @@ fn page_of(path: &[u8]) -> Option<i64> {
 /// from its first segment (`_wp_add_entity_preload_paths()`).
 fn screen_post_types(query: &str) -> &'static [&'static str] {
     let args = query_strings(query).unwrap_or_default();
-    let screen = args.iter().find(|(key, _)| key == "p").map(|(_, value)| value);
-    let screen = screen.map(|screen| {
-        sanitize_text_field(&stripslashes(screen.as_bytes()))
-    });
+    let screen = args
+        .iter()
+        .find(|(key, _)| key == "p")
+        .map(|(_, value)| value);
+    let screen = screen.map(|screen| sanitize_text_field(&stripslashes(screen.as_bytes())));
     let screen = String::from_utf8_lossy(&screen.unwrap_or_default()).into_owned();
-    match screen.trim_matches('/').split('/').next().unwrap_or_default() {
+    match screen
+        .trim_matches('/')
+        .split('/')
+        .next()
+        .unwrap_or_default()
+    {
         "page" => &["page"],
         "template" | "wp_template" => &["wp_template"],
         "pattern" => &["wp_block", "wp_template_part"],
@@ -247,7 +253,10 @@ pub fn preload_paths(
             paths.push(get("/wp/v2/templates/lookup?slug=home"));
         }
     }
-    let mut types: Vec<&str> = post.map(|post| post.post_type.as_str()).into_iter().collect();
+    let mut types: Vec<&str> = post
+        .map(|post| post.post_type.as_str())
+        .into_iter()
+        .collect();
     for screen in screen_post_types(query) {
         if !types.contains(screen) {
             types.push(screen);

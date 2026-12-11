@@ -11,10 +11,10 @@ use hyscribe_render::date::{format_unix, strtotime};
 use hyscribe_render::formatting::is_email;
 
 use super::{data, field, field_text, object_of};
+use crate::Context;
 use crate::response::{RestError, int, list, object, text};
 use crate::schema::{sanitize_value_from_schema, validate_value_from_schema};
 use crate::users::{avatar_urls, meta_value, user_locale, user_roles};
-use crate::Context;
 
 const VERSION: &str = include_str!("../../../../wordpress/VERSION");
 
@@ -170,7 +170,10 @@ fn settings(context: &Context, input: &Value) -> Value {
         .unwrap_or_default();
     let fields = strings(member(input, "fields"));
     let mut result = Vec::new();
-    let exposed = data().get_str("settings").and_then(Value::as_array).unwrap_or_default();
+    let exposed = data()
+        .get_str("settings")
+        .and_then(Value::as_array)
+        .unwrap_or_default();
     for (name, setting) in exposed {
         let name = name.to_php_string();
         if !group.is_empty() && field_text(setting, "group") != group {
@@ -228,7 +231,11 @@ fn users_permission(context: &Context, input: &Value) -> bool {
         return false;
     }
     let where_ = member(input, "where");
-    let filled = |name: &str| where_.and_then(|w| member(w, name)).is_some_and(|v| !v.is_empty());
+    let filled = |name: &str| {
+        where_
+            .and_then(|w| member(w, name))
+            .is_some_and(|v| !v.is_empty())
+    };
     !(filled("roles") || filled("usernames")) || context.can("list_users")
 }
 
@@ -241,7 +248,6 @@ fn invalid_filter(param: &str, message: &str) -> RestError {
     ]);
     error
 }
-
 
 /// `rest_is_field_included()` of a path in the requested fields.
 fn included(path: &str, fields: &[Vec<u8>]) -> bool {
@@ -263,7 +269,10 @@ fn users_query(context: &Context, input: &Value) -> Result<Value, RestError> {
     let empty = Value::Array(Vec::new());
     let where_ = member(input, "where").unwrap_or(&empty);
     let pagination = member(input, "pagination").unwrap_or(&empty);
-    let page = member(pagination, "page").and_then(int_of).filter(|page| *page >= 1).unwrap_or(1);
+    let page = member(pagination, "page")
+        .and_then(int_of)
+        .filter(|page| *page >= 1)
+        .unwrap_or(1);
     let mut query = UserQuery {
         caps_key: format!("{}capabilities", context.site.table_prefix()),
         order: (UserOrder::Login, false),
@@ -284,15 +293,24 @@ fn users_query(context: &Context, input: &Value) -> Result<Value, RestError> {
         }
         let ids = unique;
         if ids.is_empty() {
-            return Err(invalid_filter("where[ids]", "The ids filter must list one or more valid values."));
+            return Err(invalid_filter(
+                "where[ids]",
+                "The ids filter must list one or more valid values.",
+            ));
         }
         query.include = ids;
         listed = true;
     }
     if let Some(slugs) = member(where_, "slugs") {
-        let slugs: Vec<Vec<u8>> = strings(Some(slugs)).into_iter().filter(|slug| !slug.is_empty()).collect();
+        let slugs: Vec<Vec<u8>> = strings(Some(slugs))
+            .into_iter()
+            .filter(|slug| !slug.is_empty())
+            .collect();
         if slugs.is_empty() {
-            return Err(invalid_filter("where[slugs]", "The slugs filter must list one or more valid values."));
+            return Err(invalid_filter(
+                "where[slugs]",
+                "The slugs filter must list one or more valid values.",
+            ));
         }
         query.nicenames = slugs;
         listed = true;
@@ -309,7 +327,10 @@ fn users_query(context: &Context, input: &Value) -> Result<Value, RestError> {
             .map(|role| String::from_utf8_lossy(&role).into_owned())
             .collect();
         if roles.is_empty() {
-            return Err(invalid_filter("where[roles]", "The roles filter must list one or more role names."));
+            return Err(invalid_filter(
+                "where[roles]",
+                "The roles filter must list one or more role names.",
+            ));
         }
         if !context.can("list_users") {
             let message = "Sorry, you are not allowed to filter users by role.";
@@ -394,7 +415,12 @@ fn format_user(context: &Context, user: &hyscribe_model::User, fields: &[Vec<u8>
         put("slug", text(user.nicename.clone()));
     }
     if wanted("avatar_urls") && crate::comments::shows_avatars(context) {
-        let urls = avatar_urls(context, &user.email, &hyscribe_render::user_name(user), true);
+        let urls = avatar_urls(
+            context,
+            &user.email,
+            &hyscribe_render::user_name(user),
+            true,
+        );
         put("avatar_urls", urls);
     }
     if sensitive {
@@ -403,7 +429,14 @@ fn format_user(context: &Context, user: &hyscribe_model::User, fields: &[Vec<u8>
         }
         if wanted("email") {
             let valid = is_email(&user.email);
-            put("email", if valid { text(user.email.clone()) } else { Value::Null });
+            put(
+                "email",
+                if valid {
+                    text(user.email.clone())
+                } else {
+                    Value::Null
+                },
+            );
         }
         if wanted("first_name") {
             put("first_name", text(user.first_name.clone()));
@@ -420,7 +453,10 @@ fn format_user(context: &Context, user: &hyscribe_model::User, fields: &[Vec<u8>
         let date = context.site.user_registered(user.id);
         let unix = strtotime(&date);
         let mut registered = Vec::new();
-        for (name, zone) in [("site", context.zone()), ("gmt", hyscribe_render::date::Zone::Utc)] {
+        for (name, zone) in [
+            ("site", context.zone()),
+            ("gmt", hyscribe_render::date::Zone::Utc),
+        ] {
             if wanted(&format!("registered.{name}")) {
                 let shown = unix.map_or(Value::Null, |unix| text(format_unix("c", unix, zone)));
                 registered.push((key(name), shown));
@@ -448,7 +484,9 @@ fn content_permission(context: &Context, input: &Value) -> Result<bool, RestErro
         return Ok(true);
     }
     // The post types shown to abilities: `post` and `page`.
-    let kind = member(where_, "type").and_then(Value::as_bytes).unwrap_or_default();
+    let kind = member(where_, "type")
+        .and_then(Value::as_bytes)
+        .unwrap_or_default();
     if !matches!(kind, b"post" | b"page") {
         return Ok(false);
     }
@@ -466,7 +504,7 @@ fn content_permission(context: &Context, input: &Value) -> Result<bool, RestErro
     } else {
         statuses
     };
-    Ok(statuses.iter().all(|status| {
-        matches!(status.as_slice(), b"publish" | b"private") || context.can(&cap)
-    }))
+    Ok(statuses
+        .iter()
+        .all(|status| matches!(status.as_slice(), b"publish" | b"private") || context.can(&cap)))
 }

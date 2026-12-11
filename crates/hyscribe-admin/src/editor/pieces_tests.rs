@@ -367,9 +367,13 @@ fn a_draft_s_page() {
 /// A path 7.2 added to the block editor's preloads: the view config of the
 /// post type, its entity actions and its entity fields.
 pub(crate) fn is_entity_path(path: &str) -> bool {
-    ["/wp/v2/view-config?", "/wp/v2/entity-actions?", "/wp/v2/entity-fields?"]
-        .iter()
-        .any(|route| path.contains(route))
+    [
+        "/wp/v2/view-config?",
+        "/wp/v2/entity-actions?",
+        "/wp/v2/entity-fields?",
+    ]
+    .iter()
+    .any(|route| path.contains(route))
 }
 
 /// What 7.2's `edit-form-blocks.php` and the entity filters preload for a

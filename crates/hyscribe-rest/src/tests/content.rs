@@ -214,7 +214,10 @@ pub(crate) fn default_install_with(state: &str) -> Content {
     let mut dump = hyscribe_testkit::default_install(hyscribe_testkit::TEST_INSTALL).unwrap();
     let added = Dump::parse(state.as_bytes()).unwrap();
     // The state's options replace the install's, as its `DELETE` does.
-    let names: Vec<String> = added.table("wp_options").map(|row| string(&row[1])).collect();
+    let names: Vec<String> = added
+        .table("wp_options")
+        .map(|row| string(&row[1]))
+        .collect();
     dump.rows
         .retain(|row| row.table != "wp_options" || !names.contains(&string(&row.values[1])));
     dump.rows.extend(added.rows);

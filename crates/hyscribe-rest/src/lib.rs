@@ -1045,7 +1045,7 @@ fn finish(
         response.header("Allow", &allowed.join(", "));
     }
     // A route served as returned (`data_processing` false) keeps its data.
-    if !response.is_error() && !abilities::serves_as_returned(&params.route) {
+    if !response.is_error() && !abilities::serves_as_returned(params.route) {
         response.data = fields::filter_fields(response.data, params);
     }
     response

@@ -64,7 +64,9 @@ fn a_nameless_page_s_lookup() {
         ..Post::default()
     };
     let paths = preload_paths(Some(&page), 4, "twentytwentyfive", "");
-    let lookup = paths.iter().find(|(_, path)| path.starts_with("/wp/v2/templates/lookup"));
+    let lookup = paths
+        .iter()
+        .find(|(_, path)| path.starts_with("/wp/v2/templates/lookup"));
     assert_eq!(
         lookup.map(|(_, path)| path.as_str()),
         Some("/wp/v2/templates/lookup?slug=page")

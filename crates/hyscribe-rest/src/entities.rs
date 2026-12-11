@@ -45,7 +45,11 @@ pub(crate) fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
     Some(vec![Endpoint {
         args,
         permission,
-        callback: Some(if regex == ACTIONS_ROUTE { actions } else { fields }),
+        callback: Some(if regex == ACTIONS_ROUTE {
+            actions
+        } else {
+            fields
+        }),
     }])
 }
 
@@ -84,12 +88,20 @@ fn permission(
 
 fn actions_permission(context: &Context, params: &Params) -> Result<(), RestError> {
     let cannot = "Sorry, you are not allowed to read the actions of this entity.";
-    permission(context, params, ("rest_entity_actions_invalid_entity", cannot))
+    permission(
+        context,
+        params,
+        ("rest_entity_actions_invalid_entity", cannot),
+    )
 }
 
 fn fields_permission(context: &Context, params: &Params) -> Result<(), RestError> {
     let cannot = "Sorry, you are not allowed to read the fields of this entity.";
-    permission(context, params, ("rest_entity_fields_invalid_entity", cannot))
+    permission(
+        context,
+        params,
+        ("rest_entity_fields_invalid_entity", cannot),
+    )
 }
 
 /// The registered ids, in order, of each script module of an entity.
@@ -149,9 +161,8 @@ fn format_elements(context: &Context) -> Value {
         }
     }
     formats.sort_by_key(|(_, label)| label.to_lowercase());
-    let element = |(value, label): (&str, &str)| {
-        object([("value", text(value)), ("label", text(label))])
-    };
+    let element =
+        |(value, label): (&str, &str)| object([("value", text(value)), ("label", text(label))]);
     crate::response::list(formats.into_iter().map(element).collect())
 }
 
@@ -185,14 +196,23 @@ fn core_actions(context: &Context, name: &str) -> Vec<(&'static str, String)> {
     let can_set_homepage = name == "page" && context.can("manage_options") && !front_page();
     let applies = [
         ("post_type_supports/view-post", crate::types::viewable(name)),
-        ("post_type_supports/view-post-revisions", supports(name, "revisions")),
-                (
+        (
+            "post_type_supports/view-post-revisions",
+            supports(name, "revisions"),
+        ),
+        (
             "wp_template_part/duplicate-template-part",
             name == "wp_template_part" && can_create && block_theme(context),
         ),
-        ("wp_block/duplicate-pattern", name == "wp_block" && can_create),
+        (
+            "wp_block/duplicate-pattern",
+            name == "wp_block" && can_create,
+        ),
         ("post_type_supports/rename-post", supports(name, "title")),
-        ("post_type_supports/order-pages", supports(name, "page-attributes")),
+        (
+            "post_type_supports/order-pages",
+            supports(name, "page-attributes"),
+        ),
         ("wp_block/export-pattern", name == "wp_block"),
         ("post_type_supports/restore", true),
         ("post_type_supports/reset-post", true),
@@ -278,18 +298,30 @@ impl Registry {
         for (_, definition) in field_definitions(collection) {
             let id = id_of(definition);
             if only.is_none_or(|only| only.contains(&id)) {
-                self.0.push(Field { module, definition: definition.clone(), updates: Vec::new() });
+                self.0.push(Field {
+                    module,
+                    definition: definition.clone(),
+                    updates: Vec::new(),
+                });
             }
         }
     }
 
     fn unregister(&mut self, ids: Option<&[&str]>) {
-        self.0.retain(|field| ids.is_some_and(|ids| !ids.contains(&id_of(&field.definition).as_str())));
+        self.0.retain(|field| {
+            ids.is_some_and(|ids| !ids.contains(&id_of(&field.definition).as_str()))
+        });
     }
 
     fn update(&mut self, id: &str, key: &str, value: Value) {
-        for field in self.0.iter_mut().filter(|field| id_of(&field.definition) == id) {
-            field.updates.push((Key::String(key.as_bytes().to_vec()), value.clone()));
+        for field in self
+            .0
+            .iter_mut()
+            .filter(|field| id_of(&field.definition) == id)
+        {
+            field
+                .updates
+                .push((Key::String(key.as_bytes().to_vec()), value.clone()));
         }
     }
 }
@@ -306,9 +338,15 @@ fn default_fields(context: &Context, name: &str) -> Vec<String> {
         ("author", supports(name, "author")),
         ("comment_status", supports(name, "comments")),
         ("date", true),
-        ("discussion", supports(name, "comments") || supports(name, "trackbacks")),
+        (
+            "discussion",
+            supports(name, "comments") || supports(name, "trackbacks"),
+        ),
         ("excerpt", supports(name, "excerpt")),
-        ("featured_media", supports(name, "thumbnail") && theme_supports(context, "post-thumbnails")),
+        (
+            "featured_media",
+            supports(name, "thumbnail") && theme_supports(context, "post-thumbnails"),
+        ),
         ("format", supports(name, "post-formats") && formats),
         ("last_edited_date", true),
         ("notesCount", notes),
@@ -324,7 +362,11 @@ fn default_fields(context: &Context, name: &str) -> Vec<String> {
         ("template", true),
         ("title", supports(name, "title")),
     ];
-    applies.into_iter().filter(|(_, on)| *on).map(|(id, _)| id.into()).collect()
+    applies
+        .into_iter()
+        .filter(|(_, on)| *on)
+        .map(|(id, _)| id.into())
+        .collect()
 }
 
 /// The registry of a post type after `wp_register_core_field_collections()`.
@@ -334,7 +376,14 @@ fn post_type_registry(context: &Context, name: &str) -> Registry {
     let defaults = default_fields(context, name);
     // `date`, `password`, `publish_date`, `scheduled_date`, `status` and
     // `template` are for every type but the design ones.
-    let design_only = ["date", "password", "publish_date", "scheduled_date", "status", "template"];
+    let design_only = [
+        "date",
+        "password",
+        "publish_date",
+        "scheduled_date",
+        "status",
+        "template",
+    ];
     let wanted: Vec<String> = defaults
         .into_iter()
         .filter(|id| !(DESIGN.contains(&name) && design_only.contains(&id.as_str())))
@@ -347,12 +396,42 @@ fn post_type_registry(context: &Context, name: &str) -> Registry {
             registry.register("page", "page", None);
         }
         "wp_template" | "wp_template_part" => {
-            let drop = ["author", "date", "excerpt", "password", "post-content-info", "publish_date", "scheduled_date", "slug", "status", "template", "title"];
+            let drop = [
+                "author",
+                "date",
+                "excerpt",
+                "password",
+                "post-content-info",
+                "publish_date",
+                "scheduled_date",
+                "slug",
+                "status",
+                "template",
+                "title",
+            ];
             registry.unregister(Some(&drop));
-            registry.register(if name == "wp_template" { "wp_template" } else { "wp_template_part" }, name, None);
+            registry.register(
+                if name == "wp_template" {
+                    "wp_template"
+                } else {
+                    "wp_template_part"
+                },
+                name,
+                None,
+            );
         }
         "wp_block" => {
-            let drop = ["date", "excerpt", "password", "publish_date", "scheduled_date", "slug", "status", "template", "title"];
+            let drop = [
+                "date",
+                "excerpt",
+                "password",
+                "publish_date",
+                "scheduled_date",
+                "slug",
+                "status",
+                "template",
+                "title",
+            ];
             registry.unregister(Some(&drop));
             registry.register("wp_block", "wp_block", None);
             if supports(name, "author") {
@@ -364,12 +443,25 @@ fn post_type_registry(context: &Context, name: &str) -> Registry {
             registry.register("attachment", "attachment", None);
         }
         "wp_navigation" => {
-            let drop = ["date", "password", "post-content-info", "publish_date", "scheduled_date", "slug", "status", "template"];
+            let drop = [
+                "date",
+                "password",
+                "post-content-info",
+                "publish_date",
+                "scheduled_date",
+                "slug",
+                "status",
+                "template",
+            ];
             registry.unregister(Some(&drop));
         }
         _ => {}
     }
-    for field in registry.0.iter_mut().filter(|field| id_of(&field.definition) == "format") {
+    for field in registry
+        .0
+        .iter_mut()
+        .filter(|field| id_of(&field.definition) == "format")
+    {
         let mut entries = list(&field.definition).to_vec();
         for (key, value) in &mut entries {
             if key.to_php_string() == b"elements" {
@@ -396,7 +488,11 @@ fn fields(context: &Context, params: &Params) -> Result<Response, RestError> {
     let mut modules = Modules::new();
     let mut found = Vec::new();
     for field in &registry.0 {
-        let updated = if field.updates.is_empty() { Vec::new() } else { vec![text("core")] };
+        let updated = if field.updates.is_empty() {
+            Vec::new()
+        } else {
+            vec![text("core")]
+        };
         let origin = object([
             ("registeredBy", text("core")),
             ("updatedBy", crate::response::list(updated)),

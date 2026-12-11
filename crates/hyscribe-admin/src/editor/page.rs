@@ -82,7 +82,9 @@ pub fn preload_paths(
         get("/wp/v2/taxonomies?context=edit".into()),
         options(items_route(kind)),
         // `useViewConfig` asks for the form of the post type only.
-        get(format!("/wp/v2/view-config?kind=postType&name={kind}&_fields=form")),
+        get(format!(
+            "/wp/v2/view-config?kind=postType&name={kind}&_fields=form"
+        )),
         // `_wp_preload_entity_actions()` and `_wp_preload_entity_fields()`.
         get(format!("/wp/v2/entity-actions?kind=postType&name={kind}")),
         get(format!("/wp/v2/entity-fields?kind=postType&name={kind}")),
