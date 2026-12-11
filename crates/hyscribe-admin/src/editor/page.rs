@@ -18,7 +18,7 @@ use crate::page::{Extras, Page, Request, admin_page_with};
 use crate::posts::PostsSite;
 
 /// The fields of the REST index the editor's site entity reads, in its order.
-pub(crate) const INDEX_FIELDS: &str = "description,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front";
+pub(crate) const INDEX_FIELDS: &str = "description,generate_animated_image_subsizes,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front";
 
 /// `rest_get_route_for_post_type_items()` of the post types the page names.
 fn items_route(post_type: &str) -> &'static str {
@@ -53,7 +53,7 @@ pub fn preload_paths(
     let context = if edit_theme { "edit" } else { "view" };
     let get = |path: String| ("GET", path);
     let options = |path: &str| ("OPTIONS", path.to_string());
-    let mut paths = vec![
+    vec![
         get("/wp/v2/types?context=view".into()),
         get("/wp/v2/taxonomies?context=view".into()),
         get(format!("{route}?context=edit")),
@@ -81,15 +81,14 @@ pub fn preload_paths(
         get("/wp/v2/templates/lookup?slug=front-page".into()),
         get("/wp/v2/taxonomies?context=edit".into()),
         options(items_route(kind)),
-    ];
-    // Posts and pages support authors.
-    if post.author > 0 {
-        let author = post.author;
-        paths.push(get(format!(
-            "/wp/v2/users/{author}?context=view&_fields=id,name"
-        )));
-    }
-    paths
+        // `useViewConfig` asks for the form of the post type only.
+        get(format!(
+            "/wp/v2/view-config?kind=postType&name={kind}&_fields=form"
+        )),
+        // `_wp_preload_entity_actions()` and `_wp_preload_entity_fields()`.
+        get(format!("/wp/v2/entity-actions?kind=postType&name={kind}")),
+        get(format!("/wp/v2/entity-fields?kind=postType&name={kind}")),
+    ]
 }
 
 /// The answer to one preloaded request: `None` where it is not ported,

@@ -150,6 +150,9 @@ fn user_where(sql: &mut Sql, query: &UserQuery) {
     let nicenames = query.nicenames.iter();
     let nicenames = nicenames.map(|name| Bind::Text(String::from_utf8_lossy(name).into_owned()));
     within(sql, "user_nicename", false, nicenames.collect());
+    let logins = query.logins.iter();
+    let logins = logins.map(|name| Bind::Text(String::from_utf8_lossy(name).into_owned()));
+    within(sql, "user_login", false, logins.collect());
     if let Some(key) = &query.level_key {
         sql.push(
             " AND EXISTS (SELECT 1 FROM {prefix}usermeta l WHERE l.user_id = u.ID \
