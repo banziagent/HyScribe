@@ -43,7 +43,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Checked against PHP 7.2 on 93 new cases of `reference/interactivity/golden.php` and four pages of `reference/router-region/page-golden.sh`
 ## 2026-12-11: Notes in the trash follow WordPress 7.2
 
-- Trashing a note takes its approved reactions with it at any depth, and a top level note records the replying notes it took as `_wp_trash_meta_children`; restoring the note (`wp_untrash_comment()`) brings back each recorded reply that is still a note replying to it in the trash, while `wp_unspam_comment()` stays as it was
+- Trashing a note takes its approved reactions with it at any depth, and a top level note records the replying notes it took as `_wp_trash_meta_children`; restoring the note (`wp_untrash_comment()`) brings back each recorded reply that is still a note replying to it in the trash, while `wp_unspam_comment()` stays as it was; deleting a note deletes its reactions of every status, and the comment count of a post leaves notes and reactions out
 - The scratch database of the writing tests (`wordpress_saves`) is the 7.2 install `db.sh up` loads, the fixture the goldens are recorded on, in place of the upgraded 7.1.3 install; the write goldens of the posts, cron, comments and save hooks tests are re-recorded over it by `reference/writes/golden.sh` and `reference/save-hooks/golden.sh`
 
 ## 2026-12-11: The database upgrade to WordPress 7.2
