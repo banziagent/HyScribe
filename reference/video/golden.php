@@ -19,6 +19,10 @@ $videos = array(
 	'<figure class="wp-block-video"><video controls src="v.mp4" style="color:red"></video></figure>',
 	'<figure class="wp-block-video"><video style></video></figure>',
 	'<figure class="wp-block-video"><VIDEO src="v.mp4"></VIDEO></figure>',
+	'<figure class="wp-block-video"><video autoplay muted loop src="v.mp4"></video></figure>',
+	'<figure class="wp-block-video"><video controls autoplay="" src="v.mp4" style="color:red"></video></figure>',
+	'<figure class="wp-block-video"><VIDEO AUTOPLAY src="v.mp4"></VIDEO><video autoplay></video></figure>',
+	'<figure class="wp-block-video"><video src="v.mp4"></video><video autoplay></video></figure>',
 	'<figure class="wp-block-video"><p>no video</p><!-- <video --></figure>',
 );
 $ids    = array( '611', '1', '999999', '"611"', '0', '-611', '611.0', 'null' );

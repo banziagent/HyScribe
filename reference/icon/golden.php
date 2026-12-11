@@ -28,6 +28,13 @@ $markups = array(
 	'<!-- wp:icon {"icon":"core/arrow-down","rotation":"30","flipVertical":"yes"} /-->',
 	'<!-- wp:icon {"icon":"core/arrow-down","align":"center","className":"x y","anchor":"z","fontSize":"small"} /-->',
 );
+$markups[] = '<!-- wp:icon {"icon":"core/arrow-down","style":{"background":{"backgroundImage":{"url":"http://127.0.0.1:8081/i.png","source":"file"}}}} /-->';
+$markups[] = '<!-- wp:icon {"icon":"core/arrow-down","style":{"background":{"backgroundImage":{"url":"http://127.0.0.1:8081/i.png","source":"file"},"backgroundSize":"contain","backgroundRepeat":"no-repeat","backgroundAttachment":"fixed"}}} /-->';
+$markups[] = '<!-- wp:icon {"icon":"core/arrow-down","style":{"background":{"backgroundImage":{"url":"http://127.0.0.1:8081/i.png"},"backgroundSize":"contain","backgroundPosition":"10% 20%"}}} /-->';
+$markups[] = '<!-- wp:icon {"icon":"core/arrow-down","style":{"background":{"backgroundSize":"contain","gradient":"linear-gradient(red,blue)"}}} /-->';
+$markups[] = '<!-- wp:icon {"icon":"core/arrow-down","style":{"background":"x"}} /-->';
+$markups[] = '<!-- wp:icon {"icon":"core/arrow-down","style":{"shadow":"4px 4px 0 #000","dimensions":{"minWidth":"20px","minHeight":"2em","width":"30px"}}} /-->';
+$markups[] = '<!-- wp:icon {"icon":"core/arrow-down","style":{"shadow":"var:preset|shadow|natural"}} /-->';
 foreach ( glob( ABSPATH . WPINC . '/images/icon-library/*.svg' ) as $file ) {
 	$markups[] = '<!-- wp:icon {"icon":"core/' . basename( $file, '.svg' ) . '","ariaLabel":"L"} /-->';
 }

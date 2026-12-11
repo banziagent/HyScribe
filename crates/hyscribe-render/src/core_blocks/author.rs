@@ -23,7 +23,13 @@ fn supported(context: &Context<'_>) -> Option<Post> {
     authored(context).filter(|post| {
         matches!(
             post.post_type.as_str(),
-            "post" | "page" | "attachment" | "revision"
+            "post"
+                | "page"
+                | "attachment"
+                | "revision"
+                | "wp_block"
+                | "wp_template"
+                | "wp_template_part"
         )
     })
 }

@@ -24,11 +24,26 @@ pub(super) fn cover(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     let attribute = |name| block.attribute(name);
     let text = |name| attribute(name).map(Value::to_php_string);
     let truthy = |name| attribute(name).is_some_and(|v| !v.is_empty());
+    // An uploaded video background is saved with `autoplay`, which the view
+    // module stops for a visitor who prefers reduced motion. The directives
+    // are added here rather than in the saved markup.
+    if text("backgroundType").as_deref() == Some(b"video") {
+        return stop_background_video(content);
+    }
     let image_background = text("backgroundType").as_deref() == Some(b"image");
     if !image_background || attribute("useFeaturedImage") == Some(&Value::Bool(false)) {
         return content.to_vec();
     }
-    let position = attribute("focalPoint").map(focal_position);
+    // Both axes must be numbers.
+    let position = attribute("focalPoint")
+        .filter(|point| {
+            ["x", "y"].iter().all(|axis| {
+                point
+                    .get_str(axis)
+                    .is_some_and(|value| *value != Value::Null && value.is_numeric())
+            })
+        })
+        .map(focal_position);
     // The global post, which a post template sets.
     let thumbnail = post_thumbnail_id(context.site, context.post_id);
     let image = if !(truthy("hasParallax") || truthy("isRepeated")) {
@@ -95,6 +110,21 @@ pub(super) fn cover(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
         .concat(),
         None => content.to_vec(),
     }
+}
+
+/// The view module of a cover with a video background.
+pub(super) const VIEW_MODULE: &str = "@wordpress/block-library/cover/view";
+
+/// The `<video>` of the cover's background with the directives that stop
+/// it, `callbacks.stopBackgroundVideo`.
+fn stop_background_video(content: &[u8]) -> Vec<u8> {
+    let mut tags = TagProcessor::new(content);
+    if !tags.next_tag(Some(b"VIDEO"), Some(b"wp-block-cover__video-background")) {
+        return content.to_vec();
+    }
+    tags.set_attribute(b"data-wp-interactive", b"core/cover");
+    tags.set_attribute(b"data-wp-init", b"callbacks.stopBackgroundVideo");
+    tags.get_updated_html().to_vec()
 }
 
 /// `/<div\b[^>]+wp-block-cover__inner-container[\s|"][^>]*>/U`: where the
