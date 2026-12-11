@@ -552,7 +552,7 @@ fn a_callback_that_does_not_answer_is_fatal() {
 #[test]
 fn arguments_are_checked_as_php_checks_them() {
     let args = format!(
-        r#"{{"a":{{"validate_callback":{VALID}}},"b":{{"type":"integer","sanitize_callback":false}},"c":{{"sanitize_callback":{VALID}}},"d":{{"type":"string","anyOf":[{{"type":"string"}}]}},"e":{{"type":"integer"}}}}"#
+        r#"{{"a":{{"validate_callback":{VALID}}},"b":{{"type":"integer","sanitize_callback":false}},"c":{{"sanitize_callback":{VALID}}},"d":{{"type":"string","pattern":"\\d"}},"e":{{"type":"integer"}}}}"#
     );
     let site = answering(test_extension, &args);
     let served = get(&site, "/?rest_route=/x/v1/y&a=no&b=x&c=bad&e=z");

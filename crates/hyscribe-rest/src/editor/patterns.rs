@@ -117,6 +117,24 @@ fn categories(context: &Context, params: &Params) -> Result<Response, RestError>
     Ok(Response::new(list(data), 200))
 }
 
+/// `WP_Block_Pattern_Categories_Registry::get_all_registered()`: the name
+/// and label of each category core and then the theme register.
+pub(crate) fn registered_categories(context: &Context) -> Vec<(Vec<u8>, Vec<u8>)> {
+    let theme = context.site.theme().registered("pattern_categories");
+    let bytes = |category: &Value, key: &str| {
+        category
+            .get_str(key)
+            .and_then(Value::as_bytes)
+            .unwrap_or_default()
+            .to_vec()
+    };
+    core("pattern_categories")
+        .iter()
+        .chain(theme)
+        .map(|(_, category)| (bytes(category, "name"), bytes(category, "label")))
+        .collect()
+}
+
 /// `migrate_pattern_categories()`: the old core categories renamed.
 pub(super) fn migrated(categories: &Value) -> Value {
     let Value::Array(items) = categories else {
