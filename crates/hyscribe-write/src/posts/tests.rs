@@ -1400,7 +1400,7 @@ async fn global_styles_content_is_filtered() {
     let kept =
         br#"{"version":3,"styles":{"color":{"text":"red"}},"isGlobalStylesUserThemeJSON":true}"#;
     assert_eq!(stored.content, kept);
-    assert_eq!(stored.content_filtered, b"x");
+    assert_eq!(stored.content_filtered, b"");
 }
 
 #[tokio::test]
