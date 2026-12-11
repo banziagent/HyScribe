@@ -1632,6 +1632,26 @@ fn is_processing_instruction(rest: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    /// A special atomic element the tree builder does not insert is no atom:
+    /// its contents are read as markup (WordPress 7.2).
+    #[test]
+    fn special_atomic_elements_the_builder_ignores_hold_markup() {
+        let names = |inserts: bool| {
+            let mut tags = TagProcessor::new(b"<style><b>x</b></style><i>");
+            tags.set_inserts_special_atomic_elements(inserts);
+            let mut seen = Vec::new();
+            while tags.next_token() {
+                seen.push(tags.token_start());
+            }
+            seen
+        };
+        assert_eq!(names(true), [Some(0), Some(23)]);
+        assert_eq!(
+            names(false),
+            [Some(0), Some(7), Some(10), Some(11), Some(15), Some(23)]
+        );
+    }
+
     /// Each token's start, and which count as comments.
     #[test]
     fn tokens_and_comments() {
