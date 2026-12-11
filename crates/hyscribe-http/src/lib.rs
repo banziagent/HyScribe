@@ -1222,7 +1222,7 @@ enum Outcome {
     /// The feed of the page's posts or of comments.
     Feed(Box<Page>, feed::Feed),
     Redirect(String),
-    /// A sitemap or its stylesheet.
+    /// A sitemap.
     Xml(Vec<u8>),
     /// `robots.txt`.
     Robots(Vec<u8>),

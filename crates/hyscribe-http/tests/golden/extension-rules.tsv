@@ -3,8 +3,6 @@
 ^index.php/wp-json/?$	index.php?rest_route=/
 ^index.php/wp-json/(.*)?	index.php?rest_route=/$matches[1]
 ^wp-sitemap\.xml$	index.php?sitemap=index
-^wp-sitemap\.xsl$	index.php?sitemap-stylesheet=sitemap
-^wp-sitemap-index\.xsl$	index.php?sitemap-stylesheet=index
 ^wp-sitemap-([a-z]+?)-([a-z\d_-]+?)-(\d+?)\.xml$	index.php?sitemap=$matches[1]&sitemap-subtype=$matches[2]&paged=$matches[3]
 ^wp-sitemap-([a-z]+?)-(\d+?)\.xml$	index.php?sitemap=$matches[1]&paged=$matches[2]
 ext-([a-z]+?)([0-9]+)?\.xml$	index.php?ext_map=$matches[1]&ext_n=$matches[2]

@@ -48,6 +48,16 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - `parse_blocks` follows the 7.2 parser built on `WP_Block_Processor`: a comment ends where an HTML parser ends it (`-->`, `--!>`, `<!-->`), a delimiter's JSON may be followed by form feed, attributes decode with invalid UTF-8 replaced by U+FFFD byte for byte, `"0"` between blocks is kept, and the blocks a document ends inside nest into one another. The size guard for unclosed blocks is gone with the quadratic copying it bounded
 - Excerpts remove footnote references with the tag processor and count the items of `core/list`
 - `wp_truncate_slug()` (once `_truncate_post_slug()`) cuts post, trashed and term slugs, so a long percent-encoded slug is cut on a character instead of being refused; a term slug takes its parent suffix and numeric suffix as 7.2's `wp_unique_term_slug()` does
+## 2026-12-11: WordPress 7.2 security, mail, uploads, feeds and sitemaps
+
+- Comment notifications isolate the author, email and URL fields as 7.2 does (a run of line breaks becomes one space) and send `Reply-To` only for a valid address; the application password created notice is built, with no caller until REST application password creation is ported
+- `wp_check_filetype_and_ext()` lets an `.mp3` name stand for an MP4 or 3GPP file with audio, and the two TrueType MIME types (`font/ttf`, `font/sfnt`) stand for each other
+- `wp_validate_user_request_key()` already matched 7.2; two oracle cases of an unknown request were added to the confirm action goldens
+- `NO_BACKSLASH_ESCAPES` was already stripped from the session modes the database layer sets, as 7.2 adds it to the modes `wpdb` removes
+- Add New Media, the Library in grid mode and the site editor send `Document-Isolation-Policy: isolate-and-credentialless` under 7.2's rules (client side media, Chromium 137 or later, `upload_files`); the site editor's own page is still served by PHP
+- Sitemaps lose their XSL: the two `.xsl` rewrite rules, the `sitemap-stylesheet` query var and the stylesheet line are gone
+- Feeds: the posts Atom feed prints `xml:lang` before `xmlns:thr`; excerpts remove footnote markers with the HTML tag processor and keep list items, as 7.2 does
+- Left: Theme Test Data hash goldens and the REST posts hash need a re-record on the 7.2 fixture, the admin email change notices, `/.well-known/change-password`, the `wp_feed_namespaces` filter and the Atom category scheme
 
 ## 2026-12-11: Operator test fixes
 

@@ -59,6 +59,11 @@ $cases = array(
 	array( "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>In group</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></div>\n<!-- /wp:group -->", '' ),
 	array( "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>In quote</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></blockquote>\n<!-- /wp:quote -->", '' ),
 	array( "<!-- wp:list-item -->\n<li>Alone</li>\n<!-- /wp:list-item -->", '' ),
+	array( $p( 'Order<sup class="fn" data-fn="a"><a id="x" href="#a">1</a></sup> kept<sup DATA-FN="b" CLASS="fn"><A HREF="#b" ID="b">22</A></SUP> here' ), '' ),
+	array( $p( 'Words<sup data-fn="a" class="fn">x<a href="#a" id="a">1</a></sup> and<sup data-fn="b" class="fn"><a href="#b" id="b">1</a>' ), '' ),
+	array( $p( 'Bare<sup data-fn class="fn"><a href="#" id="b">4</a></sup>, <sup data-fn="c" class="fn"><a href="#c">5</a></sup>, <sup data-fn="d" class="fn"> <!-- c --> <a href="#d" id="d">6</a></sup> and<sup data-fn="e" class="fn"><a href="#e" id="e">7 </a></sup> done' ), '' ),
+	array( "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>One</li>\n<!-- /wp:list-item --><!-- wp:list-item -->\n<li>Two<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Deep</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n" . $p( 'After' ), '' ),
+	array( "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>In group</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></div>\n<!-- /wp:group -->", '' ),
 );
 foreach ( $cases as $n => $case ) {
 	list( $content, $excerpt ) = $case;

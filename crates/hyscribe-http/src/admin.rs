@@ -1842,7 +1842,48 @@ fn screen(
         }
         _ => return None,
     };
-    Some(served(admin, answer))
+    let isolated = isolation_screen(admin, screen, query).filter(|isolated| {
+        let secure = Urls::site_url(admin).starts_with("https://");
+        let request = hyscribe_admin::isolation::Request {
+            client_side_media: hyscribe_admin::isolation::client_side_media(secure, origin),
+            user_agent: browser.user_agent,
+            can_upload: admin.can("upload_files"),
+            query,
+        };
+        hyscribe_admin::isolation::sends_header(*isolated, &request)
+    });
+    let mut response = served(admin, answer);
+    if isolated.is_some() {
+        response.headers_mut().insert(
+            header::HeaderName::from_static("document-isolation-policy"),
+            HeaderValue::from_static(hyscribe_admin::isolation::VALUE),
+        );
+    }
+    Some(response)
+}
+
+/// The screen of the three that WordPress 7.2 may isolate, if `screen` is
+/// one (`wp_set_up_cross_origin_isolation()`).
+fn isolation_screen(
+    admin: &Admin,
+    screen: &str,
+    query: &str,
+) -> Option<hyscribe_admin::isolation::Screen> {
+    use hyscribe_admin::isolation::Screen;
+    match screen {
+        "media-new" => Some(Screen::MediaNew),
+        "upload" => {
+            let args = LibraryArgs::parse(query)?;
+            let grid = hyscribe_admin::media::library_mode(admin, &args) == "grid";
+            Some(Screen::Library { grid })
+        }
+        // `admin.php` turns away a user the menu does not let in before the
+        // screen's `load-` action runs.
+        "site-editor" if admin.can("edit_theme_options") => Some(Screen::SiteEditor {
+            block_theme: hyscribe_admin::page::has_block_theme(admin),
+        }),
+        _ => None,
+    }
 }
 
 /// The response that serves a screen's answer.

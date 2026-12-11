@@ -194,11 +194,6 @@ pub(crate) fn rules(settings: &Settings) -> Vec<(String, String)> {
                 "index.php?rest_route=/$matches[1]",
             ),
             ("^wp-sitemap\\.xml$", "index.php?sitemap=index"),
-            ("^wp-sitemap\\.xsl$", "index.php?sitemap-stylesheet=sitemap"),
-            (
-                "^wp-sitemap-index\\.xsl$",
-                "index.php?sitemap-stylesheet=index",
-            ),
             (
                 "^wp-sitemap-([a-z]+?)-([a-z\\d_-]+?)-(\\d+?)\\.xml$",
                 "index.php?sitemap=$matches[1]&sitemap-subtype=$matches[2]&paged=$matches[3]",
@@ -551,7 +546,7 @@ pub(crate) async fn parse_request(
 }
 
 /// `WP::$public_query_vars`, with those core's `query_vars` filters add.
-const PUBLIC_QUERY_VARS: [&str; 51] = [
+const PUBLIC_QUERY_VARS: [&str; 50] = [
     "m",
     "p",
     "posts",
@@ -602,7 +597,6 @@ const PUBLIC_QUERY_VARS: [&str; 51] = [
     "rest_route",
     "sitemap",
     "sitemap-subtype",
-    "sitemap-stylesheet",
 ];
 
 /// Whether `name` is a public query var, which `WP::parse_request()` reads.
@@ -861,15 +855,15 @@ mod tests {
         let made = rules(&settings(&twice));
         let at = |regex: &str| made.iter().position(|(r, _)| r == regex);
         let query = |regex: &str| at(regex).and_then(|n| made.get(n)).map(|(_, q)| q.as_str());
-        assert_eq!(at("a$"), Some(9));
-        assert_eq!(at("b$"), Some(10));
+        assert_eq!(at("a$"), Some(7));
+        assert_eq!(at("b$"), Some(8));
         assert_eq!(query("a$"), Some("index.php?a=2"));
         assert_eq!(query("^wp-json/?$"), Some("index.php?rest_route=/"));
         assert_eq!(
             query("(.?.+?)/embed/?$"),
             Some("index.php?pagename=$matches[1]&embed=true")
         );
-        assert_eq!(made.len(), 96);
+        assert_eq!(made.len(), 94);
     }
 
     /// Every setup of `reference/rewrite/golden.sh`.
@@ -903,6 +897,6 @@ mod tests {
             ..Settings::default()
         });
         assert!(!under.iter().any(|(r, _)| r == "robots\\.txt$"));
-        assert_eq!(under.len(), 91);
+        assert_eq!(under.len(), 89);
     }
 }

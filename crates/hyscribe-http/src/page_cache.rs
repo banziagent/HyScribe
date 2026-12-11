@@ -21,7 +21,7 @@ pub(crate) struct Cacheable;
 
 /// The query vars that only select content; a request with any other
 /// argument is never cached.
-const QUERY_VARS: [&str; 27] = [
+const QUERY_VARS: [&str; 26] = [
     "p",
     "page_id",
     "cat",
@@ -48,7 +48,6 @@ const QUERY_VARS: [&str; 27] = [
     "embed",
     "sitemap",
     "sitemap-subtype",
-    "sitemap-stylesheet",
 ];
 
 /// The cookie name prefixes of logins (HyScribe's own and WordPress's), post

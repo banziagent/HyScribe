@@ -12,6 +12,7 @@ pub mod die;
 pub mod editor;
 pub mod extension_page;
 pub mod icons;
+pub mod isolation;
 pub mod list_table;
 pub mod login;
 mod look;

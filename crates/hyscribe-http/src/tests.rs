@@ -2601,12 +2601,10 @@ async fn sitemaps_and_robots_follow_blog_public() {
     Arc::make_mut(&mut hidden.options)
         .insert("siteurl".into(), b"http://127.0.0.1:8081/wp".to_vec());
     let hidden = Arc::new(hidden);
-    for uri in ["/?sitemap=index", "/?sitemap-stylesheet=index"] {
-        assert_eq!(
-            request(&hidden, "GET", uri).await.status,
-            StatusCode::NOT_FOUND
-        );
-    }
+    assert_eq!(
+        request(&hidden, "GET", "/?sitemap=index").await.status,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(
         request(&hidden, "GET", "/?robots=1").await.body,
         "User-agent: *\nDisallow: /wp/wp-admin/\nAllow: /wp/wp-admin/admin-ajax.php\n"

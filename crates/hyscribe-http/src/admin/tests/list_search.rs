@@ -10,7 +10,7 @@ use super::*;
 
 /// `wordpress_saves` loaded with the fixture, user 1 as `role` as
 /// `reference/admin-menu/as-role.php` makes them.
-async fn loaded(role: &str) {
+pub(super) async fn loaded(role: &str) {
     let db = hyscribe_config::Database {
         name: "wordpress_saves".into(),
         ..hyscribe_testkit::fixture_database()
@@ -44,7 +44,7 @@ fn unfooted(page: &str) -> String {
 }
 
 /// A recorded request under hs-admin's URLs, as the browser would send it.
-fn hs_uri(recorded: &str) -> String {
+pub(super) fn hs_uri(recorded: &str) -> String {
     let uri = hyscribe_testkit::hs_admin_page(&format!("/wp-admin/{recorded}"));
     uri.replace("%2Fwp-admin%2F", "%2Fhs-admin%2F")
         .replace(".php%3F", "%3F")
