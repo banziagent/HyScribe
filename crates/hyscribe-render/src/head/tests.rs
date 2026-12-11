@@ -743,6 +743,53 @@ fn script_module_data_needs_the_interactivity_api() {
     assert_ne!(data(&["@wordpress/interactivity"]), [] as [u8; 0]);
 }
 
+/// A page that loads the router (the query block's view imports it) prints
+/// its messages after the state, and the `@wordpress/a11y` module it imports
+/// brings its live regions into the footer; a page without them prints
+/// neither.
+#[test]
+fn the_router_brings_its_messages_and_the_a11y_regions() {
+    let registry = registered_modules("http://s.test");
+    let state = [(
+        hyscribe_phpser::Key::String(b"core/router".to_vec()),
+        Value::Array(vec![(
+            hyscribe_phpser::Key::String(b"url".to_vec()),
+            Value::String(b"http://s.test/".to_vec()),
+        )]),
+    )];
+    let queue = vec!["@wordpress/block-library/query/view".to_string()];
+    let data = Modules {
+        registry: &registry,
+        queue: &queue,
+    }
+    .data(&state);
+    let data = String::from_utf8(data).unwrap();
+    assert!(data.contains(r#"id="wp-script-module-data-@wordpress/interactivity""#));
+    assert!(
+        data.contains(
+            r#"{"i18n":{"loading":"Loading page, please wait.","loaded":"Page Loaded."}}"#
+        )
+    );
+    let plain = vec!["@wordpress/interactivity".to_string()];
+    let data = Modules {
+        registry: &registry,
+        queue: &plain,
+    }
+    .data(&state);
+    assert!(!String::from_utf8(data).unwrap().contains("i18n"));
+    let assets = |modules: Vec<String>| Assets {
+        modules,
+        ..Assets::default()
+    };
+    let regions = footer::a11y_container("http://s.test", &assets(queue));
+    assert!(
+        String::from_utf8(regions)
+            .unwrap()
+            .contains("a11y-speak-polite")
+    );
+    assert!(footer::a11y_container("http://s.test", &assets(plain)).is_empty());
+}
+
 /// Classic scripts' imports in the admin: each once, registered ones only.
 #[test]
 fn the_admin_import_map() {

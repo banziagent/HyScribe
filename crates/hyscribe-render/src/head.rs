@@ -43,6 +43,20 @@ pub(crate) const WP_VERSION: &str = include_str!("../../../wordpress/VERSION");
 const COMMON_SRC: &str = "/wp-includes/css/dist/block-library/common.min.css";
 
 /// `wp-img-auto-sizes-contain`'s inline CSS.
+/// The Interactivity API's router, a dynamic dependency of the query block's
+/// view.
+const ROUTER_MODULE: &str = "@wordpress/interactivity-router";
+
+/// The handle of the router's loading bar styles, which the first
+/// `data-wp-router-region` of a request enqueues.
+pub(crate) const ROUTER_STYLE: &str = "wp-interactivity-router-animations";
+
+/// `WP_Interactivity_API::get_router_animation_styles()`.
+const ROUTER_CSS: &str = include_str!("head/router-animations.css");
+
+/// `WP_Interactivity_API::print_router_markup()`, on `wp_footer`.
+const ROUTER_MARKUP: &str = include_str!("head/router-markup.html");
+
 const AUTO_SIZES_CSS: &str =
     "img:is([sizes=auto i],[sizes^=\"auto,\" i]){contain-intrinsic-size:3000px 1500px}";
 
@@ -85,6 +99,9 @@ pub struct Assets {
     pub(crate) scripts: Vec<String>,
     /// The Interactivity API's server state, by store namespace.
     pub(crate) state: Vec<(Key, Value)>,
+    /// A `data-wp-router-region` was processed, which adds the router's
+    /// markup to the footer: `has_processed_router_region`.
+    pub(crate) router_region: bool,
     /// The template was empty, so no skip link is enqueued.
     pub(crate) no_template: bool,
     /// The duotone presets' custom properties, added to the global styles.
@@ -897,6 +914,9 @@ fn trim_quotes(text: &[u8]) -> &[u8] {
 /// A style a rendered block enqueued, by its handle: a core block's
 /// stylesheet, or nothing for a block without one.
 fn block_style(handle: &str, siteurl: &str) -> Style {
+    if handle == ROUTER_STYLE {
+        return Style::inline(handle, ROUTER_CSS);
+    }
     // MediaElement's two stylesheets, linked: `wp_audio_shortcode()` and
     // `wp_video_shortcode()` enqueue them.
     match handle {
@@ -1499,11 +1519,12 @@ impl Modules<'_> {
 
     /// `print_script_module_data()`: the Interactivity API's server state,
     /// for a page that loads it; namespaces with an empty state are left
-    /// out.
+    /// out. The router, which a query block with enhanced pagination loads
+    /// on a client side navigation, brings its translated messages.
     fn data(&self, state: &[(Key, Value)]) -> Vec<u8> {
         let id = "@wordpress/interactivity";
-        let loaded = self.queue.iter().any(|q| q == id)
-            || self.dependencies(self.queue, false).iter().any(|d| d == id);
+        let loaded_ids = self.dependencies(self.queue, false);
+        let loaded = self.queue.iter().any(|q| q == id) || loaded_ids.iter().any(|d| d == id);
         let state: Vec<(Key, Value)> = state
             .iter()
             .filter(|(_, value)| !value.is_empty())
@@ -1513,6 +1534,26 @@ impl Modules<'_> {
             return Vec::new();
         }
         let data = Value::Array(vec![(Key::String(b"state".to_vec()), Value::Array(state))]);
+        let mut out = Self::data_tag(id, &data);
+        if loaded_ids.iter().any(|d| d == ROUTER_MODULE) {
+            let messages = Value::Array(vec![
+                (
+                    Key::String(b"loading".to_vec()),
+                    Value::String(b"Loading page, please wait.".to_vec()),
+                ),
+                (
+                    Key::String(b"loaded".to_vec()),
+                    Value::String(b"Page Loaded.".to_vec()),
+                ),
+            ]);
+            let data = Value::Array(vec![(Key::String(b"i18n".to_vec()), messages)]);
+            out.extend(Self::data_tag(ROUTER_MODULE, &data));
+        }
+        out
+    }
+
+    /// A module's data, as `print_script_module_data()` prints it.
+    fn data_tag(id: &str, data: &Value) -> Vec<u8> {
         tag(
             b"script",
             &[
@@ -1523,7 +1564,7 @@ impl Modules<'_> {
                 (b"type", Some(b"application/json")),
             ],
             Some(&inline_script(
-                &hyscribe_phpser::json_encode_script_data(&data).unwrap_or_default(),
+                &hyscribe_phpser::json_encode_script_data(data).unwrap_or_default(),
             )),
         )
     }

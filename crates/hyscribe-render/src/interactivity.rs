@@ -4,13 +4,14 @@
 //! `WP_Interactivity_API::process_directives()`, which runs on the markup
 //! of each root interactive block.
 //!
-//! The `interactive`, `context`, `bind`, `class`, `style`, `text` and `html`
-//! directives are processed, against the server state ported blocks
-//! register: the accordion's `isOpen`, derived from its item's context.
-//! `data-wp-html` renders only the token `wp_interactivity_as_dangerous_html()`
-//! returns, which nothing in HyScribe creates, so it always empties its
-//! element. `each` and `router-region` are not ported yet, so markup that
-//! mentions them is left as rendered.
+//! The `interactive`, `router-region`, `context`, `bind`, `class`, `style`,
+//! `text`, `html` and `each` directives are processed, against the server
+//! state ported blocks register: the accordion's `isOpen`, derived from its
+//! item's context. `data-wp-html` renders only the token
+//! `wp_interactivity_as_dangerous_html()` returns, which nothing in HyScribe
+//! creates, so it always empties its element. `data-wp-router-region` leaves
+//! the markup as it is: [`Directed::router_region`] tells the caller, which
+//! adds what the first one of a page brings.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -38,22 +39,26 @@ fn derived_state(namespace: &[u8], context: &Value) -> Value {
 #[derive(Clone, Copy)]
 enum Directive {
     Interactive,
+    RouterRegion,
     Context,
     Bind,
     Class,
     Style,
     Text,
     Html,
+    Each,
 }
 
-const DIRECTIVES: [(&[u8], Directive); 7] = [
+const DIRECTIVES: [(&[u8], Directive); 9] = [
     (b"interactive", Directive::Interactive),
+    (b"router-region", Directive::RouterRegion),
     (b"context", Directive::Context),
     (b"bind", Directive::Bind),
     (b"class", Directive::Class),
     (b"style", Directive::Style),
     (b"text", Directive::Text),
     (b"html", Directive::Html),
+    (b"each", Directive::Each),
 ];
 
 /// Elements the tag processor reads as text up to their closer, which it
@@ -78,21 +83,36 @@ struct Entry {
     attribute_name: Vec<u8>,
 }
 
-/// `process_directives()`: the markup with its directives applied, or as
-/// it was when its tags do not balance.
-pub(crate) fn process_directives(html: &[u8]) -> Vec<u8> {
-    let unported = [&b"data-wp-each"[..], b"data-wp-router-region"];
-    if find(html, 0, b"data-wp-").is_none()
-        || unported.iter().any(|name| find(html, 0, name).is_some())
-    {
-        return html.to_vec();
+/// What `process_directives()` made of a block's markup.
+pub(crate) struct Directed {
+    /// The markup with its directives applied, or as it was when its tags
+    /// do not balance.
+    pub(crate) html: Vec<u8>,
+    /// A `data-wp-router-region` directive was entered, which the first of
+    /// a request makes WordPress add the router's state, styles and footer
+    /// markup, even when the markup then proves unbalanced.
+    pub(crate) router_region: bool,
+}
+
+/// `process_directives()`.
+pub(crate) fn process_directives(html: &[u8]) -> Directed {
+    if find(html, 0, b"data-wp-").is_none() {
+        return Directed {
+            html: html.to_vec(),
+            router_region: false,
+        };
     }
     let mut state = Directives {
         namespaces: Vec::new(),
         contexts: Vec::new(),
         copied: Cell::new(0),
+        router_region: false,
     };
-    state.run(html).unwrap_or_else(|| html.to_vec())
+    let processed = state.run(html);
+    Directed {
+        html: processed.unwrap_or_else(|| html.to_vec()),
+        router_region: state.router_region,
+    }
 }
 
 /// The bytes of context the processor may copy for one root interactive
@@ -107,6 +127,8 @@ struct Directives {
     contexts: Vec<Value>,
     /// The bytes of context copied so far.
     copied: Cell<usize>,
+    /// A `data-wp-router-region` directive was entered.
+    router_region: bool,
 }
 
 impl Directives {
@@ -131,6 +153,15 @@ impl Directives {
                     _ => return None,
                 }
             } else {
+                // Elements `data-wp-each` rendered were processed already.
+                if !p
+                    .get_attribute_names_with_prefix(b"data-wp-each-child")
+                    .unwrap_or_default()
+                    .is_empty()
+                {
+                    next_balanced_tag_closer(&mut p);
+                    continue;
+                }
                 let directives = present_directives(&p);
                 if visits_closer {
                     tag_stack.push((tag.clone(), directives.clone()));
@@ -148,6 +179,12 @@ impl Directives {
                 for directive in directives.iter().rev() {
                     self.exit(*directive);
                 }
+                continue;
+            }
+            if !closer
+                && directives.iter().any(|d| matches!(d, Directive::Each))
+                && !matches!(self.each(&mut p, &mut tag_stack), Each::Unused)
+            {
                 continue;
             }
             if closer || !visits_closer {
@@ -172,6 +209,11 @@ impl Directives {
                     self.interactive(p);
                     None
                 }
+                Directive::RouterRegion => {
+                    self.router_region = true;
+                    None
+                }
+                Directive::Each => None,
                 Directive::Context => {
                     self.context(p);
                     None
@@ -379,9 +421,8 @@ impl Directives {
     /// `data_wp_html_processor()`: the content of a host element is replaced
     /// by the token `data-wp-html` resolves to, and nothing in HyScribe
     /// creates one, so the content is removed. Ignored on an element that
-    /// also has a `text` directive (markup with `each` or `router-region`
-    /// never gets here), on a host that has no content to replace, or
-    /// without a plain entry.
+    /// also has a `text`, `each` or `router-region` directive, on a host
+    /// that has no content to replace, or without a plain entry.
     fn html(p: &mut TagProcessor) -> Option<Vec<u8>> {
         let mut has_html = false;
         let mut host_entry = false;
@@ -415,7 +456,7 @@ impl Directives {
                     has_html = true;
                     host_entry |= suffix.is_none() && unique_id.is_none();
                 }
-                b"text" => conflicting = true,
+                b"text" | b"each" | b"router-region" => conflicting = true,
                 _ => {}
             }
         }
@@ -424,6 +465,109 @@ impl Directives {
         }
         let tag = p.get_tag().unwrap_or_default();
         visits_closer(&tag).then(Vec::new)
+    }
+
+    /// `data_wp_each_processor()` on entering a tag: a `template` is
+    /// followed by its inner markup rendered for each item of the list.
+    fn each(
+        &mut self,
+        p: &mut TagProcessor,
+        tag_stack: &mut Vec<(Vec<u8>, Vec<Directive>)>,
+    ) -> Each {
+        if p.get_tag().as_deref() != Some(&b"TEMPLATE"[..]) {
+            return Each::Unused;
+        }
+        // There is one `data-wp-each` directive per template.
+        let Ok([entry]) = <[Entry; 1]>::try_from(self.entries(p, b"each")) else {
+            return Each::Unused;
+        };
+        if entry.unique_id.is_some() {
+            return Each::Unused;
+        }
+        let item_name = entry
+            .suffix
+            .as_deref()
+            .map_or_else(|| b"item".to_vec(), kebab_to_camel_case);
+        let result = self.evaluate(&entry);
+
+        // The content between the template tags, the cursor on the closer.
+        let inner = template_content(p);
+        let manual = inner.is_some() && {
+            let end = b"data-wp-each: template end";
+            p.set_bookmark(end);
+            p.next_tag(None, None);
+            let manual = p.get_attribute(b"data-wp-each-child");
+            p.seek(end);
+            p.release_bookmark(end);
+            match manual {
+                None => false,
+                Some(Attribute::True) => true,
+                Some(Attribute::Value(value)) => !is_zero_or_empty(&value),
+            }
+        };
+        let content = inner.unwrap_or_default();
+        let trimmed = php_trim(&content);
+        // Neither manual rendering, an empty value, anything but a list,
+        // nor a template with text at its top level (the client could not
+        // tell it apart) is rendered.
+        let list = match &result {
+            Value::Array(items) if !items.is_empty() && is_list(items) => Some(items),
+            _ => None,
+        };
+        let (Some(items), false, true, true) = (
+            list,
+            manual,
+            trimmed.first() == Some(&b'<'),
+            trimmed.last() == Some(&b'>'),
+        ) else {
+            tag_stack.pop();
+            return Each::Done;
+        };
+
+        let child = [
+            entry.namespace.as_deref().unwrap_or_default(),
+            b"::",
+            &entry.value.to_php_string(),
+        ]
+        .concat();
+        let namespace = Key::from_php_string(entry.namespace.clone().unwrap_or_default());
+        let mut rendered = Vec::new();
+        for (_, item) in items {
+            let parent = self
+                .contexts
+                .last()
+                .and_then(Value::as_array)
+                .unwrap_or_default();
+            self.count_entries(parent);
+            let item_context = Value::Array(vec![(
+                Key::from_php_string(item_name.clone()),
+                item.clone(),
+            )]);
+            let context =
+                array_replace_recursive(parent.to_vec(), vec![(namespace.clone(), item_context)]);
+            self.contexts.push(Value::Array(context));
+            let Some(processed) = self.run(&content) else {
+                // Unbalanced: the template stays on the tag stack, so the
+                // whole markup is left as rendered.
+                self.contexts.pop();
+                return Each::Left;
+            };
+            // Each top-level tag says which `data-wp-each` made it.
+            let mut tags = TagProcessor::new(&processed);
+            while tags.next_tag(None, None) {
+                tags.set_attribute(b"data-wp-each-child", &child);
+                next_balanced_tag_closer(&mut tags);
+            }
+            rendered.extend_from_slice(tags.get_updated_html());
+            self.contexts.pop();
+        }
+
+        // After the template's closer, which the cursor is on.
+        p.get_updated_html();
+        let after_closer = p.parsed_up_to();
+        p.replace_range(after_closer, after_closer, &rendered);
+        tag_stack.pop();
+        Each::Done
     }
 
     /// `get_directive_entries()`: the tag's `data-wp-<prefix>` directives,
@@ -513,6 +657,87 @@ impl Directives {
             current
         }
     }
+}
+
+/// What `data-wp-each` did with a tag.
+enum Each {
+    /// Not a template it renders: the tag goes on as any other.
+    Unused,
+    /// The cursor is on the template's closer, which is off the tag stack.
+    Done,
+    /// The cursor is on the closer, which stays on the tag stack.
+    Left,
+}
+
+/// `get_content_between_balanced_template_tags()`: the markup between the
+/// template the cursor is on and its closer, which the cursor moves to.
+fn template_content(p: &mut TagProcessor) -> Option<Vec<u8>> {
+    // Flushes the edits, so that the offsets below are the markup's.
+    p.get_updated_html();
+    let after_opener = p.parsed_up_to();
+    if !next_balanced_tag_closer(p) {
+        return None;
+    }
+    let before_closer = p.token_start()?;
+    Some(
+        p.get_updated_html()
+            .get(after_opener..before_closer)
+            .unwrap_or_default()
+            .to_vec(),
+    )
+}
+
+/// `next_balanced_tag_closer_tag()`: the closer that balances the current
+/// tag, which the cursor moves to; `false` where there is none, or the tag
+/// has none to visit.
+fn next_balanced_tag_closer(p: &mut TagProcessor) -> bool {
+    let Some(tag) = p.get_tag().filter(|tag| visits_closer(tag)) else {
+        return false;
+    };
+    let mut depth = 0usize;
+    while p.next_tag_visiting_closers() {
+        if p.get_tag().as_deref() != Some(&tag) {
+            continue;
+        }
+        if !p.is_tag_closer() {
+            depth += 1;
+        } else if depth == 0 {
+            return true;
+        } else {
+            depth -= 1;
+        }
+    }
+    false
+}
+
+/// `kebab_to_camel_case()`.
+fn kebab_to_camel_case(text: &[u8]) -> Vec<u8> {
+    let lower = text.to_ascii_lowercase();
+    let end = lower.iter().rposition(|&b| b != b'-').map_or(0, |i| i + 1);
+    let lower = lower.get(..end).unwrap_or_default();
+    let mut out = Vec::with_capacity(lower.len());
+    let mut at = 0;
+    while let Some(&byte) = lower.get(at) {
+        match lower.get(at + 1) {
+            Some(next) if byte == b'-' && next.is_ascii_lowercase() => {
+                out.push(next.to_ascii_uppercase());
+                at += 2;
+            }
+            _ => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    if let Some(first) = out.first_mut() {
+        *first = first.to_ascii_lowercase();
+    }
+    out
+}
+
+/// PHP's `empty()` of an attribute's text.
+fn is_zero_or_empty(value: &[u8]) -> bool {
+    value.is_empty() || value == b"0"
 }
 
 /// The registered directives among the tag's attributes, in registration

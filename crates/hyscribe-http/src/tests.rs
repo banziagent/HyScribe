@@ -4204,6 +4204,40 @@ async fn duotone_pages_match_php() {
     assert_eq!(golden.lines().count(), 2);
 }
 
+/// The pages of `reference/router-region/page-golden.sh`: posts with Query
+/// Loop blocks that use enhanced pagination, whose first
+/// `data-wp-router-region` adds the router's state, loading bar styles and
+/// footer markup, once per page, over the default install with the posts of
+/// `reference/router-region/page.sql`, in `wordpress_saves`.
+#[tokio::test(flavor = "multi_thread")]
+async fn router_region_pages_match_php() {
+    use sqlx::Connection;
+    let _saves = admin::tests::SAVES.lock().await;
+    let db = hyscribe_config::Database {
+        name: "wordpress_saves".into(),
+        ..fixture_config()
+    };
+    hyscribe_testkit::writes::load_default_install(&db)
+        .await
+        .unwrap();
+    let options = sqlx::mysql::MySqlConnectOptions::new()
+        .host(&db.host)
+        .port(db.port)
+        .database(&db.name)
+        .username(&db.user)
+        .password(db.password.expose());
+    let mut conn = sqlx::MySqlConnection::connect_with(&options).await.unwrap();
+    let rows = include_str!("../../../reference/router-region/page.sql");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(rows))
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    saves_changed();
+    let golden = include_str!("../tests/golden/router-region-pages.tsv");
+    assert_listed_pages("wordpress_saves", golden, None, "").await;
+    assert_eq!(golden.lines().count(), 4);
+}
+
 /// A request still running past `REQUEST_TIME_LIMIT` answers 503.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_request_past_the_time_limit_answers_503() {
