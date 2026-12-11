@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: The admin screens' 7.2 markup
+
+- The dashboard, comments and media screens print `list_args` as 7.2 does, the media frame and its templates (title id, "Close", aria-disabled paging), the uploader script, the profile (heading, described-by ids, the pending email notices, the application passwords hint and row headers), General and Reading settings (blank line, RSS and visibility fieldsets, the pending admin email notices) and Media settings' full-width cell
+- The Appearance menu lists Fonts before Customize, the Themes screen lists Ipsum with its own screenshot extension and prints the theme overlay as 7.2 does, the block editor's settings carry `autoAttachMediaEnabled` and the core/icon binding, and a theme without `theme.json` loads the classic layout styles
+- The `pages` and `appearance` goldens were recorded again on the pinned fixture (a post's date is the install date, not the test day, and the auto-update message is masked)
+
 ## 2026-12-11: WordPress 7.2 subsystems
 
 - The entity actions and fields registries, the view config and the Abilities API answer as PHP 7.2 does: their definitions are exported from the oracle (`entities.json`, `abilities.json`) and the routes replay goldens recorded for a visitor and each role
