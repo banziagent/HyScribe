@@ -12,6 +12,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The REST index answers `generate_animated_image_subsizes` with the other client-side media settings, and the block editor no longer preloads the post author's user
 - Icon registry data re-exported: `icons.json` holds every registered icon, `icon-library.json` the collections (with the `public` flag) and each icon's keywords
 - The 7.2 AI client (embeddings) adds nothing a default install exercises: no routes, no outbound calls
+
 ## 2026-12-11: The database upgrade to WordPress 7.2
 
 - ADR 0003 amended: HyScribe writes what PHP 7.2's upgrade writes (`wp_random_base`, the unused options deleted, `db_version` 61833 to 64486, `db_upgraded`), never a table change
