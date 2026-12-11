@@ -107,3 +107,23 @@ fn refused_names_and_undecodable_references() {
         b"<pre>&amp;zzz\nx</pre><pre></pre>&amp;bogus;\ny"
     );
 }
+
+/// Each string in a block's attributes is sanitized one level deeper: a
+/// string nested past the limit is emptied, where PHP would recurse on.
+#[test]
+fn nested_delimiters_stop_at_the_depth_limit() {
+    let nested = |levels: usize| {
+        let mut text = "<b>x</b>".to_owned();
+        for _ in 0..levels {
+            let json = text
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('-', "\\u002d")
+                .replace('<', "\\u003c");
+            text = format!("<!-- wp:a {{\"b\":\"{json}\"}} /-->");
+        }
+        wp_sanitize_html_kses(text.as_bytes(), &POST, b"", 0)
+    };
+    assert!(nested(MAX_DEPTH).contains(&b'x'));
+    assert!(!nested(MAX_DEPTH + 1).contains(&b'x'));
+}

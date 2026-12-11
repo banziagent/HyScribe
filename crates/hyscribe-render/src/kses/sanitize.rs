@@ -248,10 +248,8 @@ impl Sanitizer<'_> {
         for name in &out.foreign_closed_blocks {
             sanitized.extend_from_slice(&block_closer(name));
         }
-        for (name, at) in out.open_blocks.iter().rev() {
-            if *at < out.foreign_content_starts_at {
-                sanitized.extend_from_slice(&block_closer(name));
-            }
+        for name in out.open_blocks.iter().take(out.foreign_blocks_from).rev() {
+            sanitized.extend_from_slice(&block_closer(name));
         }
         sanitized
     }
@@ -295,8 +293,6 @@ impl Sanitizer<'_> {
             return Flow::Stop;
         }
 
-        let in_text_integration_point =
-            out.in_mathml_text_integration_point || !is_closer && out.in_svg_html_integration_point;
         let text = if token_type == b"#text" {
             Vec::new()
         } else {
@@ -326,10 +322,12 @@ impl Sanitizer<'_> {
                 }
                 if self.foreign_content_stack.is_empty() {
                     out.foreign_content_starts_at = usize::MAX;
+                    out.foreign_blocks_from = usize::MAX;
                 }
             } else {
                 if self.foreign_content_stack.is_empty() {
                     out.foreign_content_starts_at = out.output.len();
+                    out.foreign_blocks_from = out.open_blocks.len();
                 }
                 self.foreign_content_stack.push(token_name.clone());
                 if namespace == Namespace::Math && token_name == b"ANNOTATION-XML" {
@@ -356,7 +354,9 @@ impl Sanitizer<'_> {
                         out,
                         here_start,
                         here_length,
-                        namespace == Namespace::Html || in_text_integration_point,
+                        namespace == Namespace::Html
+                            || out.in_mathml_text_integration_point
+                            || out.in_svg_html_integration_point,
                     );
                 }
             }
@@ -416,8 +416,9 @@ impl Sanitizer<'_> {
                 out.in_svg_html_integration_point = false;
                 self.processor.change_parsing_namespace(Namespace::Html);
                 out.foreign_content_starts_at = usize::MAX;
+                out.foreign_blocks_from = usize::MAX;
                 out.foreign_closed_blocks.clear();
-            } else if token_type == b"#tag" && !has_self_closing_flag {
+            } else if !has_self_closing_flag {
                 match token_name.as_slice() {
                     b"MI" | b"MN" | b"MO" | b"MS" | b"MTEXT" => {
                         out.in_mathml_text_integration_point =
@@ -445,7 +446,10 @@ impl Sanitizer<'_> {
     /// A text node: references normalized, syntax escaped, the newline a
     /// `<pre>` or `<listing>` swallows kept where the output needs it.
     fn text(&self, out: &mut Output, start: usize, length: usize, drops_nulls: bool) {
-        let normalized = normalize_text(false, self.html, start, length);
+        let normalized = normalize_text(
+            false,
+            self.html.get(start..start + length).unwrap_or_default(),
+        );
         let mut text = normalize_newlines(&normalized);
         let mut special_newline = b"\n".to_vec();
         if Some(start) == out.input_special_newline_at {
@@ -494,12 +498,15 @@ impl Sanitizer<'_> {
                 .unwrap_or(block_type)
                 .to_vec();
             match delimiter.kind {
-                Kind::Opener => out.open_blocks.push((implicit.clone(), out.output.len())),
+                Kind::Opener => out.open_blocks.push(implicit.clone()),
                 Kind::Closer => {
-                    let Some((closed, at)) = out.open_blocks.pop() else {
+                    let Some(closed) = out.open_blocks.pop() else {
                         return;
                     };
-                    if namespace != Namespace::Html && at < out.foreign_content_starts_at {
+                    if namespace != Namespace::Html
+                        && out.open_blocks.len() < out.foreign_blocks_from
+                    {
+                        out.foreign_blocks_from = out.open_blocks.len();
                         out.foreign_closed_blocks.push(closed);
                     }
                 }
@@ -724,7 +731,7 @@ impl Sanitizer<'_> {
         if html.get(quoting_at) != Some(&last) {
             return None;
         }
-        let inner = normalize_text(true, html, quoting_at + 1, end - quoting_at - 2);
+        let inner = normalize_text(true, html.get(quoting_at + 1..end - 1).unwrap_or_default());
         Some(replace_nulls(&normalize_newlines(&inner)))
     }
 
@@ -740,7 +747,10 @@ impl Sanitizer<'_> {
             b"IFRAME" => Vec::new(),
             b"TEXTAREA" | b"TITLE" => {
                 let (start, length) = self.processor.modifiable_text_span();
-                let normalized = normalize_text(false, self.html, start, length);
+                let normalized = normalize_text(
+                    false,
+                    self.html.get(start..start + length).unwrap_or_default(),
+                );
                 let mut out = Vec::with_capacity(normalized.len());
                 for &b in &normalized {
                     match b {
@@ -779,8 +789,10 @@ struct Output {
     special_newline_at: Option<usize>,
     /// Where the output's open foreign content began.
     foreign_content_starts_at: usize,
-    /// Open blocks and where the output stood when each opened.
-    open_blocks: Vec<(Vec<u8>, usize)>,
+    /// Open blocks, outermost first.
+    open_blocks: Vec<Vec<u8>>,
+    /// How many of the open blocks opened before the open foreign content.
+    foreign_blocks_from: usize,
     /// Blocks closed inside foreign content that opened before it.
     foreign_closed_blocks: Vec<Vec<u8>>,
     in_mathml_text_integration_point: bool,
@@ -795,6 +807,7 @@ impl Default for Output {
             special_newline_at: None,
             foreign_content_starts_at: usize::MAX,
             open_blocks: Vec::new(),
+            foreign_blocks_from: usize::MAX,
             foreign_closed_blocks: Vec::new(),
             in_mathml_text_integration_point: false,
             in_svg_html_integration_point: false,
@@ -873,14 +886,15 @@ fn escape_attribute(value: &[u8]) -> Vec<u8> {
     out
 }
 
-/// `normalize_text()`: the `length` bytes of `html` at `start` with their
-/// character references normalized, an unescaped `&` escaped, and `<` and
-/// `>` (in an attribute also both quotes) as references.
-fn normalize_text(attribute: bool, html: &[u8], start: usize, length: usize) -> Vec<u8> {
-    let end = start + length;
+/// `normalize_text()`: `html`, a span of the input read on its own as PHP
+/// reads its substring, with its character references normalized, an
+/// unescaped `&` escaped, and `<` and `>` (in an attribute also both quotes)
+/// as references.
+fn normalize_text(attribute: bool, html: &[u8]) -> Vec<u8> {
+    let end = html.len();
     let mut output = Vec::new();
-    let mut at = start;
-    let mut was_at = start;
+    let mut at = 0;
+    let mut was_at = 0;
     let slice = |from: usize, to: usize| html.get(from..to).unwrap_or_default();
     while let Some(next_at) = slice(at, end)
         .iter()
@@ -888,19 +902,6 @@ fn normalize_text(attribute: bool, html: &[u8], start: usize, length: usize) -> 
         .map(|i| at + i)
     {
         let decoded = read_character_reference(html, next_at, attribute);
-        let remaining = end - next_at;
-        // A reference running past the span, or one a following byte could
-        // decide, is normalized from the span alone.
-        let runs_past = match &decoded {
-            Some((_, ref_length)) => *ref_length > remaining,
-            None => attribute && remaining <= 7,
-        };
-        if end < html.len() && runs_past {
-            output.extend_from_slice(slice(was_at, next_at));
-            output.extend(normalize_text(attribute, slice(next_at, end), 0, remaining));
-            was_at = end;
-            break;
-        }
         let Some((decoded, ref_length)) = decoded else {
             output.extend_from_slice(slice(was_at, next_at));
             output.extend_from_slice(b"&amp;");
@@ -919,7 +920,6 @@ fn normalize_text(attribute: bool, html: &[u8], start: usize, length: usize) -> 
                 .take_while(|&&b| b == b'0')
                 .count();
             let digits = slice(digits_at + zero_count, digits_end);
-            let has_no_lowers = !digits.iter().any(|b| matches!(b, b'a'..=b'f'));
             // Only a reference that means U+FFFD keeps its digits.
             let needle: &[u8] = if is_hex { b"FFFD" } else { b"65533" };
             let means_replacement = digits.len() <= needle.len()
@@ -931,11 +931,7 @@ fn normalize_text(attribute: bool, html: &[u8], start: usize, length: usize) -> 
                 was_at = at;
                 continue;
             }
-            if zero_count == 0 && has_semicolon && (!is_hex || sigil == Some(b'x') && has_no_lowers)
-            {
-                at = next_at + ref_length;
-                continue;
-            }
+            // Written again as it was when it was already canonical.
             output.extend_from_slice(slice(was_at, next_at));
             output.extend_from_slice(b"&#");
             if is_hex {
@@ -956,11 +952,7 @@ fn normalize_text(attribute: bool, html: &[u8], start: usize, length: usize) -> 
         at = next_at + ref_length;
         was_at = at;
     }
-    if was_at == start {
-        output = slice(start, end).to_vec();
-    } else {
-        output.extend_from_slice(slice(was_at, end));
-    }
+    output.extend_from_slice(slice(was_at, end));
     let mut escaped = Vec::with_capacity(output.len());
     for b in output {
         match b {
@@ -1044,12 +1036,15 @@ fn script_type(type_string: &[u8]) -> bool {
 }
 
 /// `~</?script[ \t\f\r\n/>]~i`.
+///
+/// A script's text holds `</script` only after a `<script` that starts a
+/// double escaped section, so the opener alone decides.
 fn has_script_tag(text: &[u8]) -> bool {
     text.iter().enumerate().any(|(at, &b)| {
         if b != b'<' {
             return false;
         }
-        let name_at = at + 1 + usize::from(text.get(at + 1) == Some(&b'/'));
+        let name_at = at + 1;
         text.get(name_at..name_at + 6)
             .is_some_and(|name| name.eq_ignore_ascii_case(b"script"))
             && matches!(
