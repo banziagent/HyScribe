@@ -53,9 +53,13 @@ pub const REMOVABLE: [&[u8]; 28] = [
 
 /// `wp_get_admin_notice( $message )` with an `id` (none when empty), its
 /// classes after `notice` (each once, as the tag processor adds them), and
-/// the message in a paragraph when `wrap`. The `id` follows the class, as
-/// WordPress 7.2 builds the tag.
+/// the message in a paragraph when `wrap`. The tag processor inserts the
+/// `id` right after the tag name, so it comes first.
 pub(crate) fn admin_notice(message: &str, id: &str, classes: &str, wrap: bool) -> String {
+    notice(message, id, classes, wrap, true)
+}
+
+fn notice(message: &str, id: &str, classes: &str, wrap: bool, id_first: bool) -> String {
     let mut names: Vec<&str> = vec!["notice"];
     for name in classes.split(' ').filter(|name| !name.is_empty()) {
         if !names.contains(&name) {
@@ -68,15 +72,21 @@ pub(crate) fn admin_notice(message: &str, id: &str, classes: &str, wrap: bool) -
     } else {
         format!(" id=\"{id}\"")
     };
-    if wrap {
-        format!("<div class=\"{class}\"{id}><p>{message}</p></div>")
+    let (first, second) = if id_first {
+        (id, format!(" class=\"{class}\""))
     } else {
-        format!("<div class=\"{class}\"{id}>{message}</div>")
+        (format!(" class=\"{class}\""), id)
+    };
+    if wrap {
+        format!("<div{first}{second}><p>{message}</p></div>")
+    } else {
+        format!("<div{first}{second}>{message}</div>")
     }
 }
 
-/// `wp_admin_notice()`: the notice through `wp_kses_post()`, then with
-/// `nonce` in the place of each `_wpnonce` argument's `NONCE`.
+/// `wp_admin_notice()`: the notice through `wp_kses_post()`, which writes
+/// the class before the `id`, then with `nonce` in the place of each
+/// `_wpnonce` argument's `NONCE`.
 pub(crate) fn wp_admin_notice(
     message: &str,
     id: &str,
@@ -84,7 +94,7 @@ pub(crate) fn wp_admin_notice(
     wrap: bool,
     nonce: &str,
 ) -> String {
-    let notice = admin_notice(message, id, classes, wrap);
+    let notice = notice(message, id, classes, wrap, false);
     let notice = String::from_utf8_lossy(&wp_kses_post(notice.as_bytes(), b"")).into_owned();
     notice.replace(
         &format!(";_wpnonce={}", crate::list_table::NONCE),
@@ -282,7 +292,7 @@ pub(crate) const SCHEMES: [Scheme; 9] = [
         name: "fresh",
         label: "Fresh",
         stylesheet: false,
-        icons: ["#a7aaad", "#72aee6", "#fff"],
+        icons: ["#c3c4c7", "#72aee6", "#fff"],
         palette: &["#1d2327", "#2c3338", "#2271b1", "#72aee6"],
     },
     Scheme {
@@ -447,6 +457,10 @@ pub fn admin_page_with(
     let urls: &dyn Urls = site;
     let scheme = scheme(&site.admin_color().unwrap_or_default());
     let mut assets = Assets::new();
+    // Only a theme without a `theme.json` gets the classic layout styles.
+    if matches!(look, Look::Classic(_, false)) {
+        assets.style_needs("wp-edit-blocks", "wp-editor-classic-layout-styles");
+    }
     enqueue(
         &mut assets,
         site,

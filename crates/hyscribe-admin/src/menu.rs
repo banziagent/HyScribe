@@ -549,6 +549,10 @@ impl Registry {
             ),
         };
         self.submenu.add("themes.php", editor);
+        self.submenu.add(
+            "themes.php",
+            sub("Fonts", "edit_theme_options", "font-library.php"),
+        );
         if let Look::Classic(url, _) = look {
             let entry = Sub {
                 class: "hide-if-no-customize",
@@ -556,10 +560,6 @@ impl Registry {
             };
             self.submenu.add("themes.php", entry);
         }
-        self.submenu.add(
-            "themes.php",
-            sub("Fonts", "edit_theme_options", "font-library.php"),
-        );
     }
 
     fn plugins(&mut self) {

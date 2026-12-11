@@ -198,10 +198,11 @@ fn name(block: &Value) -> Key {
 /// `__experimentalBlockBindingsSupportedAttributes`: the attributes each
 /// registered block lets bindings set (`get_block_bindings_supported_attributes()`).
 pub fn bindings_supported_attributes() -> Value {
-    let supported: [(&[u8], &[&str]); 8] = [
+    let supported: [(&[u8], &[&str]); 9] = [
         (b"core/paragraph", &["content"]),
         (b"core/heading", &["content"]),
         (b"core/list-item", &["content"]),
+        (b"core/icon", &["icon"]),
         (b"core/image", &["id", "url", "title", "alt", "caption"]),
         (b"core/button", &["url", "text", "linkTarget", "rel"]),
         (b"core/post-date", &["datetime"]),
