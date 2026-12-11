@@ -2367,3 +2367,17 @@ async fn reads_leave_out_notes_and_reactions() {
     expected.sort_unstable();
     assert_eq!(children, expected);
 }
+
+/// The candidates of `get_page_by_path()` as an action reads them, a
+/// published one first.
+#[tokio::test]
+async fn named_pages_and_posts_are_read_inside_an_action() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let writer = writer().await;
+    let mut write = writer.begin().await.unwrap();
+    let names = [b"sample-page".to_vec(), b"hello-world".to_vec()];
+    let pages = write.named_pages(&names).await.unwrap();
+    assert_eq!(pages.iter().map(|p| p.id).collect::<Vec<_>>(), [2]);
+    let posts = write.named_posts(&names).await.unwrap();
+    assert_eq!(posts.iter().map(|p| p.id).collect::<Vec<_>>(), [1]);
+}

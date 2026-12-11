@@ -475,6 +475,9 @@ impl Role {
             (variant, "_transient_timeout_settings_errors") if variant.starts_with("o5") => {
                 b"4102444800"
             }
+            ("o5random" | "o5randomempty" | "o5randompage", "permalink_structure") => b"/%postname%/",
+            ("o5random", "wp_random_base") => b"/any/base",
+            ("o5randompage", "wp_random_base") => b"sample-page",
             ("s1static" | "s1same" | "s1privacy" | "s1unset" | "s1hidden", "show_on_front") => {
                 b"page"
             }
@@ -602,6 +605,7 @@ impl Role {
             ("s2custom", "permalink_structure") => b"/%category%/<%postname%>/",
             ("s2custom", "category_base") => b"topics",
             ("s2custom", "tag_base") => b"labels\"<",
+            ("x72random", "wp_random_base") => b"any\"<",
             ("s2published", "wp_page_for_privacy_policy") => b"2",
             ("s2unset", "wp_page_for_privacy_policy") => b"0",
             ("s2missing", "wp_page_for_privacy_policy") => b"99",

@@ -110,6 +110,62 @@ pub(crate) async fn check<T>(
     }
 }
 
+/// Pretty permalinks with their rules stored, as `$posts_pretty` of
+/// actions-posts.php sets them.
+async fn pretty(writer: &Writer, conn: &mut Connection) -> StdResult<(), String> {
+    set_option(writer, conn, "permalink_structure", b"/%postname%/").await?;
+    act(writer, conn, &admin(), async |w, _| {
+        crate::rewrite::flush_rewrite_rules(w).await
+    })
+    .await
+}
+
+/// A page, or a post as the permalinks are the post name alone, at the
+/// random content base flushes the rules on insert and on delete.
+#[tokio::test]
+async fn posts_at_the_random_base_flush_the_rules_as_php_does() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let writer = &writer().await;
+    for (golden, post_type, name) in [
+        ("insert-page-at-random-base", "page", "random"),
+        ("insert-post-at-random-base", "post", "random"),
+        ("insert-page-beside-random-base", "page", "elsewhere"),
+    ] {
+        check(
+            golden,
+            async |conn| pretty(writer, conn).await,
+            async |conn, ()| {
+                let args = PostArgs {
+                    post_type: post_type.into(),
+                    name: Some(name.as_bytes().to_vec()),
+                    ..oracle_post("publish")
+                };
+                insert_post(writer, conn, args).await.map(drop)
+            },
+        )
+        .await;
+    }
+    check(
+        "delete-page-at-random-base",
+        async |conn| {
+            pretty(writer, conn).await?;
+            let args = PostArgs {
+                post_type: "page".into(),
+                name: Some(b"random".to_vec()),
+                ..oracle_post("publish")
+            };
+            insert_post(writer, conn, args).await
+        },
+        async |conn, id| {
+            act(writer, conn, &admin(), async |w, ctx| {
+                wp_delete_post(w, ctx, id, true).await.map(drop)
+            })
+            .await
+        },
+    )
+    .await;
+}
+
 #[tokio::test]
 async fn inserts_match_php() {
     let _one = ONE_AT_A_TIME.lock().await;

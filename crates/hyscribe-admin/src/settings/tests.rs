@@ -156,7 +156,9 @@ pub(crate) fn kept_errors(variant: &str) -> Option<Vec<u8>> {
             "Settings save failed.",
             "error",
         )],
-        "o5permalink" => vec![saved("Permalink structure updated.")],
+        "o5permalink" | "o5random" | "o5randomempty" | "o5randompage" => {
+            vec![saved("Permalink structure updated.")]
+        }
         "o5email" => vec![
             error(
                 "general",
@@ -211,6 +213,13 @@ fn pages_after_saves_are_php_s() {
             "options-reading-other" => ("o5saved", "reading", "?settings-updated=true"),
             "options-permalink" => ("o5permalink", "permalink", "?settings-updated=true"),
             "options-permalink-error" => ("o5structure", "permalink", "?settings-updated=true"),
+            "options-permalink-random" => ("o5random", "permalink", "?settings-updated=true"),
+            "options-permalink-random-empty" => {
+                ("o5randomempty", "permalink", "?settings-updated=true")
+            }
+            "options-permalink-random-page" => {
+                ("o5randompage", "permalink", "?settings-updated=true")
+            }
             other => (
                 "o5saved",
                 other.trim_start_matches("options-"),
@@ -247,7 +256,7 @@ fn pages_after_saves_are_php_s() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(pages, 12);
+    assert_eq!(pages, 15);
     let site = Role("o5expired:administrator");
     let path = "/hs-admin/options-writing?settings-updated=true";
     let Answer::Page(page) = writing(&site, &request(SITE, path, &BROWSER)) else {
