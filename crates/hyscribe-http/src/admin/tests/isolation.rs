@@ -54,20 +54,23 @@ const UNPORTED: usize = 9;
 fn script_tags(body: &str) -> String {
     let mut out = Vec::new();
     let mut rest = body;
-    while let Some(at) = rest.find("<script") {
-        let tag = &rest[at..];
-        let Some(end) = tag.find('>') else { break };
-        out.push(tag[..=end].to_string());
-        let text = &tag[end + 1..];
-        let close = text.find("</script>").unwrap_or(text.len());
-        let inline = &text[..close];
-        if ["__clientSideMediaProcessing", "__documentIsolationPolicy", "_wpMediaUploadPipelineSettings"]
-            .iter()
-            .any(|name| inline.contains(name))
+    while let Some((_, found)) = rest.split_once("<script") {
+        let Some((attributes, text)) = found.split_once('>') else {
+            break;
+        };
+        out.push(format!("<script{attributes}>"));
+        let (inline, after) = text.split_once("</script>").unwrap_or((text, ""));
+        if [
+            "__clientSideMediaProcessing",
+            "__documentIsolationPolicy",
+            "_wpMediaUploadPipelineSettings",
+        ]
+        .iter()
+        .any(|name| inline.contains(name))
         {
             out.push(inline.to_string());
         }
-        rest = &text[close..];
+        rest = after;
     }
     out.join("\n")
 }
