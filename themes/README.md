@@ -19,7 +19,7 @@ The one child HyScribe has is a test fixture, `hyscribe-fixture-child` (10.3), a
 
 ## Pinned themes
 
-A theme WordPress 7.1.5 no longer bundles is pinned from wordpress.org at its latest release: `pinned.tsv` records each slug, version and the SHA-256 of `https://downloads.wordpress.org/theme/<slug>.<version>.zip`. `reference/themes/pin.sh` downloads the archives, checks each against its checksum before unpacking, and unpacks it into its own new folder, `target/pinned-themes/<slug>`, which `reference/default-install/php.sh` mounts read only into the PHP oracle, so the export, the goldens and the theme files golden read the theme as PHP runs it. HyScribe's build (`crates/hyscribe-assets/build.rs`) verifies and unpacks the same archive for the files' times and digests (`HYSCRIBE_THEME_ZIPS=<folder>` for offline builds). Nothing from an archive is run on the host.
+A theme WordPress 7.2 no longer bundles is pinned from wordpress.org at its latest release: `pinned.tsv` records each slug, version and the SHA-256 of `https://downloads.wordpress.org/theme/<slug>.<version>.zip`. `reference/themes/pin.sh` downloads the archives, checks each against its checksum before unpacking, and unpacks it into its own new folder, `target/pinned-themes/<slug>`, which `reference/default-install/php.sh` mounts read only into the PHP oracle, so the export, the goldens and the theme files golden read the theme as PHP runs it. HyScribe's build (`crates/hyscribe-assets/build.rs`) verifies and unpacks the same archive for the files' times and digests (`HYSCRIBE_THEME_ZIPS=<folder>` for offline builds). Nothing from an archive is run on the host.
 
 | Slug | Version | License | Port |
 | --- | --- | --- | --- |
