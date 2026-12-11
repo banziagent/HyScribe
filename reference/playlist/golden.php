@@ -12,8 +12,14 @@ require '/var/www/html/wp-load.php';
 $track    = static fn( $attrs ) => '<!-- wp:playlist-track ' . wp_json_encode( $attrs ) . ' /-->';
 $playlist = static fn( $attrs, $inner, $figure = '<figure class="wp-block-playlist">' ) => '<!-- wp:playlist ' . wp_json_encode( $attrs ) . ' -->' . $figure . '<ol class="wp-block-playlist__tracklist">' . $inner . '</ol></figure><!-- /wp:playlist -->';
 $full     = array( 'id' => 7, 'src' => 'https://x.test/a.mp3', 'title' => 'Song <b>1</b>', 'artist' => 'Band & co', 'album' => 'LP', 'image' => 'https://x.test/a.jpg', 'imageAlt' => 'Cover "A"', 'length' => '3:05' );
-$bare     = array( 'id' => 8 );
-$tracks   = $track( $full ) . $track( $bare ) . $track( array( 'title' => 'No id' ) ) . $track( array( 'id' => 9, 'title' => '0', 'artist' => '0', 'length' => '0', 'image' => '0' ) );
+$bare     = array( 'id' => 8, 'src' => 'https://x.test/b.mp3' );
+$tracks   = $track( $full ) . $track( $bare ) . $track( array( 'title' => 'No id' ) ) . $track( array( 'id' => 9, 'src' => 'https://x.test/z.mp3', 'title' => '0', 'artist' => '0', 'length' => '0', 'image' => '0' ) );
+// A track needs a source URL: one with an id and none, or a source of 0, is dropped.
+$no_src   = $track( array( 'id' => 5, 'title' => 'No source' ) ) . $track( array( 'id' => 6, 'src' => '0' ) ) . $track( array( 'id' => 7, 'src' => '' ) );
+// A source with no id plays, and attributes that are not strings are left out.
+$no_id    = $track( array( 'src' => 'https://x.test/n.mp3', 'title' => 'No id' ) );
+$odd      = $track( array( 'id' => 4, 'src' => 'https://x.test/o.mp3', 'title' => array( 'x' ), 'artist' => 5, 'album' => array( 'y' ), 'image' => array( 'https://x.test/i.jpg' ) ) );
+$odd_src  = $track( array( 'id' => 3, 'src' => array( 'https://x.test/p.mp3' ), 'title' => 'Array source' ) );
 
 $markups = array(
 	$playlist( new stdClass(), $tracks ),
@@ -24,6 +30,12 @@ $markups = array(
 	$playlist( array( 'waveformColor' => '#f00', 'waveformGradient' => 'linear-gradient(red,"blue")', 'waveformBackgroundColor' => '0', 'waveformBackgroundGradient' => 'x', 'waveformStyle' => 'bogus' ), $track( $bare ) ),
 	$playlist( array( 'waveformColor' => 'a$1b\1c${1}d\$1e\\\\f$9g${12}h$' ), $track( $bare ) ),
 	$playlist( new stdClass(), $track( array( 'title' => 'No id' ) ) ),
+	$playlist( new stdClass(), $no_src ),
+	$playlist( new stdClass(), $no_src . $track( $bare ) ),
+	$playlist( new stdClass(), $no_id ),
+	$playlist( new stdClass(), $odd ),
+	$playlist( new stdClass(), $odd_src ),
+	$playlist( new stdClass(), $odd . $odd_src . $no_id ),
 	$playlist( new stdClass(), $track( $bare ), '<div class="no-figure">' ),
 	$playlist( new stdClass(), $track( $bare ) . $track( $full ), "<figure\nclass=\"wp-block-playlist x\" data-a='>'>" ),
 	$playlist( new stdClass(), '<p>no tracks</p>' ),
@@ -36,6 +48,10 @@ $markups = array(
 	$playlist( new stdClass(), $track( $bare ), '<textarea><figure></textarea><figure>' ),
 	$track( $full ),
 	$track( array( 'id' => 0, 'title' => 'Zero' ) ),
+	$track( array( 'id' => 0, 'src' => 'https://x.test/z.mp3', 'title' => 'Zero' ) ),
+	$track( array( 'src' => 'https://x.test/n.mp3' ) ),
+	$track( array( 'id' => 5, 'src' => '0' ) ),
+	$track( array( 'src' => 'https://x.test/o.mp3', 'image' => array( 'https://x.test/i.jpg' ), 'title' => 'Odd image' ) ),
 	$track( array( 'id' => 3, 'className' => 'c', 'style' => array( 'color' => array( 'text' => '#123' ) ) ) ),
 );
 foreach ( $markups as $markup ) {

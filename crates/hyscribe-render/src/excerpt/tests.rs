@@ -167,3 +167,40 @@ fn the_fuzz_seed_reaches_the_footnote_loop() {
     assert!(html.contains("wp-block-post-excerpt__excerpt"), "{html}");
     assert!(html.contains("Footnoted text and more words"), "{html}");
 }
+
+/// The excerpt block's more link, on the excerpt's line: a space separates
+/// it from an excerpt and nothing precedes it when the excerpt is empty
+/// (7.2).
+#[test]
+fn a_more_link_on_the_excerpt_line_has_a_space_only_after_an_excerpt() {
+    let theme = twentytwentyfive();
+    let markup = br#"<!-- wp:post-excerpt {"moreText":"More","showMoreOnNewLine":false} /-->"#;
+    let render = |content: &[u8]| {
+        let base = DefaultInstall {
+            home: b"http://127.0.0.1:8081".to_vec(),
+        };
+        let post = Post {
+            content: content.to_vec(),
+            excerpt: Vec::new(),
+            password: Vec::new(),
+            ..base.post(1).unwrap()
+        };
+        let site = WithPost { base, post };
+        let request = Request::default();
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        renderer.context.post_id = Some(site.post.id);
+        let block = &crate::blocks::parse_blocks(markup)[0];
+        String::from_utf8(renderer.post_excerpt(block)).unwrap()
+    };
+    let link = "<a class=\"wp-block-post-excerpt__more-link\" href=\"http://127.0.0.1:8081/?p=1\">More</a></p>";
+    assert!(
+        render(b"").contains(&format!("excerpt__excerpt\">{link}")),
+        "{}",
+        render(b"")
+    );
+    assert!(
+        render(b"Some words").contains(&format!("excerpt__excerpt\">Some words {link}")),
+        "{}",
+        render(b"Some words")
+    );
+}
