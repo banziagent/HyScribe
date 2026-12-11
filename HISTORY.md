@@ -5,9 +5,11 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 ## 2026-12-11: WordPress 7.2 subsystems
 
 - The entity actions and fields registries, the view config and the Abilities API answer as PHP 7.2 does: their definitions are exported from the oracle (`entities.json`, `abilities.json`) and the routes replay goldens recorded for a visitor and each role
-- Abilities: the list filters (`category`, `namespace`, `meta`, `has_required_capabilities`), required capabilities, the run route with `data_processing` off (so `_fields` leaves a result unchanged), the core abilities for the site, the current user, settings and users, and a theme's ability registered while the theme is active; the PHP environment, the content query, a list of user names and Ipsum's design guide stay refused (501)
+- Abilities: the list filters (`category`, `namespace`, `meta`, `has_required_capabilities`), required capabilities, the run route with `data_processing` off (so `_fields` leaves a result unchanged), the core abilities for the site, the current user, settings and users, and the content query (statuses, authors, parents, slugs, ids, fields and pages, over posts and pages of every status), a list of user names for the users query (`login__in`), and a theme's ability registered while the theme is active; the PHP environment and running Ipsum's design guide stay refused (501)
 - `rest_validate_value_from_schema()` and `rest_sanitize_value_from_schema()` handle `anyOf`
 - The block editor's preloads add the view config of the post type and the entity actions and fields of the post types the page edits, in the order PHP lists them
+- The icon and icon collection routes (`/wp/v2/icons`, `/wp/v2/icon-collections`) answer for the public collections; an icon of a non-public collection, such as the admin one, is not found. Schema `pattern` accepts a leading `^` and a trailing `$`
+- The REST index answers `generate_animated_image_subsizes` with the other client-side media settings, and the block editor no longer preloads the post author's user
 - Icon registry data re-exported: `icons.json` holds every registered icon, `icon-library.json` the collections (with the `public` flag) and each icon's keywords
 - The 7.2 AI client (embeddings) adds nothing a default install exercises: no routes, no outbound calls
 
