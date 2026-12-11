@@ -68,6 +68,7 @@ pub mod site;
 pub mod site_templates;
 pub mod sitemap;
 mod social_link;
+mod states;
 pub mod style;
 pub mod supports;
 mod tabs;

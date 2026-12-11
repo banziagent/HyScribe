@@ -135,6 +135,21 @@ fn paints_own_background(state: &Value) -> bool {
     .any(|path| !php::empty(php::get(state, path)))
 }
 
+/// `wp_get_state_text_clip_escape()`: whether a state that sets another
+/// box clip than the base's `text` has to unset the background image.
+pub fn state_text_clip_escape(state: &Value, base_clip: &str) -> bool {
+    let clip = state_clip(state);
+    !clip.is_empty() && clip != "text" && base_clip == "text" && !paints_own_background(state)
+}
+
+/// `wp_get_state_text_fill_reset()`: whether a state that sets a text color
+/// and no clip has to reset the text fill color.
+pub fn state_text_fill_reset(state: &Value) -> bool {
+    state_clip(state).is_empty()
+        && !php::empty(php::get(state, &["color", "text"]))
+        && !paints_own_background(state)
+}
+
 /// `get_state_declarations_with_text_clip_escapes()`: a state of a node that
 /// clips its background to the text gives the clip up again, with the
 /// background image `unset` and the fill color reset.
@@ -150,14 +165,13 @@ fn text_clip_escapes(
             (!php::empty(clip)).then(|| clip.and_then(as_str).unwrap_or_default())
         })
         .unwrap_or_default();
-    if base_clip != "text" || paints_own_background(state) {
+    if base_clip != "text" {
         return declarations;
     }
-    let clip = state_clip(state);
-    if !clip.is_empty() && clip != "text" {
+    if state_text_clip_escape(state, base_clip) {
         declarations.push(Declaration::text("background-image", "unset"));
     }
-    if clip.is_empty() && !php::empty(php::get(state, &["color", "text"])) {
+    if state_text_fill_reset(state) {
         declarations.push(Declaration::text("-webkit-text-fill-color", "currentColor"));
     }
     declarations

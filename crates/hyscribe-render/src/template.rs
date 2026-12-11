@@ -544,7 +544,8 @@ impl Renderer<'_> {
         let hidden = types.is_some() && !visible(block);
         let html = if hidden { Vec::new() } else { html };
         let html = variation_class(html, block);
-        self.custom_css_class(block, html)
+        let html = self.custom_css_class(block, html);
+        self.states(block, html)
     }
 
     /// Core's `render_block_{$name}` callbacks.
@@ -601,6 +602,26 @@ impl Renderer<'_> {
             first_chunk,
         };
         let (html, rules) = render_layout(&layout_block, &self.context.theme.global, html);
+        self.assets.rules.extend(rules);
+        html
+    }
+
+    /// The block states support's `render_block` filter.
+    fn states(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
+        let (Some(name), Some(block_type)) = (
+            block.name.as_deref(),
+            block.name.as_deref().and_then(block_type),
+        ) else {
+            return html;
+        };
+        let attributes = Value::Array(block.attrs.clone().unwrap_or_default());
+        let (html, rules) = crate::states::render(
+            html,
+            &attributes,
+            name,
+            block_type,
+            &self.context.theme.global,
+        );
         self.assets.rules.extend(rules);
         html
     }

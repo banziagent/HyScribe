@@ -48,6 +48,13 @@ pub fn element_pseudo_selectors(element: &str) -> &'static [&'static str] {
     sanitize::lookup(&sanitize::ELEMENT_PSEUDO, element)
 }
 
+pub use stylesheet::{state_text_clip_escape, state_text_fill_reset};
+
+/// `WP_Theme_JSON::ELEMENTS`: each element and its selector.
+pub fn elements() -> &'static [(&'static str, &'static str)] {
+    &blocks::ELEMENTS
+}
+
 /// `WP_Theme_JSON::process_blocks_custom_css( $css, $selector )`.
 pub fn process_blocks_custom_css(css: &str, selector: &str) -> String {
     css::nest_custom(css, selector)
@@ -260,11 +267,11 @@ impl GlobalStyles {
         php::get(self.settings(), path)
     }
 
-    /// `wp_get_block_css_selector( $block_type )` and the block's `selectors`
-    /// (`WP_Block_Type::$selectors`, empty for a block without).
+    /// `wp_get_block_css_selector( $block_type )` and the block's own `selectors`
+    /// (`WP_Block_Type::$selectors`, null for a block without).
     pub fn block_selectors(&self, block: &str) -> Option<(&str, &Value)> {
         let meta = self.blocks.get(block)?;
-        Some((meta.selector.as_str(), &meta.selectors))
+        Some((meta.selector.as_str(), &meta.declared_selectors))
     }
 
     /// `WP_Theme_JSON::get_viewport_media_queries( $settings['viewport'] )`:
