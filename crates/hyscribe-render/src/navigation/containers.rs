@@ -127,13 +127,16 @@ fn find_state_class(classes: &[u8]) -> Option<Vec<u8>> {
     let len = PREFIX.len() + 8;
     (0..classes.len().saturating_sub(len - 1)).find_map(|start| {
         let found = classes.get(start..start + len)?;
-        let boundary_before = start == 0 || !word(classes[start - 1]);
+        let digits = found.strip_prefix(PREFIX)?;
+        let boundary_before = start
+            .checked_sub(1)
+            .and_then(|before| classes.get(before))
+            .is_none_or(|&b| !word(b));
         let boundary_after = classes.get(start + len).is_none_or(|&b| !word(b));
-        let hex = found[PREFIX.len()..]
+        let hex = digits
             .iter()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-        (found.starts_with(PREFIX) && hex && boundary_before && boundary_after)
-            .then(|| found.to_vec())
+        (hex && boundary_before && boundary_after).then(|| found.to_vec())
     })
 }
 
