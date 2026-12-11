@@ -20,6 +20,18 @@ pub(crate) fn rows() -> Vec<(&'static str, String, u16, String)> {
         .collect()
 }
 
+/// The tab a recorded file is.
+fn tab_of(screen: &str) -> Option<Tab> {
+    Some(match screen {
+        "about" => Tab::About,
+        "credits" => Tab::Credits,
+        "freedoms" => Tab::Freedoms,
+        "privacy" => Tab::Privacy,
+        "contribute" => Tab::Contribute,
+        _ => return None,
+    })
+}
+
 /// Every About tab as each role that may see it.
 #[test]
 fn the_about_screens_are_php_s() {
@@ -27,7 +39,7 @@ fn the_about_screens_are_php_s() {
     let mut seen = 0;
     for (role, file, status, php) in rows() {
         let screen = file.split('?').next().unwrap().trim_end_matches(".php");
-        let Some(tab) = Tab::of(screen).filter(|_| status == 200) else {
+        let Some(tab) = tab_of(screen).filter(|_| status == 200) else {
             continue;
         };
         seen += 1;
@@ -41,13 +53,4 @@ fn the_about_screens_are_php_s() {
     }
     assert_eq!(seen, 13);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-/// Only the five tabs are About screens.
-#[test]
-fn only_the_five_tabs_are_about_screens() {
-    for screen in ["about", "credits", "freedoms", "privacy", "contribute"] {
-        assert!(Tab::of(screen).is_some(), "{screen}");
-    }
-    assert_eq!(Tab::of("options-general"), None);
 }

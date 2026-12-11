@@ -36,12 +36,29 @@ pub const PRELOADS: [(&str, &str); 2] = [
     ("OPTIONS", "/wp/v2/settings"),
 ];
 
-/// The preloads of a boot screen, in the form the REST answers take.
-pub fn preload_paths() -> Vec<(&'static str, String)> {
-    PRELOADS
+/// The preloads of `screen`, in the form the REST answers take: the paths
+/// `wp_*_preload_data()` lists, and the Connectors' own, which
+/// `_wp_connectors_preload_paths()` appends. `plugins` leaves out those of
+/// the plugins route, which a site with no plugins REST endpoint cannot
+/// answer.
+pub fn preload_paths(screen: Boot, plugins: bool) -> Vec<(&'static str, String)> {
+    let mut paths: Vec<(&'static str, String)> = PRELOADS
         .iter()
         .map(|(method, path)| (*method, (*path).to_string()))
-        .collect()
+        .collect();
+    if screen == Boot::Connectors {
+        paths.push(("GET", "/wp/v2/settings".into()));
+    }
+    if screen == Boot::Connectors && plugins {
+        paths.push(("OPTIONS", "/wp/v2/plugins".into()));
+        paths.push(("GET", "/wp/v2/plugins/ai/ai?context=edit".into()));
+        for connector in CONNECTORS {
+            let file = connector.plugin;
+            let basename = file.strip_suffix(".php").unwrap_or(file);
+            paths.push(("GET", format!("/wp/v2/plugins/{basename}?context=edit")));
+        }
+    }
+    paths
 }
 
 /// A screen of the boot package.
@@ -54,15 +71,6 @@ pub enum Boot {
 }
 
 impl Boot {
-    /// The screen a request path (after `/hs-admin/`) names.
-    pub fn of(screen: &str) -> Option<Boot> {
-        match screen {
-            "font-library" => Some(Boot::FontLibrary),
-            "options-connectors" => Some(Boot::Connectors),
-            _ => None,
-        }
-    }
-
     /// The page's slug in the build, which names its handles.
     fn slug(self) -> &'static str {
         match self {
@@ -248,41 +256,93 @@ fn prerequisite_script(screen: Boot, assets: &mut Assets) {
     assets.enqueue_script(&handle);
 }
 
-/// A connector's key, as the database holds it, for the Connectors screen.
-fn connector(
-    site: &dyn PostsSite,
-    (name, description, kind): (&str, &str, &str),
-    (setting, credentials, plugin): (&str, &str, &str),
-) -> Value {
-    let installed = site.plugin_files().iter().any(|file| file == plugin);
+/// A connector `wp_get_connectors()` lists.
+struct Connector {
+    id: &'static str,
+    name: &'static str,
+    description: &'static str,
+    kind: &'static str,
+    /// The option that holds its API key.
+    setting: &'static str,
+    credentials: &'static str,
+    /// The plugin file that provides it.
+    plugin: &'static str,
+}
+
+const CONNECTORS: [Connector; 4] = [
+    Connector {
+        id: "akismet",
+        name: "Akismet Anti-spam",
+        description: "Protect your site from spam.",
+        kind: "spam_filtering",
+        setting: "wordpress_api_key",
+        credentials: "https://akismet.com/get/",
+        plugin: "akismet/akismet.php",
+    },
+    Connector {
+        id: "anthropic",
+        name: "Anthropic",
+        description: "Text generation with Claude.",
+        kind: "ai_provider",
+        setting: "connectors_ai_anthropic_api_key",
+        credentials: "https://platform.claude.com/settings/keys",
+        plugin: "ai-provider-for-anthropic/plugin.php",
+    },
+    Connector {
+        id: "google",
+        name: "Google",
+        description: "Text and image generation with Gemini and Imagen.",
+        kind: "ai_provider",
+        setting: "connectors_ai_google_api_key",
+        credentials: "https://aistudio.google.com/api-keys",
+        plugin: "ai-provider-for-google/plugin.php",
+    },
+    Connector {
+        id: "openai",
+        name: "OpenAI",
+        description: "Text and image generation with GPT and Dall-E.",
+        kind: "ai_provider",
+        setting: "connectors_ai_openai_api_key",
+        credentials: "https://platform.openai.com/api-keys",
+        plugin: "ai-provider-for-openai/plugin.php",
+    },
+];
+
+/// A connector as the Connectors screen's module is given it: the stored
+/// key's presence and the extension standing in for its plugin.
+fn connector(site: &dyn PostsSite, connector: &Connector) -> Value {
+    let installed = site
+        .plugin_files()
+        .iter()
+        .any(|file| file == connector.plugin);
     let active = installed
         && active_plugins(site.option("active_plugins"))
-            .is_some_and(|files| files.iter().any(|file| file == plugin));
-    let key = site.option(setting).unwrap_or_default();
-    let stored = !key.is_empty();
-    let flag = |value: bool| Value::Bool(value);
+            .is_some_and(|files| files.iter().any(|file| file == connector.plugin));
+    let stored = site
+        .option(connector.setting)
+        .is_some_and(|key| !key.is_empty());
     let authentication = object(vec![
         ("method", page_text("api_key")),
-        ("settingName", page_text(setting)),
-        ("credentialsUrl", page_text(credentials)),
+        ("settingName", page_text(connector.setting)),
+        ("credentialsUrl", page_text(connector.credentials)),
         (
             "keySource",
             page_text(if stored { "database" } else { "none" }),
         ),
-        ("isConnected", flag(stored)),
+        ("isConnected", Value::Bool(stored)),
     ]);
     object(vec![
-        ("name", page_text(name)),
-        ("description", page_text(description)),
+        ("name", page_text(connector.name)),
+        ("description", page_text(connector.description)),
         ("logoUrl", Value::Null),
-        ("type", page_text(kind)),
+        ("type", page_text(connector.kind)),
         ("authentication", authentication),
         (
             "plugin",
             object(vec![
-                ("file", page_text(plugin)),
-                ("isInstalled", flag(installed)),
-                ("isActivated", flag(active)),
+                ("file", page_text(connector.plugin)),
+                ("isInstalled", Value::Bool(installed)),
+                ("isActivated", Value::Bool(active)),
             ]),
         ),
     ])
@@ -290,64 +350,61 @@ fn connector(
 
 /// What the Connectors screen's module gets with `wp_script_module_data()`.
 fn connectors_data(site: &dyn PostsSite) -> Value {
-    let list = [
-        (
-            "akismet",
-            (
-                "Akismet Anti-spam",
-                "Protect your site from spam.",
-                "spam_filtering",
-            ),
-            (
-                "wordpress_api_key",
-                "https://akismet.com/get/",
-                "akismet/akismet.php",
-            ),
-        ),
-        (
-            "anthropic",
-            ("Anthropic", "Text generation with Claude.", "ai_provider"),
-            (
-                "connectors_ai_anthropic_api_key",
-                "https://platform.claude.com/settings/keys",
-                "ai-provider-for-anthropic/plugin.php",
-            ),
-        ),
-        (
-            "google",
-            (
-                "Google",
-                "Text and image generation with Gemini and Imagen.",
-                "ai_provider",
-            ),
-            (
-                "connectors_ai_google_api_key",
-                "https://aistudio.google.com/api-keys",
-                "ai-provider-for-google/plugin.php",
-            ),
-        ),
-        (
-            "openai",
-            (
-                "OpenAI",
-                "Text and image generation with GPT and Dall-E.",
-                "ai_provider",
-            ),
-            (
-                "connectors_ai_openai_api_key",
-                "https://platform.openai.com/api-keys",
-                "ai-provider-for-openai/plugin.php",
-            ),
-        ),
-    ];
-    let connectors = list
-        .into_iter()
-        .map(|(id, about, key)| (id, connector(site, about, key)))
+    let connectors = CONNECTORS
+        .iter()
+        .map(|each| (each.id, connector(site, each)))
         .collect();
     object(vec![
         ("connectors", object(connectors)),
         ("isFileModDisabled", Value::Bool(true)),
     ])
+}
+
+/// `value` with the product's name in its strings: the look's gettext filter
+/// (ADR 0008) names HyScribe in the descriptions an `OPTIONS` answer carries.
+fn branded(value: &Value) -> Value {
+    match value {
+        Value::String(bytes) => {
+            // `preg_replace( '/WordPress(?!\.org)/', 'HyScribe', $text )`.
+            let text = String::from_utf8_lossy(bytes);
+            let mut out = String::new();
+            let mut rest = text.as_ref();
+            while let Some((before, after)) = rest.split_once("WordPress") {
+                out.push_str(before);
+                out.push_str(if after.starts_with(".org") {
+                    "WordPress"
+                } else {
+                    "HyScribe"
+                });
+                rest = after;
+            }
+            out.push_str(rest);
+            Value::String(out.into_bytes())
+        }
+        Value::Array(entries) => Value::Array(
+            entries
+                .iter()
+                .map(|(key, value)| (key.clone(), branded(value)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// `preloads` as the admin prints them: the `OPTIONS` answers branded.
+fn preloaded(preloads: &Value) -> Value {
+    let Some(entries) = preloads.as_array() else {
+        return preloads.clone();
+    };
+    Value::Array(
+        entries
+            .iter()
+            .map(|(key, value)| match key {
+                Key::String(name) if name == b"OPTIONS" => (key.clone(), branded(value)),
+                _ => (key.clone(), value.clone()),
+            })
+            .collect(),
+    )
 }
 
 /// The screen's page with `preloads`, the memo `preloaded()` gives; `None`
@@ -366,7 +423,7 @@ pub fn boot_page(
     let more = |assets: &mut Assets| {
         let preload = format!(
             "wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {} ) );",
-            text(&json_encode(preloads).unwrap_or_default())
+            text(&json_encode(&preloaded(preloads)).unwrap_or_default())
         );
         assets.add_inline_script("wp-api-fetch", "after", &preload);
         prerequisite_script(screen, assets);

@@ -9,10 +9,12 @@ use std::sync::Arc;
 
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::Response;
+use hyscribe_admin::about::{Tab, about};
 use hyscribe_admin::actions::{ActionSite, Asked, Body, Refusal, admin_ajax};
 use hyscribe_admin::admin_bar::{BarSite, Browser};
 use hyscribe_admin::appearance::{Notice as ThemesNotice, themes};
 use hyscribe_admin::assets::Urls;
+use hyscribe_admin::boot::Boot;
 use hyscribe_admin::comments::{
     CommentArgs, CommentEditSite, CommentQuery, CommentsSite, MODERATED, comment_edit,
     comment_order, edit_comments,
@@ -1634,6 +1636,24 @@ fn block_editor_with(admin: &Admin, request: &Request, preloads: &Preloads) -> O
     Some(Answer::from_page(page))
 }
 
+/// The pairs of a query string, as `parse_str()` reads them.
+fn query_pairs(query: &str) -> Vec<(hyscribe_phpser::Key, Value)> {
+    parse_str(query.as_bytes())
+        .as_array()
+        .unwrap_or_default()
+        .to_vec()
+}
+
+/// The page of the boot screen `boot` once its preloads, which `preloads`
+/// answers, are; `None` before. The plugins route is not ported, so the
+/// Connectors screen goes without the preloads of its plugin records.
+fn boot_with(admin: &Admin, boot: Boot, request: &Request, preloads: &Preloads) -> Option<Answer> {
+    let paths = |plugins| hyscribe_admin::boot::preload_paths(boot, plugins);
+    let preloads = preloads(&paths(true)).or_else(|| preloads(&paths(false)))?;
+    let page = hyscribe_admin::boot::boot_page(admin, boot, &preloads, request);
+    Some(Answer::from_page(page))
+}
+
 /// The site editor's page `query` asks for, once its view found or wrote
 /// the theme's global styles post and every preload is answered; `None`
 /// before.
@@ -1713,37 +1733,31 @@ fn screen(
             };
             screen(admin, &request)
         }
-        "/hs-admin/about"
-        | "/hs-admin/credits"
-        | "/hs-admin/freedoms"
-        | "/hs-admin/privacy"
-        | "/hs-admin/contribute" => {
-            let tab = hyscribe_admin::about::Tab::of(screen)?;
+        "/hs-admin/about" => Answer::from_page(about(admin, Tab::About, &request)),
+        "/hs-admin/credits" => Answer::from_page(about(admin, Tab::Credits, &request)),
+        "/hs-admin/freedoms" => {
             // `freedoms.php` sends the old privacy notice link to its screen.
-            if tab == hyscribe_admin::about::Tab::Freedoms
-                && lookup(
-                    parse_str(query.as_bytes()).as_array().unwrap_or_default(),
-                    "privacy-notice",
-                )
-                .is_some()
-            {
+            if lookup(&query_pairs(query), "privacy-notice").is_some() {
                 let to = BarSite::admin_url(admin, "privacy.php");
-                return Some(redirect_with(
-                    StatusCode::MOVED_PERMANENTLY,
-                    screen_headers(),
-                    to.as_bytes(),
-                ));
+                let status = StatusCode::MOVED_PERMANENTLY;
+                return Some(redirect_with(status, screen_headers(), to.as_bytes()));
             }
-            Answer::from_page(hyscribe_admin::about::about(admin, tab, &request))
+            Answer::from_page(about(admin, Tab::Freedoms, &request))
         }
-        "/hs-admin/font-library" | "/hs-admin/options-connectors" => {
-            let boot = hyscribe_admin::boot::Boot::of(screen)?;
-            let paths = hyscribe_admin::boot::preload_paths();
-            let preloads = rest_preloads(admin, &request)(&paths)?;
-            Answer::from_page(hyscribe_admin::boot::boot_page(
-                admin, boot, &preloads, &request,
-            ))
-        }
+        "/hs-admin/privacy" => Answer::from_page(about(admin, Tab::Privacy, &request)),
+        "/hs-admin/contribute" => Answer::from_page(about(admin, Tab::Contribute, &request)),
+        "/hs-admin/font-library" => boot_with(
+            admin,
+            Boot::FontLibrary,
+            &request,
+            &rest_preloads(admin, &request),
+        )?,
+        "/hs-admin/options-connectors" => boot_with(
+            admin,
+            Boot::Connectors,
+            &request,
+            &rest_preloads(admin, &request),
+        )?,
         "/hs-admin/tools" => Answer::from_page(tools::tools(admin, &request)),
         // Their actions are not ported.
         "/hs-admin/export-personal-data" | "/hs-admin/erase-personal-data" => {

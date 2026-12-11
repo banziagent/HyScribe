@@ -6,6 +6,15 @@ use super::*;
 use crate::about::tests::rows;
 use crate::tests::{BROWSER, Role, SITE, first_difference, request};
 
+/// The screen a recorded file is.
+fn boot_of(screen: &str) -> Option<Boot> {
+    match screen {
+        "font-library" => Some(Boot::FontLibrary),
+        "options-connectors" => Some(Boot::Connectors),
+        _ => None,
+    }
+}
+
 /// The preloads a recorded page carries, as the memo `preloaded()` gives.
 fn recorded_preloads(page: &str) -> Value {
     let (_, rest) = page.split_once("createPreloadingMiddleware( ").unwrap();
@@ -19,7 +28,7 @@ fn the_boot_screens_are_php_s() {
     let mut seen = 0;
     for (role, file, status, php) in rows() {
         let screen = file.trim_end_matches(".php");
-        let Some(boot) = Boot::of(screen).filter(|_| status == 200) else {
+        let Some(boot) = boot_of(screen).filter(|_| status == 200) else {
             continue;
         };
         seen += 1;
@@ -44,7 +53,7 @@ fn the_boot_screens_are_php_s() {
 fn the_boot_screens_turn_users_away() {
     for (role, file, status, _) in rows() {
         let screen = file.trim_end_matches(".php");
-        let Some(boot) = Boot::of(screen).filter(|_| status == 403) else {
+        let Some(boot) = boot_of(screen).filter(|_| status == 403) else {
             continue;
         };
         let path = format!("/hs-admin/{screen}");
@@ -60,11 +69,57 @@ fn the_boot_screens_turn_users_away() {
 }
 
 #[test]
-fn the_boot_screens_are_named_and_preload_two_paths() {
-    assert_eq!(Boot::of("font-library"), Some(Boot::FontLibrary));
-    assert_eq!(Boot::of("options-connectors"), Some(Boot::Connectors));
-    assert_eq!(Boot::of("tools"), None);
-    let paths = preload_paths();
-    assert_eq!(paths.len(), 2);
-    assert_eq!(paths[1], ("OPTIONS", "/wp/v2/settings".to_string()));
+fn the_boot_screens_preload_their_paths() {
+    let fonts = preload_paths(Boot::FontLibrary, true);
+    assert_eq!(fonts.len(), 2);
+    assert_eq!(fonts[1], ("OPTIONS", "/wp/v2/settings".to_string()));
+    let without = preload_paths(Boot::Connectors, false);
+    assert_eq!(without.len(), 3);
+    assert_eq!(without[2], ("GET", "/wp/v2/settings".to_string()));
+    let connectors: Vec<String> = preload_paths(Boot::Connectors, true)
+        .into_iter()
+        .skip(2)
+        .map(|(method, path)| format!("{method} {path}"))
+        .collect();
+    assert_eq!(
+        connectors,
+        [
+            "GET /wp/v2/settings",
+            "OPTIONS /wp/v2/plugins",
+            "GET /wp/v2/plugins/ai/ai?context=edit",
+            "GET /wp/v2/plugins/akismet/akismet?context=edit",
+            "GET /wp/v2/plugins/ai-provider-for-anthropic/plugin?context=edit",
+            "GET /wp/v2/plugins/ai-provider-for-google/plugin?context=edit",
+            "GET /wp/v2/plugins/ai-provider-for-openai/plugin?context=edit",
+        ]
+    );
+}
+
+/// The look names HyScribe in the descriptions of the preloaded `OPTIONS`
+/// answer, and nowhere else.
+#[test]
+fn only_the_options_answers_are_branded() {
+    let entry = |text: &str| Value::Array(vec![(Key::Int(0), page_text(text))]);
+    let preloads = Value::Array(vec![
+        (Key::String(b"/".to_vec()), entry("WordPress")),
+        (
+            Key::String(b"OPTIONS".to_vec()),
+            Value::Array(vec![
+                (
+                    Key::Int(0),
+                    Value::Array(vec![(
+                        Key::Int(0),
+                        page_text("WordPress core, WordPress.org and WordPress"),
+                    )]),
+                ),
+                (Key::Int(1), Value::Int(3)),
+            ]),
+        ),
+    ]);
+    let shown = String::from_utf8(json_encode(&preloaded(&preloads)).unwrap()).unwrap();
+    assert_eq!(
+        shown,
+        r#"{"\/":["WordPress"],"OPTIONS":[["HyScribe core, WordPress.org and HyScribe"],3]}"#
+    );
+    assert_eq!(preloaded(&Value::Null), Value::Null);
 }

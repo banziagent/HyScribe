@@ -33,18 +33,6 @@ pub enum Tab {
 }
 
 impl Tab {
-    /// The tab a request path (after `/hs-admin/`) names.
-    pub fn of(screen: &str) -> Option<Tab> {
-        Some(match screen {
-            "about" => Tab::About,
-            "credits" => Tab::Credits,
-            "freedoms" => Tab::Freedoms,
-            "privacy" => Tab::Privacy,
-            "contribute" => Tab::Contribute,
-            _ => return None,
-        })
-    }
-
     fn file(self) -> &'static str {
         match self {
             Tab::About => "about.php",
