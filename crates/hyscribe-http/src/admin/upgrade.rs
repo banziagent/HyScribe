@@ -141,7 +141,7 @@ pub(super) fn screen(
 
 /// The page around a step's `content`.
 fn page(reads: &LoginReads<'_>, content: &str) -> String {
-    let mut assets = Assets::new(false);
+    let mut assets = Assets::new();
     assets.enqueue_style("install");
     let styles = String::from_utf8_lossy(&assets.print_admin_styles(reads as &dyn Urls)).into_owned();
     format!(
