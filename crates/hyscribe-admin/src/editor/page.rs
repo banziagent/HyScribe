@@ -53,7 +53,7 @@ pub fn preload_paths(
     let context = if edit_theme { "edit" } else { "view" };
     let get = |path: String| ("GET", path);
     let options = |path: &str| ("OPTIONS", path.to_string());
-    let mut paths = vec![
+    vec![
         get("/wp/v2/types?context=view".into()),
         get("/wp/v2/taxonomies?context=view".into()),
         get(format!("{route}?context=edit")),
@@ -88,8 +88,7 @@ pub fn preload_paths(
         // `_wp_preload_entity_actions()` and `_wp_preload_entity_fields()`.
         get(format!("/wp/v2/entity-actions?kind=postType&name={kind}")),
         get(format!("/wp/v2/entity-fields?kind=postType&name={kind}")),
-    ];
-    paths
+    ]
 }
 
 /// The answer to one preloaded request: `None` where it is not ported,
