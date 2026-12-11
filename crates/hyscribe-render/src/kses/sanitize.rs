@@ -882,14 +882,11 @@ fn normalize_text(attribute: bool, html: &[u8], start: usize, length: usize) -> 
     let mut at = start;
     let mut was_at = start;
     let slice = |from: usize, to: usize| html.get(from..to).unwrap_or_default();
-    while at < end {
-        let Some(next_at) = slice(at, end)
-            .iter()
-            .position(|&b| b == b'&')
-            .map(|i| at + i)
-        else {
-            break;
-        };
+    while let Some(next_at) = slice(at, end)
+        .iter()
+        .position(|&b| b == b'&')
+        .map(|i| at + i)
+    {
         let decoded = read_character_reference(html, next_at, attribute);
         let remaining = end - next_at;
         // A reference running past the span, or one a following byte could
@@ -961,7 +958,7 @@ fn normalize_text(attribute: bool, html: &[u8], start: usize, length: usize) -> 
     }
     if was_at == start {
         output = slice(start, end).to_vec();
-    } else if was_at < end {
+    } else {
         output.extend_from_slice(slice(was_at, end));
     }
     let mut escaped = Vec::with_capacity(output.len());
@@ -1104,16 +1101,18 @@ fn escape_javascript_script_contents(source: &[u8]) -> Vec<u8> {
 /// A `<style>`'s text: each `</style` as `\3c\2f` and its name.
 fn style_text(text: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
-    let mut at = 0;
-    while at < text.len() {
-        let name = text.get(at + 2..at + 7).unwrap_or_default();
-        if text.get(at..at + 2) == Some(b"</") && name.eq_ignore_ascii_case(b"style") {
-            out.extend_from_slice(b"\\3c\\2f");
-            out.extend_from_slice(name);
-            at += 7;
-        } else {
-            out.extend_from_slice(text.get(at..=at).unwrap_or_default());
-            at += 1;
+    let mut rest = text;
+    while let Some((&first, tail)) = rest.split_first() {
+        match (rest.get(..2), rest.get(2..7)) {
+            (Some(b"</"), Some(name)) if name.eq_ignore_ascii_case(b"style") => {
+                out.extend_from_slice(b"\\3c\\2f");
+                out.extend_from_slice(name);
+                rest = rest.get(7..).unwrap_or_default();
+            }
+            _ => {
+                out.push(first);
+                rest = tail;
+            }
         }
     }
     out
