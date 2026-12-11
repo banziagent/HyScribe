@@ -794,6 +794,20 @@ async fn an_untrashed_note_restores_the_replies_it_recorded() {
         assert_eq!(status(write, top).await, "0");
         assert_eq!(status(write, reply).await, "trash");
 
+        // Only a top level note restores what it recorded.
+        let top = trashed(write, 0, "note").await;
+        let under = trashed(write, top, "note").await;
+        let child = trashed(write, under, "note").await;
+        let plain = trashed(write, 0, "comment").await;
+        let beneath = trashed(write, plain, "note").await;
+        for (parent, kept) in [(under, child), (plain, beneath)] {
+            record(write, parent, &format!("a:1:{{i:0;i:{kept};}}")).await;
+            assert!(untrash_comment(write, parent).await.unwrap());
+            assert_eq!(status(write, kept).await, "trash");
+            let recorded = write.meta_value(Meta::Comment, parent, TRASH_CHILDREN);
+            assert!(recorded.await.unwrap().is_some());
+        }
+
         // A record that is no list restores the note alone.
         for text in ["x", "i:1;"] {
             let top = trashed(write, 0, "note").await;

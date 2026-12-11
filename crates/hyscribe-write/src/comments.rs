@@ -462,11 +462,11 @@ async fn trash(steps: &mut Steps<'_, '_, DbError>, context: Context<'_>, id: u64
         };
         steps.run(add).await;
     }
-    let mut success = true;
+    // A child listed here is neither trashed nor missing, so its trash cannot fail.
     for child in children {
-        success &= Box::pin(trash(steps, context, child)).await;
+        Box::pin(trash(steps, context, child)).await;
     }
-    success
+    true
 }
 
 /// `wp_spam_comment()`: the comment marked as spam, its status and time
