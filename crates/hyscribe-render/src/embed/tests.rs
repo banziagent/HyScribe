@@ -436,3 +436,9 @@ fn finds_embedded_quotes_and_media() {
         assert_eq!(site.asked.borrow().len(), asked);
     }
 }
+
+/// A site that says nothing keeps no embeds.
+#[test]
+fn a_plain_site_keeps_no_embeds() {
+    assert!(DefaultInstall { home: Vec::new() }.oembed_cache().is_none());
+}

@@ -144,7 +144,7 @@ fn user_styles(mode: &str) -> String {
 
 /// The ids `uniqid()` gave, numbered in the order they first appear in
 /// `texts`, as the golden script numbers them.
-fn mask(texts: &[&[u8]]) -> Vec<Vec<u8>> {
+pub(crate) fn mask(texts: &[&[u8]]) -> Vec<Vec<u8>> {
     let mut ids: Vec<Vec<u8>> = Vec::new();
     let hex = |b: &u8| b.is_ascii_digit() || (b'a'..=b'f').contains(b);
     texts

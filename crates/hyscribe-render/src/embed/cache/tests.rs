@@ -67,3 +67,23 @@ fn a_full_cache_drops_what_expired_and_then_the_oldest() {
     assert!(cache.get("new", last).is_some());
     assert!(cache.get("k1", start).is_none());
 }
+
+#[test]
+fn a_cache_with_room_keeps_what_expired() {
+    let cache = OembedCache::default();
+    let start = Instant::now();
+    cache.put("a".into(), None, start);
+    cache.put("b".into(), None, start + TTL + Duration::from_secs(1));
+    assert_eq!(cache.len(), 2);
+}
+
+#[test]
+fn an_entry_as_old_as_the_ttl_has_expired() {
+    let cache = OembedCache::default();
+    let start = Instant::now();
+    for n in 0..CAPACITY {
+        cache.put(format!("k{n}"), None, start);
+    }
+    cache.put("new".into(), None, start + TTL);
+    assert_eq!(cache.len(), 1);
+}

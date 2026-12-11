@@ -2,7 +2,7 @@
 
 use hyscribe_testkit::unhex;
 
-use crate::fixture::DefaultInstall;
+use crate::fixture::{DefaultInstall, ThemeTestData};
 use crate::layout::stylesheet;
 use crate::site::{Request, Site};
 use crate::template::Renderer;
@@ -167,4 +167,219 @@ fn global_viewport_gaps() {
     );
     let css = stylesheet(&renderer.assets.rules);
     assert!(css.contains("@media (width <= 480px){.wp-block-gallery.wp-block-gallery-1{--wp--style--unstable-gallery-gap:4px;}}"), "{css}");
+}
+
+/// The Theme Test Data with `WP_Query`'s answer for the attachments of a
+/// post, which the fixture's own query does not give: `inherit` status,
+/// `image/%` types, newest or by title.
+struct Attachments {
+    base: ThemeTestData,
+}
+
+impl Site for Attachments {
+    fn option(&self, name: &str) -> Option<Vec<u8>> {
+        self.base.option(name)
+    }
+
+    fn home_url(&self) -> Vec<u8> {
+        self.base.home_url()
+    }
+
+    fn post(&self, id: u64) -> Option<hyscribe_model::Post> {
+        self.base.post(id)
+    }
+
+    fn post_terms(&self, post_id: u64, taxonomy: &str) -> Vec<hyscribe_model::Term> {
+        self.base.post_terms(post_id, taxonomy)
+    }
+
+    fn post_meta(&self, post_id: u64, key: &str) -> Option<Vec<u8>> {
+        self.base.post_meta(post_id, key)
+    }
+
+    fn query(&self, query: &hyscribe_model::PostQuery) -> Vec<hyscribe_model::Post> {
+        use hyscribe_model::OrderBy;
+        assert_eq!(query.mime_types, ["image/%"]);
+        assert_eq!(query.post_types, ["attachment"]);
+        assert_eq!(query.limit, 100);
+        let mut found: Vec<_> = self
+            .base
+            .posts()
+            .into_iter()
+            .filter(|post| post.post_type == "attachment" && post.status == "inherit")
+            .filter(|post| post.mime_type.starts_with("image/"))
+            .filter(|post| query.parents.contains(&post.parent))
+            .collect();
+        let [(column, ascending)] = query.order[..] else {
+            panic!("{:?}", query.order);
+        };
+        found.sort_by(|a, b| {
+            // MariaDB's sort with a limit leaves ties in an order of its own:
+            // the later id first for dates, the earlier for titles.
+            let (by, tie) = match column {
+                OrderBy::Title => (
+                    a.title
+                        .to_ascii_lowercase()
+                        .cmp(&b.title.to_ascii_lowercase()),
+                    a.id.cmp(&b.id),
+                ),
+                OrderBy::Date => (a.date.cmp(&b.date), b.id.cmp(&a.id)),
+                other => panic!("{other:?}"),
+            };
+            (if ascending { by } else { by.reverse() }).then(tie)
+        });
+        found
+    }
+}
+
+/// The figures of `html` in the order of their text, which makes a
+/// `randomOrder` gallery's answer repeatable.
+fn sorted_figures(html: &[u8]) -> Vec<u8> {
+    let spans: Vec<(usize, usize)> =
+        crate::figure::Figures::new(html, b"wp-block-image", false).collect();
+    let mut images: Vec<&[u8]> = spans
+        .iter()
+        .map(|&(start, end)| &html[start..end])
+        .collect();
+    images.sort();
+    let mut out = Vec::new();
+    let mut from = 0;
+    for (&(start, end), image) in spans.iter().zip(images) {
+        out.extend_from_slice(&html[from..start]);
+        out.extend_from_slice(image);
+        from = end;
+    }
+    out.extend_from_slice(&html[from..]);
+    out
+}
+
+/// Every case of `reference/gallery/golden.sh` with `DYNAMIC` set: the
+/// galleries of `dynamicContent` and `randomOrder` over the Theme Test Data,
+/// the order of a shuffled one aside.
+#[test]
+fn dynamic_galleries_match_php() {
+    let theme = twentytwentyfive();
+    let site = Attachments {
+        base: ThemeTestData {
+            home: b"http://127.0.0.1:8081".to_vec(),
+        },
+    };
+    let golden = include_str!("../../tests/golden/gallery-dynamic.tsv");
+    let mut failures = Vec::new();
+    for line in golden.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [name, post, counter, markup, html, css] = fields.as_slice() else {
+            panic!("{line}");
+        };
+        let post: u64 = post.parse().unwrap();
+        let request = Request {
+            post: (post != 0).then_some(post),
+            ..Request::default()
+        };
+        let (markup, mut html) = (unhex(markup), unhex(html));
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        renderer.unique_id = counter.parse().unwrap();
+        let mut ours = crate::lightbox::tests::mask(&[&renderer.render(&markup)]).remove(0);
+        if name.starts_with("random-") {
+            html = sorted_figures(&html);
+            ours = sorted_figures(&ours);
+        }
+        let css = (unhex(css), stylesheet(&renderer.assets.rules));
+        if ours != html || css.0 != css.1.as_bytes() {
+            failures.push(format!(
+                "{name}\n  php:  {}\n  ours: {}\n  php css:  {}\n  our css:  {}",
+                String::from_utf8_lossy(&html),
+                String::from_utf8_lossy(&ours),
+                String::from_utf8_lossy(&css.0),
+                css.1,
+            ));
+        }
+    }
+    assert_eq!(
+        failures
+            .iter()
+            .map(|f| f.lines().next().unwrap())
+            .collect::<Vec<_>>(),
+        Vec::<&str>::new(),
+        "{}",
+        failures
+            .iter()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    assert_eq!(golden.lines().count(), 182);
+}
+
+/// The shuffle moves the figures of images and nothing around them, and
+/// draws each place's partner from the places up to it, last to second.
+#[test]
+fn the_shuffle_moves_only_the_figures() {
+    let figure = |text: &str| format!("<figure class=\"wp-block-image\">{text}</figure>");
+    let page = |a: &str, b: &str, c: &str| {
+        format!(
+            "<figure class=\"wp-block-gallery\">{}x{}{}<figcaption>c</figcaption></figure>",
+            figure(a),
+            figure(b),
+            figure(c)
+        )
+    };
+    let html = page("A", "B", "C");
+    let mut drawn = Vec::new();
+    // Each draw is the last place, so nothing moves.
+    let same = super::dynamic::shuffle_images(html.as_bytes(), |n| {
+        drawn.push(n);
+        n - 1
+    });
+    assert_eq!(drawn, [3, 2]);
+    assert_eq!(same, html.as_bytes());
+    // The first place every time: [A, B, C] becomes [C, B, A], then [B, C, A].
+    let moved = super::dynamic::shuffle_images(html.as_bytes(), |_| 0);
+    assert_eq!(String::from_utf8(moved).unwrap(), page("B", "C", "A"));
+    // No figures and one figure are left as they are.
+    for text in ["", "<p>a</p>", &figure("A")] {
+        assert_eq!(
+            super::dynamic::shuffle_images(text.as_bytes(), |_| 0),
+            text.as_bytes()
+        );
+    }
+}
+
+/// The draw is under its limit and reaches every place.
+#[test]
+fn the_draw_covers_every_place() {
+    for n in 1..=5 {
+        let mut seen = [false; 5];
+        for _ in 0..200 {
+            let drawn = super::dynamic::random_below(n);
+            assert!(drawn < n);
+            seen[drawn] = true;
+        }
+        assert_eq!(seen.iter().filter(|s| **s).count(), n);
+    }
+}
+
+/// A shuffled gallery of many images comes out in different orders.
+#[test]
+fn a_random_gallery_is_shuffled() {
+    let theme = twentytwentyfive();
+    let site = Attachments {
+        base: ThemeTestData {
+            home: b"http://127.0.0.1:8081".to_vec(),
+        },
+    };
+    let request = Request {
+        post: Some(555),
+        ..Request::default()
+    };
+    let markup = br#"<!-- wp:gallery {"randomOrder":true,"dynamicContent":{"source":"core/attached-media"}} --><!-- /wp:gallery -->"#;
+    let renders: Vec<Vec<u8>> = (0..3)
+        .map(|_| Renderer::new(&theme, &site, &request).render(markup))
+        .collect();
+    assert!(renders[0] != renders[1] || renders[1] != renders[2]);
+    assert_eq!(
+        sorted_figures(&renders[0]).len(),
+        sorted_figures(&renders[1]).len()
+    );
 }
