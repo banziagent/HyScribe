@@ -3,6 +3,7 @@
 //! `get_the_excerpt()`: a post's hand-written excerpt, or the one
 //! `wp_trim_excerpt()` makes from its content.
 
+use hyscribe_html::{TagProcessor, TextClass};
 use hyscribe_kses::wp_strip_all_tags;
 use hyscribe_model::Post;
 use hyscribe_phpser::{Value, php_trim};
@@ -21,12 +22,13 @@ use crate::theme::Theme;
 
 /// The blocks whose markup an excerpt keeps (`null` is HTML between
 /// blocks), and those it looks inside.
-const INNER_BLOCKS: [Option<&str>; 12] = [
+const INNER_BLOCKS: [Option<&str>; 13] = [
     None,
     Some("core/freeform"),
     Some("core/heading"),
     Some("core/html"),
     Some("core/list"),
+    Some("core/list-item"),
     Some("core/media-text"),
     Some("core/paragraph"),
     Some("core/preformatted"),
@@ -35,7 +37,7 @@ const INNER_BLOCKS: [Option<&str>; 12] = [
     Some("core/table"),
     Some("core/verse"),
 ];
-const WRAPPER_BLOCKS: [&str; 3] = ["core/columns", "core/column", "core/group"];
+const WRAPPER_BLOCKS: [&str; 4] = ["core/columns", "core/column", "core/group", "core/list"];
 
 /// `excerpt_length` and `excerpt_more`.
 pub(crate) const EXCERPT_LENGTH: i64 = 55;
@@ -160,66 +162,93 @@ pub(crate) fn visible(block: &Block) -> bool {
     visibility != Some(&Value::Bool(false))
 }
 
-/// `excerpt_remove_footnotes()`: footnote markers go, as
-/// `_<sup data-fn="[^"]+" class="[^"]+">\s*<a href="[^"]+" id="[^"]+">\d+</a>\s*</sup>_`
-/// matches them.
+/// The current tag's name when the token is a tag: `get_tag()`.
+fn tag(processor: &TagProcessor) -> Option<Vec<u8>> {
+    (processor.get_token_type().as_deref() == Some(b"#tag")).then(|| processor.get_tag())?
+}
+
+/// A whitespace only text node: `is_whitespace_text_node()`.
+fn is_whitespace(processor: &mut TagProcessor) -> bool {
+    processor.get_token_name().as_deref() == Some(b"#text")
+        && processor.subdivide_text_appropriately()
+        && processor.text_class() == TextClass::Whitespace
+}
+
+/// `excerpt_remove_footnotes()` of WordPress 7.2: the footnote markers
+/// `<sup data-fn class><a href id>digits</a></sup>` go, with whitespace
+/// allowed between the tags, found by the HTML tag processor.
 fn excerpt_remove_footnotes(content: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(content.len());
-    let mut at = 0;
-    while let Some(rest) = content.get(at..).filter(|r| !r.is_empty()) {
-        if let Some(len) = footnote(rest) {
-            at += len
-        } else {
-            out.extend(rest.get(..1).unwrap_or_default());
-            at += 1;
-        }
+    if !contains(content, b"data-fn") {
+        return content.to_vec();
     }
-    out
-}
-
-/// One part of the footnote pattern.
-enum Part {
-    Text(&'static [u8]),
-    /// `[^"]+`
-    Value,
-    /// `\s*`
-    Space,
-    /// `\d*`
-    Digits,
-}
-
-const FOOTNOTE: [Part; 15] = [
-    Part::Text(b"<sup data-fn=\""),
-    Part::Value,
-    Part::Text(b"\" class=\""),
-    Part::Value,
-    Part::Text(b"\">"),
-    Part::Space,
-    Part::Text(b"<a href=\""),
-    Part::Value,
-    Part::Text(b"\" id=\""),
-    Part::Value,
-    Part::Text(b"\">"),
-    Part::Digits,
-    Part::Text(b"</a>"),
-    Part::Space,
-    Part::Text(b"</sup>"),
-];
-
-/// The length of a footnote marker at the start of `text`.
-fn footnote(text: &[u8]) -> Option<usize> {
-    FOOTNOTE.iter().try_fold(0, |at, part| {
-        let rest = text.get(at..).unwrap_or_default();
-        let run = |matches: fn(&u8) -> bool| rest.iter().take_while(|b| matches(b)).count();
-        let len = match part {
-            Part::Text(literal) => rest.starts_with(literal).then_some(literal.len()),
-            Part::Value => Some(run(|b| *b != b'"')).filter(|&n| n > 0),
-            Part::Space => Some(run(|b| b.is_ascii_whitespace() || *b == b'\x0b')),
-            // `\d+`, though an empty marker strips to nothing all the same.
-            Part::Digits => Some(run(u8::is_ascii_digit)),
-        }?;
-        Some(at + len)
-    })
+    let mut processor = TagProcessor::new(content);
+    let (mut output, mut at, mut reprocess) = (Vec::new(), 0, false);
+    while reprocess || processor.next_token() {
+        reprocess = false;
+        if processor.is_tag_closer()
+            || tag(&processor).as_deref() != Some(b"SUP")
+            || processor.get_attribute(b"data-fn").is_none()
+            || processor.get_attribute(b"class").is_none()
+        {
+            continue;
+        }
+        let opening = processor.token_start().unwrap_or_default();
+        if !processor.next_token() {
+            break;
+        }
+        if processor.get_token_name().as_deref() == Some(b"#text") {
+            if !is_whitespace(&mut processor) {
+                reprocess = true;
+                continue;
+            }
+            processor.next_token();
+        }
+        if processor.is_tag_closer()
+            || processor.get_token_name().as_deref() != Some(b"A")
+            || processor.get_attribute(b"href").is_none()
+            || processor.get_attribute(b"id").is_none()
+        {
+            reprocess = true;
+            continue;
+        }
+        if !processor.next_token() || processor.get_token_name().as_deref() != Some(b"#text") {
+            reprocess = true;
+            continue;
+        }
+        let number = processor.get_modifiable_text();
+        if number.is_empty() || !number.iter().all(u8::is_ascii_digit) {
+            reprocess = true;
+            continue;
+        }
+        if !processor.next_token()
+            || processor.get_token_name().as_deref() != Some(b"A")
+            || !processor.is_tag_closer()
+        {
+            reprocess = true;
+            continue;
+        }
+        if !processor.next_token() {
+            break;
+        }
+        if processor.get_token_name().as_deref() == Some(b"#text") {
+            if !is_whitespace(&mut processor) {
+                reprocess = true;
+                continue;
+            }
+            processor.next_token();
+        }
+        if processor.get_token_name().as_deref() != Some(b"SUP") || !processor.is_tag_closer() {
+            reprocess = true;
+            continue;
+        }
+        output.extend_from_slice(content.get(at..opening).unwrap_or_default());
+        at = processor.parsed_up_to();
+    }
+    if at == 0 {
+        return content.to_vec();
+    }
+    output.extend_from_slice(content.get(at..).unwrap_or_default());
+    output
 }
 
 /// `wp_trim_words( $text, $num_words, $more )` for a language that counts
