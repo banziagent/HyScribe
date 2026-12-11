@@ -8,6 +8,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - A gallery of a theme supporting `disable-layout-styles` has no gap or flex styles, and the layout support leaves its container styles out for such a theme; the site answers `theme_supports()` from the running theme
 - The cover block's embedded video background asks `wp_oembed_get()`, which only reaches hosts the embed block may and only when outbound requests are on, adds the provider's background parameters and replaces the embed figure; a failed fetch or a private address leaves the saved content
 - Goldens: `image-lightbox.tsv`, `gallery-disabled.tsv`, `cover-embed.tsv`, with test site pages for the embeds in `reference/url-details`
+
 ## 2026-12-11: Ipsum, WordPress 7.2's default theme
 
 - A site without a theme of its own is served with Ipsum (`theme::default_theme()`, `DEFAULT`); Twenty Twenty-Five stays embedded for the sites upgraded from 7.0 and 7.1, which keep it
