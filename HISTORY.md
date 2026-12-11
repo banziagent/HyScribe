@@ -2,6 +2,11 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: The extension host on WordPress 7.2
+
+- `wp_kses_force_legacy_parser`, the 7.2 filter that picks the sanitizer, is a sensitive hook (ADR 0022 amended): an extension needs the sensitive grant to attach to it; `wp_upgrade`, `after_db_upgrade` and `wp_inline_script_attributes` reach extensions under their WordPress names
+- The save hooks, the Plugins screen, the extension's admin pages, front end URLs, reads, content and REST routes were re-recorded from PHP 7.2 with the plugin the test extension stands in for, which loads unchanged; only the rewrite rules (the random rules, no sitemap stylesheets), 7.2's block styles and the version texts differ
+
 ## 2026-12-11: The Interactivity API's each and router region directives
 
 - `data-wp-each` renders a template's inner markup after it for each item of a list, and `data-wp-router-region` is processed, as `WP_Interactivity_API` 7.2 does; markup using them is no longer left unprocessed
