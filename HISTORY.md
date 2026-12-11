@@ -9,6 +9,29 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The theme export now carries the block types a theme's filter changes and the `html5` types its support lists (`navigation-widgets` for Ipsum), so `current_theme_supports( 'html5', 'navigation-widgets' )` answers as PHP does; the four bundled themes and the fixture child were exported again, which also corrects the site address in the patterns of Twenty Twenty-Five and Twenty Twenty-Four
 - Recorded from PHP 7.2 with Ipsum active: its pages over the default install and the Theme Test Data, its theme, template, template part and block type routes, its files, the theme supports, the Search block, the comments source, and its variant of the Themes screen, the Dashboard, the site editor and Site Health
 
+## 2026-12-11: The extension host on WordPress 7.2
+
+- `wp_kses_force_legacy_parser`, the 7.2 filter that picks the sanitizer, is a sensitive hook (ADR 0022 amended): an extension needs the sensitive grant to attach to it; `wp_upgrade`, `after_db_upgrade` and `wp_inline_script_attributes` reach extensions under their WordPress names
+- The save hooks, the Plugins screen, the extension's admin pages, front end URLs, reads, content and REST routes were re-recorded from PHP 7.2 with the plugin the test extension stands in for, which loads unchanged; only the rewrite rules (the random rules, no sitemap stylesheets), 7.2's block styles and the version texts differ
+## 2026-12-12: The front end follows WordPress 7.2
+
+- The front end's goldens (pages of the default install and of the bundled themes, titles, authors, comments, site edits, pretty permalinks, attachment and duotone pages, loaders, files, private views, the toolbar, previews, comment posts, lost password and confirmation links) are recorded again over the 7.2 fixture with its pinned dates, so `?m=2026102` is October 2026's archive as PHP 7.2 answers it
+- `absint()` caps a finite float beyond the integers at `PHP_INT_MAX` (7.2), so `?paged=9223372036854775807` asks for an offset no post has and is a 404 as PHP's
+- Atom feeds print `xml:lang` before `xmlns:thr`, as 7.2's namespace helper does
+- The post excerpt block puts no space before an empty or absent more link, and none before the more link of an empty excerpt
+- The stylesheets of the comments pagination next and previous blocks and of the query no results block are printed with their blocks; `jquery-migrate` is 3.6.0
+- The bundled themes' pattern exports name the oracle's address as the other exports do
+## 2026-12-12: The admin screens' 7.2 markup
+
+- The dashboard, comments and media screens print `list_args` as 7.2 does, the media frame and its templates (title id, "Close", aria-disabled paging), the uploader script, the profile (heading, described-by ids, the pending email notices, the application passwords hint and row headers), General and Reading settings (blank line, RSS and visibility fieldsets, the pending admin email notices) and Media settings' full-width cell
+- The Appearance menu lists Fonts before Customize, the Themes screen lists Ipsum with its own screenshot extension and prints the theme overlay as 7.2 does, the block editor's settings carry `autoAttachMediaEnabled` and the core/icon binding, and a theme without `theme.json` loads the classic layout styles
+- The `pages` and `appearance` goldens were recorded again on the pinned fixture (a post's date is the install date, not the test day, and the auto-update message is masked)
+## 2026-12-11: Core block renders of WordPress 7.2, part one
+
+- The gallery, cover, video, icon, button, avatar and search blocks render as 7.2 does, matched against goldens recorded on the 7.2 oracle (`reference/gallery`, `cover`, `video`, `icon`, `button`, `search`, `core-blocks`, `attachment-image`), each with new cases for what 7.2 changed
+- Cover and video enqueue their new view modules where PHP does, from the render path
+- The image lightbox and an embedded video background stay unported, as before; a gallery assumes no `disable-layout-styles` theme support, as no bundled theme sets it
+
 ## 2026-12-11: WordPress 7.2 subsystems
 
 - The entity actions and fields registries, the view config and the Abilities API answer as PHP 7.2 does: their definitions are exported from the oracle (`entities.json`, `abilities.json`) and the routes replay goldens recorded for a visitor and each role

@@ -523,7 +523,7 @@ fn block_style_css_follows_its_block_stylesheet() {
         &assets,
         &crate::head::DocumentTitle::of_site("T"),
     );
-    let php = "<style id=\"wp-block-list-inline-css\">\nol,ul{box-sizing:border-box}:root :where(.wp-block-list.has-background){padding:1.25em 2.375em}\n\n\t\t\t\tul.is-style-checkmark-list {\n\t\t\t\t\tlist-style-type: \"\\2713\";\n\t\t\t\t}\n\n\t\t\t\tul.is-style-checkmark-list li {\n\t\t\t\t\tpadding-inline-start: 1ch;\n\t\t\t\t}\n/*# sourceURL=wp-block-list-inline-css */\n</style>\n";
+    let php = "<style id=\"wp-block-list-inline-css\">\nol,ul{box-sizing:border-box}:root :where(.wp-block-list.has-background){padding:var(--wp--style--block-background-padding,1.25em 2.375em)}\n\n\t\t\t\tul.is-style-checkmark-list {\n\t\t\t\t\tlist-style-type: \"\\2713\";\n\t\t\t\t}\n\n\t\t\t\tul.is-style-checkmark-list li {\n\t\t\t\t\tpadding-inline-start: 1ch;\n\t\t\t\t}\n/*# sourceURL=wp-block-list-inline-css */\n</style>\n";
     let head = String::from_utf8(head).unwrap();
     assert!(head.contains(php), "{head}");
 }

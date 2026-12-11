@@ -72,6 +72,7 @@ pub fn admin_links(text: &str, placeholder: &str, base: &str) -> String {
 }
 
 /// A registered style or script.
+#[derive(Clone)]
 struct Item {
     /// A path or URL; `None` for an alias.
     src: Option<String>,
@@ -240,6 +241,8 @@ struct Dependencies {
     to_do: Vec<(String, Arc<Item>)>,
     done: Vec<String>,
     groups: HashMap<String, i64>,
+    /// What a request adds to the needs of a registered handle, by handle.
+    needs: HashMap<String, Vec<String>>,
 }
 
 /// A page's styles and scripts.
@@ -269,6 +272,16 @@ impl Assets {
     /// `wp_enqueue_style()` of a registered handle.
     pub fn enqueue_style(&mut self, handle: &str) {
         self.styles.queue.push(handle.to_string());
+    }
+
+    /// What `wp_default_styles()` adds to the styles `handle` needs for the
+    /// active theme.
+    pub fn style_needs(&mut self, handle: &str, dep: &str) {
+        self.styles
+            .needs
+            .entry(handle.to_string())
+            .or_default()
+            .push(dep.to_string());
     }
 
     /// `wp_register_style( $handle, $src, array(), $ver )` of a file of the
@@ -648,7 +661,15 @@ impl Dependencies {
     }
 
     fn item(&self, handle: &str) -> Option<Arc<Item>> {
-        self.registered(handle).cloned().or_else(|| {
+        let item = self.registered(handle).cloned().map(|item| {
+            let Some(needs) = self.needs.get(handle) else {
+                return item;
+            };
+            let mut item = (*item).clone();
+            item.deps.extend(needs.iter().cloned());
+            Arc::new(item)
+        });
+        item.or_else(|| {
             let added = !self.scripts && self.extra.keys().any(|(h, _)| h == handle);
             let block_styles = self.scripts && handle == "wp-block-styles";
             (added || block_styles).then(|| alias(block_styles))

@@ -11,7 +11,7 @@ use crate::blocks::Block;
 use crate::core_blocks::prepared;
 use crate::formatting::contains;
 use crate::kses::wp_kses_post;
-use crate::style::preset_value_slug;
+use crate::style::{get_styles, preset_value_slug};
 use crate::supports::get_block_wrapper_attributes_in;
 use crate::template::Renderer;
 
@@ -328,6 +328,24 @@ fn styles(renderer: &Renderer<'_>, a: &Attributes<'_>, is_button_inside: bool) -
             esc_attr(&a.text(&["widthUnit"]))
         ));
     }
+    // `wp_style_engine_get_styles()` of the minimum width and height.
+    let minimum = |key| {
+        let value = a.get(&["style", "dimensions", key]).cloned();
+        (
+            Key::String(key.as_bytes().to_vec()),
+            value.unwrap_or_default(),
+        )
+    };
+    let dimensions = Value::Array(vec![(
+        Key::String(b"dimensions".to_vec()),
+        Value::Array(vec![minimum("minWidth"), minimum("minHeight")]),
+    )]);
+    let dimensions = get_styles(&dimensions, false).css;
+    if !dimensions.is_empty() {
+        styles
+            .wrapper
+            .push(String::from_utf8_lossy(&dimensions).into_owned());
+    }
     for property in ["width", "color", "style"] {
         for side in [
             None,
@@ -341,6 +359,19 @@ fn styles(renderer: &Renderer<'_>, a: &Attributes<'_>, is_button_inside: bool) -
     }
     if !a.empty(&["style", "border", "radius"]) {
         border_radius(a, is_button_inside, &mut styles);
+    }
+    // The shadow lands on the same elements as the border.
+    if let Some(shadow @ Value::String(_)) = a.get(&["style", "shadow"]).filter(|v| !v.is_empty()) {
+        let shadow = Value::Array(vec![(Key::String(b"shadow".to_vec()), shadow.clone())]);
+        let shadow = String::from_utf8_lossy(&get_styles(&shadow, false).css).into_owned();
+        if !shadow.is_empty() {
+            if is_button_inside {
+                styles.wrapper.push(shadow);
+            } else {
+                styles.button.push(shadow.clone());
+                styles.input.push(shadow);
+            }
+        }
     }
     let use_input = a.text(&["buttonPosition"]) == b"no-button";
     for (key, property) in [
@@ -357,6 +388,24 @@ fn styles(renderer: &Renderer<'_>, a: &Attributes<'_>, is_button_inside: bool) -
                 styles.input.push(style);
             } else {
                 styles.button.push(style);
+            }
+        }
+    }
+    // The background skips serialization, so its gradient follows the colors.
+    if let Some(gradient) = a
+        .get(&["style", "background", "gradient"])
+        .filter(|v| !v.is_empty())
+    {
+        let gradient = Value::Array(vec![(
+            Key::String(b"background".to_vec()),
+            Value::Array(vec![(Key::String(b"gradient".to_vec()), gradient.clone())]),
+        )]);
+        let gradient = String::from_utf8_lossy(&get_styles(&gradient, false).css).into_owned();
+        if !gradient.is_empty() {
+            if use_input {
+                styles.input.push(gradient);
+            } else {
+                styles.button.push(gradient);
             }
         }
     }
@@ -570,9 +619,10 @@ fn color_classes(a: &Attributes<'_>) -> String {
     let background = ["backgroundColor", "gradient"]
         .iter()
         .any(|name| !a.empty(&[name]))
-        || ["background", "gradient"]
+        || ["color", "background"]
             .iter()
-            .any(|key| !a.empty(&["style", "color", key]));
+            .any(|group| !a.empty(&["style", group, "gradient"]))
+        || !a.empty(&["style", "color", "background"]);
     if background {
         classes.push("has-background".to_owned());
     }
