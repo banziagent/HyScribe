@@ -2199,3 +2199,171 @@ async fn the_upgrade_statements_read_and_write_the_options() {
         .unwrap();
     assert!(write.has_links().await.unwrap());
 }
+
+/// Comments of every type and status, as `reference/comment-types/golden.sh`
+/// has PHP 7.2 read them: notes and reactions are left out of the comment
+/// template, the feeds, the latest comments, the counts, the pending counts,
+/// the comments list, the last modified date and a comment's replies.
+#[tokio::test]
+async fn reads_leave_out_notes_and_reactions() {
+    use crate::CommentFilter;
+    use hyscribe_model::{PostQuery, TermFilter};
+    let _one = ONE_AT_A_TIME.lock().await;
+    let db = Database {
+        name: "wordpress_saves".into(),
+        ..fixture_config()
+    };
+    fresh_saves(&db).await;
+    let golden = include_str!("../../tests/golden/comment-types.tsv");
+    let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
+    let mut cases = std::collections::HashMap::new();
+    let mut email = String::new();
+    for line in golden.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        match f[0] {
+            "row" => {
+                email = f[7].to_string();
+                sqlx::query(
+                    "INSERT INTO wp_comments (comment_ID, comment_post_ID, comment_author, \
+                     comment_author_email, comment_date, comment_date_gmt, comment_content, \
+                     comment_approved, comment_type, comment_parent) \
+                     VALUES (?, ?, 'Reader', ?, ?, ?, 'Text', ?, ?, ?)",
+                )
+                .bind(f[1])
+                .bind(f[2])
+                .bind(f[7])
+                .bind(f[5])
+                .bind(f[5])
+                .bind(f[4])
+                .bind(f[3])
+                .bind(f[6])
+                .execute(&writer.pool)
+                .await
+                .unwrap();
+            }
+            _ => {
+                cases.insert(f[1], f[2]);
+            }
+        }
+    }
+    crate::cache::flush(&db);
+    let read = Db::connect(&db).await.unwrap();
+    let ids = |comments: Vec<hyscribe_model::Comment>| {
+        comments
+            .iter()
+            .map(|c| c.id.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let joined = |numbers: &[u64]| {
+        numbers
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let pending = read.pending_comments_of(&[1, 2]).await.unwrap();
+    let pending_of = |post: u64| pending.iter().find(|p| p.0 == post).map_or(0, |p| p.1);
+    assert_eq!(
+        format!("{},{}", pending_of(1), pending_of(2)),
+        cases["pending-of"]
+    );
+    assert_eq!(
+        read.pending_comments(1).await.unwrap().to_string(),
+        cases["pending-1"]
+    );
+    assert_eq!(
+        read.pending_comments(2).await.unwrap().to_string(),
+        cases["pending-2"]
+    );
+    assert_eq!(ids(read.comments(1).await.unwrap()), cases["comments-1"]);
+    let held = read.held_comments(1, email.as_bytes(), None).await.unwrap();
+    assert_eq!(ids(held), cases["held-1"]);
+    assert_eq!(
+        ids(read.recent_comments(100).await.unwrap()),
+        cases["recent"]
+    );
+    assert_eq!(
+        ids(read.feed_comments(None, 10).await.unwrap()),
+        cases["feed-all"]
+    );
+    let archive = |search: &[&str], category: Option<u64>| PostQuery {
+        post_types: vec!["post".into(), "page".into()],
+        search: search.iter().map(|s| (*s).to_owned()).collect(),
+        terms: category
+            .map(|id| TermFilter {
+                taxonomy: "category".into(),
+                terms: vec![id],
+                exclude: false,
+            })
+            .into_iter()
+            .collect(),
+        ..PostQuery::default()
+    };
+    let searched = read
+        .archive_feed_comments(&archive(&["hello"], None), 10)
+        .await;
+    assert_eq!(ids(searched.unwrap()), cases["feed-search"]);
+    let categorized = read.archive_feed_comments(&archive(&[], Some(1)), 10).await;
+    assert_eq!(ids(categorized.unwrap()), cases["feed-category"]);
+    // The first four of `wp_count_comments()`, and `get_comment_count()`'s
+    // five of a write, for every post and for post 1.
+    for (post, count, all) in [(0, "count-0", "count-all-0"), (1, "count-1", "count-all-1")] {
+        let counts = read.comment_counts(1, post).await.unwrap();
+        assert_eq!(joined(&counts[..4]), cases[count]);
+        let mut write = writer.begin().await.unwrap();
+        let five = write.comment_counts(post).await.unwrap();
+        assert_eq!(
+            joined(&five),
+            cases[all].split(',').take(5).collect::<Vec<_>>().join(",")
+        );
+    }
+    let list = async |filter: CommentFilter<'_>| {
+        let rows = read
+            .list_comments(
+                &filter,
+                &[("comment_date_gmt", true), ("comment_ID", true)],
+                100,
+                0,
+            )
+            .await
+            .unwrap();
+        ids(rows.into_iter().map(|(comment, _)| comment).collect())
+    };
+    let every = CommentFilter {
+        approved: &["0", "1"],
+        user: None,
+        types: &[],
+        search: None,
+        post: 0,
+    };
+    assert_eq!(
+        list(CommentFilter { post: 0, ..every }).await,
+        cases["list-all"]
+    );
+    assert_eq!(
+        list(CommentFilter { post: 1, ..every }).await,
+        cases["list-post-1"]
+    );
+    let pingbacks = CommentFilter {
+        types: &["pingback"],
+        ..every
+    };
+    assert_eq!(list(pingbacks).await, cases["list-pingback"]);
+    assert_eq!(
+        read.count_comments(&every).await.unwrap().to_string(),
+        cases["list-count"]
+    );
+    assert_eq!(
+        read.last_comment_modified().await.unwrap().as_deref(),
+        Some(cases["last-modified"])
+    );
+    let mut write = writer.begin().await.unwrap();
+    let children = sorted(write.comment_child_ids(&[1001, 1002]).await.unwrap());
+    let mut expected: Vec<u64> = cases["children"]
+        .split(',')
+        .map(|id| id.parse().unwrap())
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(children, expected);
+}

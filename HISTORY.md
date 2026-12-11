@@ -2,6 +2,13 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: Comment reactions and the 7.2 test fixture
+
+- Every read of comments leaves out reactions as well as notes, as PHP 7.2 does: the comment template, the held comments of a commenter, the comment feeds, the latest comments, the counts and pending counts, the comments list and a comment's replies. The last modified date of the comments leaves both out too (a 7.2 change)
+- `reference/comment-types/golden.sh` records the reads over comments of every type and status; the writer's test replays it
+- The tests that read the default install without caring about an upgrade run over the fresh 7.2 install with Twenty Twenty-Five (`TEST_INSTALL`); only the database upgrade tests start from `7.1.3-upgraded-7.2`
+- The cron test's lock follows the 7.2 fixture's
+
 ## 2026-12-11: Ipsum, WordPress 7.2's default theme
 
 - A site without a theme of its own is served with Ipsum (`theme::default_theme()`, `DEFAULT`); Twenty Twenty-Five stays embedded for the sites upgraded from 7.0 and 7.1, which keep it
