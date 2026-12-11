@@ -27,6 +27,7 @@ The first test target ([docs/TESTING.md](../docs/TESTING.md#first-test-target-de
 | 7.1.3 | 61833 |
 | 7.1.5 | 61833 |
 | 7.2 | 64486 |
+| 7.2-twentytwentyfive | 64486 |
 | 7.1.3-upgraded-7.2 | 64486 |
 
-`7.1.3-upgraded-7.2` is the 7.1.3 dump above after WordPress 7.2's database upgrade and the `db_upgraded` step of the next admin page (`build.sh 7.1.3-upgraded-7.2`); its `install.log` shows the `db_version` before and after.
+`7.1.3-upgraded-7.2` is the 7.1.3 dump above after WordPress 7.2's database upgrade and the `db_upgraded` step of the next admin page (`build.sh 7.1.3-upgraded-7.2`); its `install.log` shows the `db_version` before and after. `7.2-twentytwentyfive` is the 7.2 dump with Twenty Twenty-Five active instead of Ipsum, as on a site upgraded from 7.0 or 7.1, and its pattern cache in place of Ipsum's (`build.sh 7.2-twentytwentyfive`); it is `db.sh up`'s default and the fixture of the goldens, while `7.2` serves the install and Ipsum goldens.

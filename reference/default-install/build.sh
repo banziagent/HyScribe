@@ -6,6 +6,10 @@
 # A version written <old>-upgraded-<new> is instead the committed <old> dump
 # upgraded by WordPress <new>: wp_upgrade(), as upgrade.php?step=1 runs it,
 # then the db_upgraded step of the next admin page (wp-admin/admin.php).
+# A version written <version>-<theme> is the committed <version> dump with
+# that theme (one that is its own parent) active instead of the one the
+# installer chose: 7.2 installs Ipsum, while a site upgraded from 7.0 or 7.1
+# keeps Twenty Twenty-Five.
 #
 # Usage: reference/default-install/build.sh [wordpress-version ...]
 #   (default: every fixture; rebuilding one changes its dates and hashes,
@@ -18,7 +22,7 @@ MARIADB_IMAGE="${MARIADB_IMAGE:-mariadb:11.8@sha256:f9c8e1499321d4fef75cd16828bf
 CLI_IMAGE="${CLI_IMAGE:-wordpress:cli-php8.4}"
 VERSIONS=("$@")
 if [ ${#VERSIONS[@]} -eq 0 ]; then
-  VERSIONS=(7.0.0 7.0.7 7.1.3 7.1.5 7.2 7.1.3-upgraded-7.2)
+  VERSIONS=(7.0.0 7.0.7 7.1.3 7.1.5 7.2 7.2-twentytwentyfive 7.1.3-upgraded-7.2)
 fi
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -69,6 +73,27 @@ for version in "${VERSIONS[@]}"; do
             do_action( \"after_db_upgrade\" );
           }
         '
+        wp core version --path=/tmp/wp --extra
+        wp option get db_version --path=/tmp/wp
+      " | tee "$out/install.log"
+      ;;
+    *-*)
+      from="${version%%-*}" theme="${version#*-}"
+      test -f "$ROOT/fixtures/default-install/$from/database.sql" || { echo "no fixture for $from" >&2; exit 1; }
+      "$DOCKER" exec -i "$NAME-db" mariadb -uroot -p"$DB_PASSWORD" "$db" < "$ROOT/fixtures/default-install/$from/database.sql"
+      # The theme active, as a site that kept it through its upgrades has
+      # it: its pattern cache instead of the installed theme's, written by
+      # the next page load as for the installed theme.
+      "$DOCKER" exec "$NAME-db" mariadb -uroot -p"$DB_PASSWORD" "$db" -e "
+        UPDATE wp_options SET option_value = '$theme' WHERE option_name IN ('template', 'stylesheet');
+        DELETE FROM wp_options WHERE option_name LIKE '\\_site\\_transient\\_%wp\\_theme\\_files\\_patterns-%'"
+      mkdir -p "$out"
+      "$DOCKER" run --rm --network "$NAME" --user 33:33 -e HOME=/tmp "$CLI_IMAGE" sh -euc "
+        cd /tmp
+        wp() { php -d memory_limit=1G /usr/local/bin/wp \"\$@\"; }
+        wp core download --version=$from --locale=en_US --path=/tmp/wp --quiet
+        wp config create --path=/tmp/wp --dbname=$db --dbuser=root --dbpass=$DB_PASSWORD --dbhost=$NAME-db --skip-check --quiet
+        wp eval --path=/tmp/wp 'echo get_template(), \" \", get_stylesheet(), \"\\n\";'
         wp core version --path=/tmp/wp --extra
         wp option get db_version --path=/tmp/wp
       " | tee "$out/install.log"

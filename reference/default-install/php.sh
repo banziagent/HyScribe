@@ -32,7 +32,7 @@ ALIAS=()
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 UPLOADS=()
 if [ "$DB_NAME" = wordpress_ttd ]; then
-  UPLOADS=(-v "$ROOT/target/fixtures/theme-test-data/${HYSCRIBE_WP_VERSION:-7.2}/uploads:/var/www/html/wp-content/uploads:ro")
+  UPLOADS=(-v "$ROOT/target/fixtures/theme-test-data/${HYSCRIBE_WP_VERSION:-7.2-twentytwentyfive}/uploads:/var/www/html/wp-content/uploads:ro")
 fi
 # HYSCRIBE_PHP_UPLOADS: a folder of uploads to serve, writable (the switch-back suite's).
 if [ -n "${HYSCRIBE_PHP_UPLOADS:-}" ]; then

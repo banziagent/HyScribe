@@ -59,7 +59,7 @@ export HYSCRIBE_SWITCH_BACK_OUT="$OUT"
 rm -rf "$OUT"/*.log "$OUT"/*.html "$OUT"/*.jar "$OUT"/rest.tsv "$OUT"/ids.tsv "$OUT/uploads"
 mkdir -p "$OUT/uploads"
 if [ "$FIXTURE" = ttd ]; then
-  cp -r "$ROOT/target/fixtures/theme-test-data/${HYSCRIBE_WP_VERSION:-7.2}/uploads/." "$OUT/uploads/"
+  cp -r "$ROOT/target/fixtures/theme-test-data/${HYSCRIBE_WP_VERSION:-7.2-twentytwentyfive}/uploads/." "$OUT/uploads/"
 fi
 # PHP reads the uploads HyScribe wrote: its container mounts the folder, and
 # HyScribe may run as another user than the one that copied the fixture's.
