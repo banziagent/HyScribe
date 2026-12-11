@@ -53,6 +53,7 @@ mod navigation;
 pub mod outbound;
 mod pages;
 pub mod permalinks;
+pub mod rewrite_rules;
 mod playlist;
 mod position;
 pub mod post;

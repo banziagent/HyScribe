@@ -3160,7 +3160,86 @@ async fn pretty_pages_match_php() {
     );
     assert_eq!(redirects.len(), 0, "{}", redirects.join("\n"));
     assert_eq!(attachments, 1);
-    assert_eq!(golden.lines().count(), 727);
+    assert_eq!(golden.lines().count(), 797);
+}
+
+/// A dispatcher turning `wp_enable_random_content_redirect` off.
+struct RandomOff;
+
+impl hyscribe_model::hooks::Dispatch for RandomOff {
+    fn attached(&self, hook: &str) -> bool {
+        hook == "wp_enable_random_content_redirect"
+    }
+    fn filter(&self, _hook: &str, _value: Value, _args: &[Value]) -> Value {
+        Value::Bool(false)
+    }
+    fn action(&self, _hook: &str, _args: &[Value]) {}
+}
+
+/// Every request of `reference/random/golden.sh`: the random content
+/// redirects, their 404s and the searches sent on without `random`, under
+/// the bases and settings of its setups.
+#[tokio::test]
+async fn random_content_matches_php() {
+    use hyscribe_model::hooks::{Dispatch, scoped, within};
+    let golden = include_str!("../tests/golden/random.tsv");
+    let off: Arc<dyn Dispatch> = Arc::new(RandomOff);
+    let mut failures = Vec::new();
+    let mut sites: HashMap<&str, Arc<Site>> = HashMap::new();
+    let mut redirects = 0;
+    for line in golden.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let turned_off = fields[0].ends_with("|off");
+        if !sites.contains_key(fields[0]) {
+            let mut site = Arc::into_inner(oracle_site().await).unwrap();
+            let setup: Vec<&str> = fields[0].split('|').collect();
+            let mut options = vec![
+                ("permalink_structure", setup[0]),
+                ("category_base", setup[1]),
+                ("tag_base", setup[2]),
+            ];
+            if !setup[3].is_empty() || !setup[4].is_empty() {
+                options.extend([
+                    ("page_on_front", setup[3]),
+                    ("page_for_posts", setup[4]),
+                    ("show_on_front", "page"),
+                ]);
+            }
+            options.push(("wp_random_base", setup.get(5).copied().unwrap_or_default()));
+            for (name, value) in options {
+                Arc::make_mut(&mut site.options).insert(name.into(), value.as_bytes().to_vec());
+            }
+            if turned_off {
+                scoped(&off, || site.build_rewriter());
+            } else {
+                site.build_rewriter();
+            }
+            sites.insert(fields[0], Arc::new(site));
+        }
+        let site = &sites[fields[0]];
+        let path = String::from_utf8(hyscribe_testkit::unhex(fields[1])).unwrap();
+        let php = as_hyscribe(String::from_utf8(hyscribe_testkit::unhex(fields[5])).unwrap());
+        let reply = if turned_off {
+            within(Some(off.clone()), request(site, "GET", &path)).await
+        } else {
+            request(site, "GET", &path).await
+        };
+        let header = |name: &str| reply.headers.get(name).map_or("", |v| v.to_str().unwrap());
+        let sent = (reply.status.as_str(), header("location"), header("x-robots-tag"));
+        if sent != (fields[2], fields[3], fields[4]) {
+            failures.push(format!(
+                "{} {path} php {:?} ours {sent:?}",
+                fields[0],
+                (fields[2], fields[3], fields[4])
+            ));
+        } else if !reply.status.is_redirection() && reply.body != php {
+            failures.push(format!("{} {path}: the page differs", fields[0]));
+        }
+        redirects += usize::from(reply.status.is_redirection());
+    }
+    assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
+    assert!(redirects > 200);
+    assert_eq!(golden.lines().count(), 672);
 }
 
 tokio::task_local! {
