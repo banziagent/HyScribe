@@ -625,8 +625,10 @@ fn resolve_custom_css_format(tree: Value) -> Value {
             let rest = String::from_utf8_lossy(bytes.get(4..).unwrap_or_default()).into_owned();
             let mut parts: Vec<String> = rest.split('|').map(str::to_owned).collect();
             // A preset slug is kebab cased, as its variable is.
-            if parts.len() == 3 && parts[0] == "preset" {
-                parts[2] = crate::kebab::kebab_case(&parts[2]);
+            if let [kind, _, slug] = parts.as_mut_slice()
+                && kind == "preset"
+            {
+                *slug = crate::kebab::kebab_case(slug);
             }
             php::string(&format!("var(--wp--{})", parts.join("--")))
         }

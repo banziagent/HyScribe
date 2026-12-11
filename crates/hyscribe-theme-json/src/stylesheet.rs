@@ -1080,11 +1080,13 @@ impl Tree<'_> {
         let state_keys = self.style_state_keys();
         let mut base_path: Vec<Option<&String>> = path.iter().map(Some).collect();
         let mut layers = Vec::new();
-        for index in (0..path.len()).rev() {
-            if !state_keys.contains(&path[index]) {
+        for (index, key) in path.iter().enumerate().rev() {
+            if !state_keys.contains(key) {
                 continue;
             }
-            base_path[index] = None;
+            if let Some(slot) = base_path.get_mut(index) {
+                *slot = None;
+            }
             let kept: Vec<&str> = base_path.iter().flatten().map(|k| k.as_str()).collect();
             if let Some(layer @ Value::Array(_)) = php::get(self.data, &kept) {
                 layers.push(layer.clone());
@@ -1474,12 +1476,10 @@ impl Tree<'_> {
         if types.presets {
             css.push_str(&self.preset_classes(origins));
         }
-        if types.custom_css {
-            if let Some(Value::String(_)) = php::get(self.data, &["styles", "css"]) {
-                css.push_str(&php_string(
-                    php::get(self.data, &["styles", "css"]).unwrap_or(&Value::Null),
-                ));
-            }
+        if types.custom_css
+            && let Some(custom @ Value::String(_)) = php::get(self.data, &["styles", "css"])
+        {
+            css.push_str(&php_string(custom));
         }
         css
     }
