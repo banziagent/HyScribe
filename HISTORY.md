@@ -57,7 +57,6 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Add New Media, the Library in grid mode and the site editor send `Document-Isolation-Policy: isolate-and-credentialless` under 7.2's rules (client side media, Chromium 137 or later, `upload_files`); the site editor's own page is still served by PHP
 - Sitemaps lose their XSL: the two `.xsl` rewrite rules, the `sitemap-stylesheet` query var and the stylesheet line are gone
 - Feeds: the posts Atom feed prints `xml:lang` before `xmlns:thr`; excerpts remove footnote markers with the HTML tag processor and keep list items, as 7.2 does
-- Left: Theme Test Data hash goldens and the REST posts hash need a re-record on the 7.2 fixture, the admin email change notices, `/.well-known/change-password`, the `wp_feed_namespaces` filter and the Atom category scheme
 
 ## 2026-12-11: Operator test fixes
 

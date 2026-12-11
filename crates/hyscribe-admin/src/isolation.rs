@@ -14,8 +14,8 @@ use hyscribe_phpser::{Value, parse_str};
 
 use crate::page::{chromium_version, localhost};
 
-/// The header's name.
-pub const HEADER: &str = "Document-Isolation-Policy";
+/// The header's name, in the lower case HTTP/2 sends.
+pub const HEADER: &str = "document-isolation-policy";
 
 /// The header's value.
 pub const VALUE: &str = "isolate-and-credentialless";

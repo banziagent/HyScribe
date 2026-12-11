@@ -1855,7 +1855,7 @@ fn screen(
     let mut response = served(admin, answer);
     if isolated.is_some() {
         response.headers_mut().insert(
-            header::HeaderName::from_static("document-isolation-policy"),
+            header::HeaderName::from_static(hyscribe_admin::isolation::HEADER),
             HeaderValue::from_static(hyscribe_admin::isolation::VALUE),
         );
     }
