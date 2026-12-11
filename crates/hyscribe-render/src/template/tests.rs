@@ -622,3 +622,58 @@ fn empty_templates_render_nothing() {
     );
     assert!(String::from_utf8(head).unwrap().contains("skip-link"));
 }
+
+/// A block with `fitText` gets the class and directives that size its text
+/// and enqueues the script module; one that is already interactive keeps its
+/// namespace, an empty one stays empty, and a block without it is untouched.
+#[test]
+fn fit_text_marks_the_first_tag() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let mut renderer = Renderer::new(&theme, &DefaultInstall, &request);
+    let html = renderer.render(
+        b"<!-- wp:heading {\"fitText\":true} --><h2 class=\"wp-block-heading\">Hi</h2><!-- /wp:heading -->",
+    );
+    let html = String::from_utf8(html).unwrap();
+    assert_eq!(
+        html,
+        "<h2 class=\"wp-block-heading has-fit-text\" data-wp-interactive data-wp-context---core-fit-text=\"core/fit-text::{&quot;fontSize&quot;:&quot;&quot;}\" data-wp-init---core-fit-text=\"core/fit-text::callbacks.init\" data-wp-style--font-size=\"core/fit-text::context.fontSize\">Hi</h2>"
+    );
+    assert_eq!(
+        renderer.assets.modules,
+        ["@wordpress/block-editor/utils/fit-text-frontend"]
+    );
+    let kept = render(
+        &theme,
+        "<!-- wp:heading {\"fitText\":true} --><h2 data-wp-interactive=\"x/y\">Hi</h2><!-- /wp:heading -->",
+    );
+    assert!(kept.starts_with("<h2 data-wp-interactive=\"x/y\" class=\"has-fit-text\" data-wp-context"));
+    let valued = render(
+        &theme,
+        "<!-- wp:heading {\"fitText\":true} --><h2 data-wp-interactive>Hi</h2><!-- /wp:heading -->",
+    );
+    assert!(valued.contains("data-wp-interactive class=\"has-fit-text\""));
+    let empty = render(&theme, "<!-- wp:heading {\"fitText\":true} /-->");
+    assert!(empty.is_empty());
+    let off = render(
+        &theme,
+        "<!-- wp:heading {\"fitText\":false} --><h2>Hi</h2><!-- /wp:heading -->",
+    );
+    assert_eq!(off, "<h2>Hi</h2>");
+}
+
+/// A comments block that its callback alone decides renders none of its
+/// inner blocks, so they take nothing from the page (here, an id).
+#[test]
+fn a_comments_block_without_comments_skips_its_inner_blocks() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let markup = b"<!-- wp:comments --><div class=\"wp-block-comments\"><!-- wp:search /--></div><!-- /wp:comments -->";
+    let mut renderer = Renderer::new(&theme, &DefaultInstall, &request);
+    assert!(renderer.render(markup).is_empty());
+    assert_eq!(renderer.unique_id, 0);
+    let legacy = b"<!-- wp:comments {\"legacy\":true} --><div class=\"wp-block-comments\"><!-- wp:search /--></div><!-- /wp:comments -->";
+    let mut renderer = Renderer::new(&theme, &DefaultInstall, &request);
+    renderer.render(legacy);
+    assert_eq!(renderer.unique_id, 0);
+}
