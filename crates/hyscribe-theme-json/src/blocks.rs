@@ -21,7 +21,7 @@ pub struct BlockType {
 }
 
 /// The elements `styles.elements` may style, with their selectors.
-pub(crate) const ELEMENTS: [(&str, &str); 13] = [
+pub(crate) const ELEMENTS: [(&str, &str); 14] = [
     ("link", "a:where(:not(.wp-element-button))"),
     ("heading", "h1, h2, h3, h4, h5, h6"),
     ("h1", "h1"),
@@ -36,6 +36,7 @@ pub(crate) const ELEMENTS: [(&str, &str); 13] = [
         ".wp-element-caption, .wp-block-audio figcaption, .wp-block-embed figcaption, .wp-block-gallery figcaption, .wp-block-image figcaption, .wp-block-table figcaption, .wp-block-video figcaption",
     ),
     ("cite", "cite"),
+    ("label", "label"),
     (
         "textInput",
         "textarea, input:where([type=email],[type=number],[type=password],[type=search],[type=text],[type=tel],[type=url])",

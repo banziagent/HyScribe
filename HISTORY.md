@@ -2,6 +2,14 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-11: WordPress 7.2 block supports and theme.json
+
+- theme.json and the style engine follow 7.2: text shadow presets (`typography.textShadow`, `--wp--preset--text-shadow--<slug>`, `has-<slug>-text-shadow`), the `background.backgroundClip` style with its vendor prefixed declarations, the `label` element, `:required`, `:user-valid`, `:user-invalid` and `::placeholder` states on text inputs and `:hover`, `:focus`, `:focus-visible` and `:active` on selects, and the text clip escapes of states over a text clipped base
+- The style engine takes string values only, preset leaves with a non-scalar slug are dropped when sanitizing, and a variation partial's `blockTypes` decide its pseudo-class keys
+- Alignment rules use `margin-left` and `margin-right`, a block gap with one side set gives the missing side `0`, and the layout support rejects non-string gaps except zero
+- The typography support serializes the text shadow, and the colors support leaves out `has-background` for a color clipped to the text
+- The theme.json, layout, supports, core block and gallery goldens were recorded again from 7.2 with Twenty Twenty-Five
+
 ## 2026-12-11: WordPress 7.2 data and assets
 
 - The pinned release is WordPress 7.2: the build embeds its `wp-includes` and `wp-admin`, and `wordpress/` and the bundled themes (Ipsum new, Twenty Twenty-Five, Twenty Twenty-Four and Twenty Twenty-Three) are re-exported from the 7.2 oracle

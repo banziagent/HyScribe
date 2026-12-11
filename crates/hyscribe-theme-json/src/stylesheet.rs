@@ -11,7 +11,7 @@
 use hyscribe_phpser::{Value, float_to_string, string_to_float};
 
 use crate::blocks::{Blocks, ELEMENTS, element_selector};
-use crate::css::{Declaration, is_safe, nest_custom, ruleset};
+use crate::css::{Declaration, is_safe, nest_custom_value, ruleset};
 use crate::kebab::kebab_case;
 use crate::php::{self, as_str, php_string, string};
 use crate::sanitize::{BLOCK_PSEUDO, BLOCK_STATES, ELEMENT_PSEUDO, lookup};
@@ -33,6 +33,7 @@ pub(crate) const PROPERTIES: &[(&str, &[&str])] = &[
         "background-attachment",
         &["background", "backgroundAttachment"],
     ),
+    ("background-clip", &["background", "backgroundClip"]),
     ("border-radius", &["border", "radius"]),
     ("border-top-left-radius", &["border", "radius", "topLeft"]),
     ("border-top-right-radius", &["border", "radius", "topRight"]),
@@ -112,6 +113,71 @@ pub(crate) const PROPERTIES: &[(&str, &[&str])] = &[
     ("writing-mode", &["typography", "writingMode"]),
 ];
 
+/// `VALID_BACKGROUND_CLIP_VALUES`.
+const BACKGROUND_CLIPS: [&str; 4] = ["border-box", "padding-box", "content-box", "text"];
+
+/// The `background-clip` a state node sets, if it is a valid value.
+fn state_clip(state: &Value) -> &str {
+    php::get(state, &["background", "backgroundClip"])
+        .and_then(as_str)
+        .filter(|clip| BACKGROUND_CLIPS.contains(clip))
+        .unwrap_or_default()
+}
+
+/// `wp_state_paints_own_background()`.
+fn paints_own_background(state: &Value) -> bool {
+    [
+        ["background", "gradient"],
+        ["background", "backgroundImage"],
+        ["color", "gradient"],
+    ]
+    .iter()
+    .any(|path| !php::empty(php::get(state, path)))
+}
+
+/// `get_state_declarations_with_text_clip_escapes()`: a state of a node that
+/// clips its background to the text gives the clip up again, with the
+/// background image `unset` and the fill color reset.
+fn text_clip_escapes(
+    mut declarations: Vec<Declaration>,
+    state: &Value,
+    base_styles: &[Value],
+) -> Vec<Declaration> {
+    let base_clip = base_styles
+        .iter()
+        .find_map(|layer| {
+            let clip = php::get(layer, &["background", "backgroundClip"]);
+            (!php::empty(clip)).then(|| clip.and_then(as_str).unwrap_or_default())
+        })
+        .unwrap_or_default();
+    if base_clip != "text" || paints_own_background(state) {
+        return declarations;
+    }
+    let clip = state_clip(state);
+    if !clip.is_empty() && clip != "text" {
+        declarations.push(Declaration::text("background-image", "unset"));
+    }
+    if clip.is_empty() && !php::empty(php::get(state, &["color", "text"])) {
+        declarations.push(Declaration::text("-webkit-text-fill-color", "currentColor"));
+    }
+    declarations
+}
+
+/// `is_pseudo_element()`: `::placeholder` and the like.
+fn is_pseudo_element(pseudo: &str) -> bool {
+    pseudo.starts_with("::")
+}
+
+/// `get_pseudo_rule_selector()`: the rule selector of a pseudo-class or
+/// pseudo-element of `base`; a pseudo-element is not valid inside `:where()`.
+pub(crate) fn pseudo_rule_selector(base: &str, pseudo: &str) -> String {
+    if is_pseudo_element(pseudo) {
+        format!(":root :where({base}){pseudo}")
+    } else {
+        format!(":root :where({})", selector::append(base, pseudo))
+    }
+}
+
 const ROOT_STYLE_PREFIX: &str = "--wp--style--root--";
 
 /// A layout rule: a selector suffix and its declarations.
@@ -136,16 +202,16 @@ const ALIGN_RULES: [Rule; 3] = [
         " > .alignleft",
         &[
             ("float", Some("left")),
-            ("margin-inline-start", Some("0")),
-            ("margin-inline-end", Some("2em")),
+            ("margin-left", Some("0")),
+            ("margin-right", Some("2em")),
         ],
     ),
     (
         " > .alignright",
         &[
             ("float", Some("right")),
-            ("margin-inline-start", Some("2em")),
-            ("margin-inline-end", Some("0")),
+            ("margin-left", Some("2em")),
+            ("margin-right", Some("0")),
         ],
     ),
     (
@@ -536,7 +602,8 @@ impl Tree<'_> {
         let Some(value) = php::get(styles, path).filter(|v| php::isset(Some(v))) else {
             return string("");
         };
-        let reference = php::get(value, &["ref"]).filter(|r| resolve && php::isset(Some(r)));
+        let reference = php::get(value, &["ref"])
+            .filter(|r| resolve && php::isset(Some(r)) && matches!(r, Value::String(_)));
         if let (Value::Array(_), Some(reference)) = (value, reference) {
             let reference = php_string(reference);
             let target = php::get(self.data, &reference.split('.').collect::<Vec<_>>());
@@ -607,7 +674,23 @@ impl Tree<'_> {
             if property == "aspect-ratio" {
                 declarations.push(Declaration::text("min-height", "unset"));
             }
-            declarations.push(Declaration::new(property, value));
+            declarations.push(Declaration::new(property, value.clone()));
+            // Background clipping needs vendor prefixes; box values only
+            // reset the fill color, to cancel an inherited text clip.
+            if property == "background-clip" {
+                match as_str(&value) {
+                    Some("text") => {
+                        declarations.push(Declaration::text("-webkit-background-clip", "text"));
+                        declarations
+                            .push(Declaration::text("-webkit-text-fill-color", "transparent"));
+                    }
+                    Some("border-box" | "padding-box" | "content-box") => {
+                        declarations
+                            .push(Declaration::text("-webkit-text-fill-color", "currentColor"));
+                    }
+                    _ => {}
+                }
+            }
         }
         for duplicate in duplicates {
             if let Some(at) = declarations.iter().position(|d| d.name == duplicate) {
@@ -763,11 +846,19 @@ impl Tree<'_> {
         let pseudo_node = pseudo
             .and_then(|p| php::get(&node, &[p]))
             .filter(|n| php::isset(Some(n)));
+        let base_styles = self.state_base_styles(&meta.path);
         let declarations = self.compute(
             pseudo_node.unwrap_or(&node),
             Some(&selector),
             use_root_padding,
         );
+        let declarations = match pseudo_node {
+            Some(state) => {
+                let layers = [vec![node.clone()], base_styles].concat();
+                text_clip_escapes(declarations, state, &layers)
+            }
+            None => text_clip_escapes(declarations, &node, &base_styles),
+        };
 
         let mut rules = String::new();
         let (duotone, mut declarations): (Vec<_>, Vec<_>) =
@@ -796,10 +887,10 @@ impl Tree<'_> {
             || current_element.as_deref().is_some_and(|e| {
                 e != "button" && e != "caption" && element_selector(e) == Some(selector.as_str())
             });
-        let general = if element_only {
-            selector.clone()
-        } else {
-            format!(":root :where({selector})")
+        let general = match pseudo.filter(|p| is_pseudo_element(p)) {
+            Some(pseudo) => pseudo_rule_selector(&selector.replace(pseudo, ""), pseudo),
+            None if element_only => selector.clone(),
+            None => format!(":root :where({selector})"),
         };
         rules.push_str(&ruleset(&general, &declarations));
         if let Some(duotone_selector) = &meta.duotone {
@@ -825,7 +916,7 @@ impl Tree<'_> {
             };
             let css_selector = custom.and_then(as_str).unwrap_or(&selector);
             if !php::empty(Some(css)) {
-                rules.push_str(&nest_custom(&php_string(css), css_selector));
+                rules.push_str(&nest_custom_value(css, css_selector));
             }
         }
         match &meta.media_query {
@@ -855,7 +946,7 @@ impl Tree<'_> {
             }
             let mut css = self.variation_layout(meta, variation, &node);
             if let Some(custom) = php::get(&node, &["css"]).filter(|c| php::isset(Some(c))) {
-                css.push_str(&nest_custom(&php_string(custom), &variation.selector));
+                css.push_str(&nest_custom_value(custom, &variation.selector));
             }
             for (state, media) in &self.media_queries() {
                 let Some(state_node) = php::get(&node, &[state]).filter(|n| php::isset(Some(n)))
@@ -903,7 +994,15 @@ impl Tree<'_> {
                 &list,
             ));
         }
-        let base = self.compute(node, None, false);
+        let layers: Vec<Value> = [&variation.path, &meta.path]
+            .into_iter()
+            .map(|path| {
+                php::get(self.data, &refs(path))
+                    .cloned()
+                    .unwrap_or_else(php::array)
+            })
+            .collect();
+        let base = text_clip_escapes(self.compute(node, None, false), node, &layers);
         if !base.is_empty() {
             rules.push(rule(&variation.selector, &base));
         }
@@ -911,7 +1010,7 @@ impl Tree<'_> {
             pseudo_rules.push(rule(&pseudo_selector, &list));
         }
         if let Some(custom) = php::get(node, &["css"]).filter(|c| php::isset(Some(c))) {
-            rules.push(nest_custom(&php_string(custom), &variation.selector));
+            rules.push(nest_custom_value(custom, &variation.selector));
         }
         let layout = self.variation_layout(meta, variation, node);
         if !layout.is_empty() {
@@ -944,7 +1043,7 @@ impl Tree<'_> {
                 rules.push(rule(&selector, &declarations));
             }
             if let Some(custom) = php::get(element_node, &["css"]).filter(|c| php::isset(Some(c))) {
-                rules.push(nest_custom(&php_string(custom), &selector));
+                rules.push(nest_custom_value(custom, &selector));
             }
             for pseudo in lookup(&ELEMENT_PSEUDO, element) {
                 let declarations = php::get(element_node, &[pseudo])
@@ -952,11 +1051,46 @@ impl Tree<'_> {
                     .map(|n| self.compute(n, None, false))
                     .unwrap_or_default();
                 if !declarations.is_empty() {
-                    pseudo_rules.push(rule(&selector::append(&selector, pseudo), &declarations));
+                    pseudo_rules.push(ruleset(
+                        &pseudo_rule_selector(&selector, pseudo),
+                        &declarations,
+                    ));
                 }
             }
         }
         (rules, pseudo_rules)
+    }
+
+    /// The keys of the style states: the viewport states, the block and
+    /// element pseudo-classes and the custom block states.
+    fn style_state_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.media_queries().into_iter().map(|(k, _)| k).collect();
+        for table in [&BLOCK_PSEUDO[..], &ELEMENT_PSEUDO[..], &BLOCK_STATES[..]] {
+            for (_, states) in table {
+                keys.extend(states.iter().map(|s| (*s).to_owned()));
+            }
+        }
+        keys
+    }
+
+    /// `get_state_base_styles( $path, $tree, $settings )`: the layers a state
+    /// node sits in, nearest first, found by dropping each state key of its
+    /// path from the last.
+    fn state_base_styles(&self, path: &[String]) -> Vec<Value> {
+        let state_keys = self.style_state_keys();
+        let mut base_path: Vec<Option<&String>> = path.iter().map(Some).collect();
+        let mut layers = Vec::new();
+        for index in (0..path.len()).rev() {
+            if !state_keys.contains(&path[index]) {
+                continue;
+            }
+            base_path[index] = None;
+            let kept: Vec<&str> = base_path.iter().flatten().map(|k| k.as_str()).collect();
+            if let Some(layer @ Value::Array(_)) = php::get(self.data, &kept) {
+                layers.push(layer.clone());
+            }
+        }
+        layers
     }
 
     /// Feature declarations of `node`, taken out of it, as every caller of
@@ -1002,9 +1136,22 @@ impl Tree<'_> {
                 let target = variation_feature_selector(variation, &feature_selector);
                 add(selector::append(&target, pseudo), list);
             }
+            let layers: Vec<Value> = [
+                Some(node.clone()),
+                php::get(self.data, &refs(&variation.path)).cloned(),
+                php::get(self.data, &refs(&meta.path)).cloned(),
+            ]
+            .into_iter()
+            .flatten()
+            .filter(|layer| matches!(layer, Value::Array(_)))
+            .collect();
             add(
                 selector::append(&variation.selector, pseudo),
-                self.compute(&pseudo_node, None, false),
+                text_clip_escapes(
+                    self.compute(&pseudo_node, None, false),
+                    &pseudo_node,
+                    &layers,
+                ),
             );
         }
         groups
@@ -1047,32 +1194,46 @@ impl Tree<'_> {
                 None => string("0.5em"),
             }
         };
-        let gap = match gap {
-            Value::Array(_)
-                if php::isset(php::get(&gap, &["top"]))
-                    && php::isset(php::get(&gap, &["left"])) =>
-            {
-                let row = self.property_value(&node, &["spacing", "blockGap", "top"], false);
-                let column = self.property_value(&node, &["spacing", "blockGap", "left"], false);
-                if row == column {
-                    row
+        // The gap of the default and constrained layouts is the row gap alone.
+        let (gap, row_gap) = match gap {
+            Value::Array(_) => {
+                let side = |side: &str| {
+                    if php::isset(php::get(&gap, &[side])) {
+                        self.property_value(&node, &["spacing", "blockGap", side], false)
+                    } else {
+                        string("0")
+                    }
+                };
+                if php::isset(php::get(&gap, &["top"])) || php::isset(php::get(&gap, &["left"])) {
+                    let row = side("top");
+                    let column = side("left");
+                    let both = if row == column {
+                        row.clone()
+                    } else {
+                        string(&format!("{} {}", php_string(&row), php_string(&column)))
+                    };
+                    (both, row)
                 } else {
-                    string(&format!("{} {}", php_string(&row), php_string(&column)))
+                    (Value::Null, Value::Null)
                 }
             }
-            Value::Array(_) => Value::Null,
-            gap => gap,
+            gap => (gap.clone(), gap),
         };
         let has_gap = !matches!(&gap, Value::Null | Value::Bool(false)) && gap != string("");
         for layout in LAYOUTS
             .iter()
             .filter(|l| has_gap && (has_gap_support || l.key == "flex" || l.key == "grid"))
         {
+            let layout_gap = if ["default", "constrained"].contains(&layout.key) {
+                &row_gap
+            } else {
+                &gap
+            };
             for (rule_selector, properties) in layout.spacing {
                 let declarations: Vec<Declaration> = properties
                     .iter()
                     .map(|(property, value)| {
-                        Declaration::new(property, value.map_or_else(|| gap.clone(), string))
+                        Declaration::new(property, value.map_or_else(|| layout_gap.clone(), string))
                     })
                     .filter(|d| is_safe(&d.name, &php_string(&d.value)))
                     .collect();
@@ -1314,9 +1475,11 @@ impl Tree<'_> {
             css.push_str(&self.preset_classes(origins));
         }
         if types.custom_css {
-            css.push_str(&php_string(
-                php::get(self.data, &["styles", "css"]).unwrap_or(&Value::Null),
-            ));
+            if let Some(Value::String(_)) = php::get(self.data, &["styles", "css"]) {
+                css.push_str(&php_string(
+                    php::get(self.data, &["styles", "css"]).unwrap_or(&Value::Null),
+                ));
+            }
         }
         css
     }
@@ -1436,13 +1599,12 @@ fn background_image(image: Option<&Value>, gradient: Option<&Value>) -> Option<V
     let image = image.and_then(|image| match image {
         Value::String(_) => Some(image.clone()),
         _ => php::get(image, &["url"])
-            .filter(|url| !php::empty(Some(url)))
+            .filter(|url| matches!(url, Value::String(_)) && !php::empty(Some(url)))
             .map(php_string)
             .filter(|url| !url.contains(['\'', '\\', '\n', '\r']))
             .map(|url| string(&format!("url('{url}')"))),
     });
     let gradient = gradient.and_then(|gradient| match gradient {
-        Value::Array(_) => None,
         Value::String(text) if text.windows(4).any(|w| w == b"var:") => {
             let text = php_string(gradient);
             let slug = text
@@ -1451,7 +1613,8 @@ fn background_image(image: Option<&Value>, gradient: Option<&Value>) -> Option<V
                 .filter(|slug| !slug.is_empty());
             slug.map(|slug| string(&format!("var(--wp--preset--gradient--{slug})")))
         }
-        _ => Some(gradient.clone()),
+        Value::String(_) => Some(gradient.clone()),
+        _ => None,
     });
     match (gradient, image) {
         (Some(gradient), Some(image)) => Some(string(&format!(
