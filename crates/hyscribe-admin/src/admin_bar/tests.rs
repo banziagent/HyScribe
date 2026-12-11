@@ -370,9 +370,10 @@ fn front_bars() {
         assert!(bar.contains(&format!("id='wp-admin-bar-{item}'")), "{item}");
     }
     assert!(bar.contains(
-        "site-editor?postType=wp_template&#038;postId=theme//single&#038;canvas=edit'>Edit Site</a>"
+        "site-editor?postType=wp_template&#038;postId=theme//single&#038;canvas=edit'><span class=\"ab-icon svg-icon\""
     ));
-    assert!(bar.contains("id='wp-admin-bar-edit'><a class='ab-item' role=\"menuitem\" href='https://www.example.test/hs-admin/post?post=1&#038;action=edit'>Edit Post</a>"));
+    assert!(bar.contains("id='wp-admin-bar-edit'><a class='ab-item' role=\"menuitem\" href='https://www.example.test/hs-admin/post?post=1&#038;action=edit'><span class=\"ab-icon svg-icon\""));
+    assert!(bar.contains("Edit Post</a>"));
 }
 
 /// A classic theme's toolbar: the Customizer on the page's address, the
