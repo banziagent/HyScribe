@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action admin-screen-options (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:08 to 2026-12-04 02:55:08 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:27 to 2026-12-11 16:49:27 UTC.
 # %wp_usermeta:1% is 202.
 wp_usermeta	%wp_usermeta:1%	+	meta_key	edit_post_per_page
 wp_usermeta	%wp_usermeta:1%	+	meta_value	5

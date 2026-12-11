@@ -58,7 +58,7 @@ impl Source for ThemeTestData {
         DUMP.get_or_init(|| {
             let path = concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../target/fixtures/theme-test-data/7.1.3/database.sql"
+                "/../../target/fixtures/theme-test-data/7.2-twentytwentyfive/database.sql"
             );
             let sql = std::fs::read(path).unwrap_or_else(|e| {
                 panic!("{path}: {e}; build it with reference/theme-test-data/build.sh")

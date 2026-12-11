@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action admin-user-edit (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:54:46 to 2026-12-04 02:54:47 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:01 to 2026-12-11 16:49:02 UTC.
 # %wp_users:1% is 11.
 # %wp_usermeta:1% is 133.
 # %wp_usermeta:2% is 134.
@@ -22,7 +22,7 @@ wp_usermeta	%wp_usermeta:13%	~	meta_value	a:1:{s:6:"author";b:1;}	a:1:{s:6:"edit
 wp_usermeta	%wp_usermeta:14%	~	meta_value	2	7
 wp_usermeta	%wp_usermeta:2%	~	meta_value		First Name
 wp_usermeta	%wp_usermeta:3%	~	meta_value		Last
-wp_usermeta	%wp_usermeta:4%	~	meta_value		About x me
+wp_usermeta	%wp_usermeta:4%	~	meta_value		About  me
 wp_usermeta	%wp_usermeta:5%	~	meta_value	true	false
 wp_usermeta	%wp_usermeta:6%	~	meta_value	true	false
 wp_usermeta	%wp_usermeta:8%	~	meta_value	false	true

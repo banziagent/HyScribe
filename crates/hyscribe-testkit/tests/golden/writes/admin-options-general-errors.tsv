@@ -1,9 +1,9 @@
 # The rows PHP WordPress writes for the action admin-options-general-errors (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:25 to 2026-12-04 02:55:25 UTC.
-# %wp_options:1% is 194.
-# %wp_options:2% is 195.
-# %wp_options:3% is 196.
-# %wp_options:4% is 197.
+# %now% and %unix% stand for times from 2026-12-11 16:49:49 to 2026-12-11 16:49:49 UTC.
+# %wp_options:1% is 199.
+# %wp_options:2% is 200.
+# %wp_options:3% is 201.
+# %wp_options:4% is 202.
 wp_options	WPLANG	+	autoload	auto
 wp_options	WPLANG	+	option_id	%wp_options:2%
 wp_options	WPLANG	+	option_name	WPLANG

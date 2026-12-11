@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action delete-shared-term (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:53 to 2026-12-04 02:55:53 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:50:27 to 2026-12-11 16:50:27 UTC.
 # %wp_terms:1% is 9688.
 # %wp_term_taxonomy:1% is 9688.
 # %wp_term_taxonomy:2% is 9689.

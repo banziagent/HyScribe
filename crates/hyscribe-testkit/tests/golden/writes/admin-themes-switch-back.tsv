@@ -1,10 +1,10 @@
 # The rows PHP WordPress writes for the action admin-themes-switch-back (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-11-20 09:17:14 to 2026-11-20 09:17:14 UTC.
-# %wp_options:1% is 145.
-# %wp_options:2% is 146.
-# %wp_options:3% is 147.
-# %wp_options:4% is 148.
-# %wp_options:5% is 149.
+# %now% and %unix% stand for times from 2026-12-11 16:50:29 to 2026-12-11 16:50:29 UTC.
+# %wp_options:1% is 442.
+# %wp_options:2% is 443.
+# %wp_options:3% is 444.
+# %wp_options:4% is 445.
+# %wp_options:5% is 446.
 wp_options	current_theme	~	option_value	Twenty Twenty-Four	Twenty Twenty-Five
 wp_options	stylesheet	~	option_value	twentytwentyfour	twentytwentyfive
 wp_options	template	~	option_value	twentytwentyfour	twentytwentyfive
