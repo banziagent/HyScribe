@@ -6,8 +6,11 @@
 //   list<TAB>name<TAB>hex(wp_json_encode(allowed html))
 //   kses<TAB>html-api|legacy<TAB>context or list name<TAB>hex(input)<TAB>hex(output)
 //   blocks<TAB>hex(input)<TAB>hex(serialize_blocks(parse_blocks(input)))
+//   switch<TAB>hex(wp_json_encode(answer))<TAB>hex(input)<TAB>hex(wp_kses_post(input))
 // The blocks lines show where the legacy parser's output follows the block
-// parser's.
+// parser's. The switch lines are wp_kses_post() with a callback on
+// wp_kses_force_legacy_parser at 20 giving back the answer: wp_kses() reads
+// it for PHP's truthiness, whatever its type.
 // Read only: nothing is written to the database.
 
 require '/var/www/html/wp-load.php';
@@ -503,4 +506,14 @@ foreach ( array( 'html-api', 'legacy' ) as $mode ) {
 		}
 	}
 	remove_filter( 'wp_kses_force_legacy_parser', $force_legacy );
+}
+
+$switch_input = '<p>a<script>alert(1)</script>&amp</p>';
+foreach ( array( true, false, 1, 0, '0', 'no', '', 0.5, array(), array( 0 ), null ) as $answer ) {
+	$filter = static function () use ( $answer ) {
+		return $answer;
+	};
+	add_filter( 'wp_kses_force_legacy_parser', $filter, 20 );
+	echo "switch\t", bin2hex( wp_json_encode( $answer ) ), "\t", bin2hex( $switch_input ), "\t", bin2hex( wp_kses_post( $switch_input ) ), "\n";
+	remove_filter( 'wp_kses_force_legacy_parser', $filter, 20 );
 }

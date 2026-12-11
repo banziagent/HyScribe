@@ -21,7 +21,7 @@ use hyscribe_kses::{
     ALLOWED_PROTOCOLS, esc_attr, esc_html, safecss_filter_attr, url_host, url_scheme,
     wp_kses_bad_protocol, wp_kses_no_null_keep_slash_zero, wp_kses_normalize_entities,
 };
-use hyscribe_model::hooks::{CoreFilter, apply_filters_among, core_removed};
+use hyscribe_model::hooks::{CoreFilter, apply_filters_among_untyped, core_removed};
 use hyscribe_phpser::{Key, Value, is_empty_string, json_decode, php_trim};
 
 use crate::blocks::{Block, is_pcre_space, parse_blocks, serialize_blocks};
@@ -32,6 +32,12 @@ mod sanitize;
 
 /// Nested comments and declarations deeper than this are dropped.
 const MAX_DEPTH: usize = 8;
+
+/// Arrays of block attributes nested deeper than this, counted across the
+/// block attribute strings they sit in, are dropped with what they hold:
+/// one JSON document's own limit, as a budget for every level together,
+/// so that no input recurses past a worker's stack.
+const MAX_NESTING: usize = 512;
 
 /// Bytes of repeated filtering allowed for an input of `len` bytes.
 fn budget(len: usize) -> usize {
@@ -362,19 +368,20 @@ pub(crate) fn wp_kses(content: &[u8], allowed: &AllowedHtml, upload_host: &[u8])
     if force_legacy_parser() {
         wp_kses_legacy(content, allowed, upload_host)
     } else {
-        sanitize::wp_sanitize_html_kses(content, allowed, upload_host, 0)
+        sanitize::wp_sanitize_html_kses(content, allowed, upload_host, 0, 0)
     }
 }
 
-/// `apply_filters( 'wp_kses_force_legacy_parser', true )`, with core's
-/// `__return_false` at 10 from `default-filters.php`.
+/// Whether `apply_filters( 'wp_kses_force_legacy_parser', true )` is
+/// truthy, as `wp_kses()` asks: core's `__return_false` at 10 from
+/// `default-filters.php`, then an answer of any type.
 fn force_legacy_parser() -> bool {
     const HOOK: &str = "wp_kses_force_legacy_parser";
     let mut core: Vec<CoreFilter<'_>> = Vec::new();
     if !core_removed(HOOK, "__return_false", 10) {
         core.push((10, Box::new(|_| Value::Bool(false))));
     }
-    apply_filters_among(HOOK, Value::Bool(true), &[], core) == Value::Bool(true)
+    !apply_filters_among_untyped(HOOK, Value::Bool(true), core).is_empty()
 }
 
 /// `wp_kses()` with the legacy parser.
@@ -571,11 +578,13 @@ impl Kses<'_> {
         let template_part = block.name.as_deref() == Some("core/template-part");
         if let Some(attrs) = block.attrs.take() {
             let allowed = self.allowed;
+            // Its strings go through kses without blocks: no deeper arrays.
             block.attrs = Some(filter_block_kses_array(
                 &attrs,
+                1,
                 template_part,
                 allowed,
-                &mut |text| self.kses(text, false, depth),
+                &mut |text, _| self.kses(text, false, depth),
             ));
         }
         for inner in &mut block.inner_blocks {
@@ -608,45 +617,57 @@ fn allow_pdf_object(url: &[u8], upload_host: &[u8]) -> bool {
         && (on_upload_host(b"http://") || on_upload_host(b"https://"))
 }
 
-/// `filter_block_kses_value()`, its strings through `kses`.
+/// `filter_block_kses_value()` in an array `nesting` deep, its strings
+/// through `kses` with that nesting.
 fn filter_block_kses_value(
     value: &Value,
+    nesting: usize,
     template_part: bool,
     allowed: &AllowedHtml,
-    kses: &mut dyn FnMut(&[u8]) -> Vec<u8>,
+    kses: &mut dyn FnMut(&[u8], usize) -> Vec<u8>,
 ) -> Value {
     match value {
         Value::Array(entries) => Value::Array(filter_block_kses_array(
             entries,
+            nesting + 1,
             template_part,
             allowed,
             kses,
         )),
-        Value::String(text) => Value::String(kses(text)),
+        Value::String(text) => Value::String(kses(text, nesting)),
         other => other.clone(),
     }
 }
 
-/// `filter_block_kses_value()` for an array: keys and values filtered.
+/// `filter_block_kses_value()` for an array `nesting` deep: keys and values
+/// filtered; past [`MAX_NESTING`], empty.
 fn filter_block_kses_array(
     entries: &[(Key, Value)],
+    nesting: usize,
     template_part: bool,
     allowed: &AllowedHtml,
-    kses: &mut dyn FnMut(&[u8]) -> Vec<u8>,
+    kses: &mut dyn FnMut(&[u8], usize) -> Vec<u8>,
 ) -> Vec<(Key, Value)> {
+    if nesting > MAX_NESTING {
+        return Vec::new();
+    }
     // PHP's ordered array: unset keys leave a gap, set keys keep their
-    // place or go last, and an index finds each key.
-    let mut out: Vec<Option<(Key, Value)>> = entries.iter().cloned().map(Some).collect();
+    // place or go last, and an index finds each key. Every entry's value is
+    // set or unset below, so the slots start empty rather than as copies.
+    let mut out: Vec<Option<(Key, Value)>> = entries
+        .iter()
+        .map(|(key, _)| Some((key.clone(), Value::Null)))
+        .collect();
     let mut at: HashMap<Key, usize> = HashMap::new();
     for (i, (key, _)) in entries.iter().enumerate() {
         at.entry(key.clone()).or_insert(i);
     }
     for (key, value) in entries {
         let filtered_key = match key {
-            Key::String(name) => Key::from_php_string(kses(name)),
+            Key::String(name) => Key::from_php_string(kses(name, nesting)),
             Key::Int(_) => key.clone(),
         };
-        let mut filtered = filter_block_kses_value(value, template_part, allowed, kses);
+        let mut filtered = filter_block_kses_value(value, nesting, template_part, allowed, kses);
         // filter_block_core_template_part_attributes()
         if template_part && filtered_key == Key::String(b"tagName".to_vec()) && !filtered.is_empty()
         {
