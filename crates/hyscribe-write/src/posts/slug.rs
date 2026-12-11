@@ -9,7 +9,7 @@ use hyscribe_render::formatting::{sanitize_title_for_query, wp_truncate_slug};
 
 use crate::options::{Meta, add_metadata};
 
-use super::{Error, Kind, Result, UNSLUGGED};
+use super::{Kind, Result, UNSLUGGED};
 
 /// `$wp_rewrite->feeds`.
 const FEEDS: [&[u8]; 5] = [b"feed", b"rdf", b"rss", b"rss2", b"atom"];
