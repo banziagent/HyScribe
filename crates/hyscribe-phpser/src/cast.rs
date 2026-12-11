@@ -284,8 +284,14 @@ mod tests {
         assert_eq!(absint(&float(-2.9)), 2);
         assert_eq!(absint(&float(9.3e19)), i64::MAX.unsigned_abs());
         assert_eq!(absint(&float(-9.3e19)), i64::MAX.unsigned_abs());
-        assert_eq!(absint(&float(9_223_372_036_854_775_808.0)), i64::MAX.unsigned_abs());
-        assert_eq!(absint(&float(9_223_372_036_854_774_784.0)), 9_223_372_036_854_774_784);
+        assert_eq!(
+            absint(&float(9_223_372_036_854_775_808.0)),
+            i64::MAX.unsigned_abs()
+        );
+        assert_eq!(
+            absint(&float(9_223_372_036_854_774_784.0)),
+            9_223_372_036_854_774_784
+        );
         assert_eq!(absint(&float(f64::INFINITY)), 0);
         assert_eq!(absint(&float(f64::NAN)), 0);
         assert_eq!(absint(&Value::Int(i64::MIN)), i64::MAX.unsigned_abs());

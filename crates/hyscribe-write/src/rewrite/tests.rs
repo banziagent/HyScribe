@@ -5,9 +5,7 @@
 //! `reference/random/golden.sh`'s requests.
 
 use super::*;
-use crate::posts::{
-    Context, PostArgs, wp_delete_post, wp_insert_post, wp_update_post,
-};
+use crate::posts::{Context, PostArgs, wp_delete_post, wp_insert_post, wp_update_post};
 use crate::tests::{ONE_AT_A_TIME, admin, connection, writer};
 use hyscribe_model::hooks::{Dispatch, scoped, within};
 use hyscribe_phpser::Value;
@@ -32,7 +30,9 @@ async fn set(write: &mut Write<'_>, name: &str, value: &str) {
 /// Whether the stored rules have the rule of the random base.
 async fn has_base_rule(write: &mut Write<'_>, regex: &str) -> bool {
     match get_option(write, "rewrite_rules").await.unwrap() {
-        Value::Array(rules) => rules.iter().any(|(key, _)| key.to_php_string() == regex.as_bytes()),
+        Value::Array(rules) => rules
+            .iter()
+            .any(|(key, _)| key.to_php_string() == regex.as_bytes()),
         _ => false,
     }
 }
@@ -83,7 +83,10 @@ async fn a_flush_stores_the_rules_without_a_taken_base() {
         // Plain permalinks have no rules.
         set(w, "permalink_structure", "").await;
         flush_rewrite_rules(w).await?;
-        assert_eq!(get_option(w, "rewrite_rules").await?, Value::String(Vec::new()));
+        assert_eq!(
+            get_option(w, "rewrite_rules").await?,
+            Value::String(Vec::new())
+        );
         Ok(())
     })
     .await

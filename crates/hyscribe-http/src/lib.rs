@@ -37,9 +37,9 @@ use hyscribe_render::head::{
     Context as TitleContext, DocumentTitle, Share, embed_page, wp_footer, wp_head,
 };
 use hyscribe_render::link;
-use hyscribe_render::rewrite_rules::{page_by_path, page_path};
 use hyscribe_render::permalinks::{self, Permalinks, home_path};
 use hyscribe_render::post::{body_class, is_privacy_policy};
+use hyscribe_render::rewrite_rules::{page_by_path, page_path};
 use hyscribe_render::site::{Archive, Request, Taxonomy};
 use hyscribe_render::site_templates::{block_template, with_page_template};
 use hyscribe_render::template::render_template;
@@ -66,10 +66,10 @@ mod page_cache;
 mod preview_nonce;
 use preview_nonce::Entry;
 pub mod query;
+mod random;
 mod reads;
 mod redirect;
 mod rest;
-mod random;
 mod rewrite;
 mod sitemaps;
 mod trackback;

@@ -4,16 +4,16 @@
 //! options make it, and the random content rules' flush when a page or
 //! post at the random base changes (`wp_random_content_flush_rewrite_rules_for_post()`).
 
-use hyscribe_db::Write;
 use hyscribe_db::PostFields;
+use hyscribe_db::Write;
 use hyscribe_phpser::{Key, Value};
 use hyscribe_render::permalinks::{Permalinks, home_path};
 use hyscribe_render::rewrite_rules::{
     self, Settings, page_by_path, page_by_path_of, page_path, random_base, rules, shares_base,
 };
 
-use crate::options::{get_option, update_option};
 use crate::Error;
+use crate::options::{get_option, update_option};
 
 /// `wp_is_random_content_redirect_enabled()`.
 fn enabled() -> bool {

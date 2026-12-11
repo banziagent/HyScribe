@@ -17,8 +17,8 @@ use hyscribe_model::{OrderBy, Post, PostQuery};
 use hyscribe_phpser::{Key, Value, add_query_values, is_empty_string, parse_str, urlencode};
 
 use crate::{
-    Outcome, Site, author_alone, home_path, login, lossy, main_query, not_found, page_by_path,
-    page_path, random_enabled, redirect, redirect_by, rewrite,
+    Outcome, Site, author_alone, home_path, login, main_query, not_found, page_by_path, page_path,
+    random_enabled, redirect, redirect_by, rewrite,
 };
 
 /// The most post IDs a lookup tries at once.
@@ -138,7 +138,11 @@ async fn select(site: &Site, query: PostQuery) -> Result<Option<Post>, DbError> 
 }
 
 /// [`select`] over post IDs up to `max`.
-pub(crate) async fn choose(db: &Db, mut query: PostQuery, max: u64) -> Result<Option<Post>, DbError> {
+pub(crate) async fn choose(
+    db: &Db,
+    mut query: PostQuery,
+    max: u64,
+) -> Result<Option<Post>, DbError> {
     query.post_types = vec!["post".into()];
     query.statuses = Vec::new();
     query.has_password = Some(false);
@@ -215,10 +219,7 @@ async fn redirect_to(site: &Arc<Site>, post: &Post) -> Outcome {
             headers.insert(name, value);
         }
     }
-    headers.insert(
-        "x-robots-tag",
-        HeaderValue::from_static("noindex, follow"),
-    );
+    headers.insert("x-robots-tag", HeaderValue::from_static("noindex, follow"));
     if let Ok(location) = HeaderValue::from_bytes(&location) {
         headers.insert(header::LOCATION, location);
     }
@@ -231,11 +232,7 @@ async fn redirect_to(site: &Arc<Site>, post: &Post) -> Outcome {
 
 /// `WP::redirect_random_search()`: the search without `random`, as a 301,
 /// when that is somewhere else than the request.
-async fn search(
-    site: &Arc<Site>,
-    original: &Uri,
-    read: bool,
-) -> Result<Option<Outcome>, DbError> {
+async fn search(site: &Arc<Site>, original: &Uri, read: bool) -> Result<Option<Outcome>, DbError> {
     if !read {
         return Ok(None);
     }
@@ -243,7 +240,11 @@ async fn search(
     let parsed = matched(site, original).await?;
     let mut requested = String::new();
     // `$this->request` is only set where there are rewrite rules.
-    let request = if site.rewriter.is_empty() { "" } else { &parsed.request };
+    let request = if site.rewriter.is_empty() {
+        ""
+    } else {
+        &parsed.request
+    };
     if !request.is_empty() {
         // Bytes a redirect cannot carry are encoded, not decoded first.
         let mut path = String::new();

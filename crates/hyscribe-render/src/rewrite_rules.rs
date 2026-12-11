@@ -208,11 +208,13 @@ pub fn rules(settings: &Settings) -> Vec<(String, String)> {
     let page = rewrite.generate(&format!("{root}%pagename%"), Mask::Pages);
     let verbose = verbose_page_rules(structure);
     let (first, second) = if verbose { (page, post) } else { (post, page) };
-    [random, root_rules, comments, search, author, date, first, second]
-        .into_iter()
-        .fold(top, Rules::merge)
-        .extend(added(false))
-        .0
+    [
+        random, root_rules, comments, search, author, date, first, second,
+    ]
+    .into_iter()
+    .fold(top, Rules::merge)
+    .extend(added(false))
+    .0
 }
 
 /// `use_verbose_page_rules`: the structure starts with a token that page
@@ -394,8 +396,11 @@ fn random_rules(settings: &Settings, links: &Permalinks, top: &Rules) -> Rules {
         ("post_format", "post_format", "([^/]+)", "type"),
     ];
     let author = ("author_name", "([^/]+)", "author");
-    let archives = std::iter::once(author)
-        .chain(terms.into_iter().map(|(_, var, regex, slug)| (var, regex, slug)));
+    let archives = std::iter::once(author).chain(
+        terms
+            .into_iter()
+            .map(|(_, var, regex, slug)| (var, regex, slug)),
+    );
     for (var, regex, slug) in archives {
         rules.set(
             format!("{base}/{slug}/{regex}/?$"),
@@ -452,7 +457,11 @@ fn filtered(rules: Rules) -> Rules {
 /// default `random` when it is empty.
 pub fn random_base(option: &[u8]) -> String {
     let base = taxonomy_base(option);
-    if base.is_empty() { "random".into() } else { base }
+    if base.is_empty() {
+        "random".into()
+    } else {
+        base
+    }
 }
 
 /// `untrailingslashit()` and `_wp_filter_taxonomy_base()`, which `get_option()`
@@ -478,9 +487,7 @@ pub fn shares_base(structure: &str) -> bool {
 /// database. `page` and `post` are what `get_page_by_path()` finds for the
 /// base as a page and as a post.
 pub fn taken(page: Option<&Post>, post: Option<&Post>, share: bool) -> bool {
-    page.into_iter()
-        .chain(post.filter(|_| share))
-        .any(viewable)
+    page.into_iter().chain(post.filter(|_| share)).any(viewable)
 }
 
 /// `is_post_publicly_viewable()` of a page, post or attachment: published,
@@ -548,7 +555,6 @@ pub fn page_by_path_of<'a>(
     found
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -583,10 +589,22 @@ mod tests {
         let made = rules(&settings(Some("random")));
         assert_eq!(query(&made, "random/?$"), Some("index.php?random=1"));
         let expected = [
-            ("random/author/([^/]+)/?$", "index.php?author_name=$matches[1]&random=1"),
-            ("random/category/(.+?)/?$", "index.php?category_name=$matches[1]&random=1"),
-            ("random/tag/([^/]+)/?$", "index.php?tag=$matches[1]&random=1"),
-            ("random/type/([^/]+)/?$", "index.php?post_format=$matches[1]&random=1"),
+            (
+                "random/author/([^/]+)/?$",
+                "index.php?author_name=$matches[1]&random=1",
+            ),
+            (
+                "random/category/(.+?)/?$",
+                "index.php?category_name=$matches[1]&random=1",
+            ),
+            (
+                "random/tag/([^/]+)/?$",
+                "index.php?tag=$matches[1]&random=1",
+            ),
+            (
+                "random/type/([^/]+)/?$",
+                "index.php?post_format=$matches[1]&random=1",
+            ),
         ];
         for (regex, want) in expected {
             assert_eq!(query(&made, regex), Some(want), "{regex}");
@@ -594,7 +612,11 @@ mod tests {
         // They come before the rules of the root, which would take them.
         let at = |regex: &str| made.iter().position(|(seen, _)| seen == regex);
         assert!(at("random/?$") < at("(.?.+?)/embed/?$"));
-        assert!(rules(&settings(None)).iter().all(|(_, q)| !q.contains("random=1")));
+        assert!(
+            rules(&settings(None))
+                .iter()
+                .all(|(_, q)| !q.contains("random=1"))
+        );
     }
 
     #[test]
@@ -648,7 +670,8 @@ mod tests {
 
     #[test]
     fn the_random_rules_are_filtered() {
-        let item = |key: &[u8], value: &[u8]| (Key::String(key.to_vec()), Value::String(value.to_vec()));
+        let item =
+            |key: &[u8], value: &[u8]| (Key::String(key.to_vec()), Value::String(value.to_vec()));
         let made = filtered_by(Value::Array(vec![
             item(b"mine/?$", b"index.php?random=1&mine=1"),
             item(b"\xff", b"bad"),
@@ -706,7 +729,10 @@ mod tests {
         let mut stray = post("page", "publish");
         (stray.id, stray.parent, stray.name) = (3, 9, "child".into());
         let pages = [stray.clone(), child.clone(), parent.clone()];
-        assert_eq!(page_by_path(&page_path("parent/child"), &pages), Some(&child));
+        assert_eq!(
+            page_by_path(&page_path("parent/child"), &pages),
+            Some(&child)
+        );
         assert_eq!(page_by_path(&page_path("parent"), &pages), Some(&parent));
         assert_eq!(page_by_path(&page_path("other/child"), &pages), None);
         assert_eq!(page_by_path(&page_path("child"), &[child, stray]), None);

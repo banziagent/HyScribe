@@ -29,7 +29,8 @@ fn pages_are_php_s() {
         let canonical = format!("{SITE}{path}");
         let asked = request(&canonical, &path, &BROWSER);
         // x72off: an extension turned the random content redirect off.
-        let off: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> = std::sync::Arc::new(RandomOff);
+        let off: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> =
+            std::sync::Arc::new(RandomOff);
         let ours = if f[0] == "x72off" {
             hyscribe_model::hooks::scoped(&off, || screen(&Role(role), &asked))
         } else {
@@ -60,7 +61,12 @@ impl hyscribe_model::hooks::Dispatch for RandomOff {
     fn attached(&self, hook: &str) -> bool {
         hook == "wp_enable_random_content_redirect"
     }
-    fn filter(&self, _hook: &str, _value: hyscribe_phpser::Value, _args: &[hyscribe_phpser::Value]) -> hyscribe_phpser::Value {
+    fn filter(
+        &self,
+        _hook: &str,
+        _value: hyscribe_phpser::Value,
+        _args: &[hyscribe_phpser::Value],
+    ) -> hyscribe_phpser::Value {
         hyscribe_phpser::Value::Bool(false)
     }
     fn action(&self, _hook: &str, _args: &[hyscribe_phpser::Value]) {}
@@ -82,7 +88,10 @@ fn the_random_base_row_follows_the_option_and_the_filter() {
     };
     let row = "<label for=\"wp_random_base\">";
     let default = page("administrator");
-    assert!(default.contains(row) && default.contains("id=\"wp_random_base\" type=\"text\"\n\t\t\t\tvalue=\"\""));
+    assert!(
+        default.contains(row)
+            && default.contains("id=\"wp_random_base\" type=\"text\"\n\t\t\t\tvalue=\"\"")
+    );
     let set = page("x72random:administrator");
     assert!(set.contains("value=\"any&quot;&lt;\""));
     let off: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> = std::sync::Arc::new(RandomOff);

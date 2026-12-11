@@ -54,7 +54,10 @@ impl Rewriter {
     pub(crate) fn new(settings: &Settings) -> Rewriter {
         let mut rewriter = compile(rules(settings), verbose_page_rules(settings.structure));
         rewriter.random = settings.random_base.map(|slug| RandomBase {
-            regex: format!("{}{slug}/?$", Permalinks::new(settings.structure, "", "").root()),
+            regex: format!(
+                "{}{slug}/?$",
+                Permalinks::new(settings.structure, "", "").root()
+            ),
             slug: slug.to_string(),
             share: hyscribe_render::rewrite_rules::shares_base(settings.structure),
         });

@@ -244,9 +244,8 @@ fn random_row(site: &dyn SettingsSite) -> String {
     if !hyscribe_model::hooks::apply_filters("wp_enable_random_content_redirect", true, &[]) {
         return String::new();
     }
-    let base = hyscribe_render::rewrite_rules::taxonomy_base(
-        option(site, "wp_random_base").as_bytes(),
-    );
+    let base =
+        hyscribe_render::rewrite_rules::taxonomy_base(option(site, "wp_random_base").as_bytes());
     RANDOM_ROW.replace("%base%", &esc_attr(base.as_bytes()))
 }
 

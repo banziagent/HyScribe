@@ -3226,7 +3226,11 @@ async fn random_content_matches_php() {
             request(site, "GET", &path).await
         };
         let header = |name: &str| reply.headers.get(name).map_or("", |v| v.to_str().unwrap());
-        let sent = (reply.status.as_str(), header("location"), header("x-robots-tag"));
+        let sent = (
+            reply.status.as_str(),
+            header("location"),
+            header("x-robots-tag"),
+        );
         if sent != (fields[2], fields[3], fields[4]) {
             failures.push(format!(
                 "{} {path} php {:?} ours {sent:?}",
@@ -3236,7 +3240,12 @@ async fn random_content_matches_php() {
         }
         redirects += usize::from(reply.status.is_redirection());
     }
-    assert!(failures.is_empty(), "{} differ:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
     assert!(redirects > 200);
     assert_eq!(golden.lines().count(), 840);
 }
@@ -3280,7 +3289,12 @@ async fn random_redirects_stay_on_the_site() {
     assert_eq!(reply.headers["location"], format!("{home}/hello-world/"));
     assert_eq!(reply.headers["x-robots-tag"], "noindex, follow");
     assert_eq!(reply.headers["x-redirect-by"], "WordPress");
-    assert!(reply.headers["cache-control"].to_str().unwrap().contains("no-store"));
+    assert!(
+        reply.headers["cache-control"]
+            .to_str()
+            .unwrap()
+            .contains("no-store")
+    );
     // Only reads redirect: a POST is no random content request.
     let posted = request(&site, "POST", "/random/").await;
     assert_ne!(posted.status, StatusCode::FOUND);
@@ -3292,7 +3306,9 @@ async fn random_redirects_stay_on_the_site() {
 async fn random_choices_fall_back_to_reading_all_posts() {
     let site = oracle_site().await;
     let query = || PostQuery::default();
-    let sparse = crate::random::choose(&site.db, query(), 10_000_000_000).await.unwrap();
+    let sparse = crate::random::choose(&site.db, query(), 10_000_000_000)
+        .await
+        .unwrap();
     assert_eq!(sparse.map(|post| post.id), Some(1));
     let dense = crate::random::choose(&site.db, query(), 3).await.unwrap();
     assert_eq!(dense.map(|post| post.id), Some(1));
@@ -3301,7 +3317,12 @@ async fn random_choices_fall_back_to_reading_all_posts() {
         include: Some(vec![9_999_999]),
         ..query()
     };
-    assert!(crate::random::choose(&site.db, none, 3).await.unwrap().is_none());
+    assert!(
+        crate::random::choose(&site.db, none, 3)
+            .await
+            .unwrap()
+            .is_none()
+    );
     // Few more IDs than the sample holds: a draw met again is made anew.
     let mut close = crate::random::sample_ids(51).unwrap();
     close.sort_unstable();

@@ -115,12 +115,20 @@ impl Permalinks {
 
     /// The category taxonomy's rewrite slug.
     pub fn category_slug(&self) -> &str {
-        if self.category_base.is_empty() { "category" } else { &self.category_base }
+        if self.category_base.is_empty() {
+            "category"
+        } else {
+            &self.category_base
+        }
     }
 
     /// The tag taxonomy's rewrite slug.
     pub fn tag_slug(&self) -> &str {
-        if self.tag_base.is_empty() { "tag" } else { &self.tag_base }
+        if self.tag_base.is_empty() {
+            "tag"
+        } else {
+            &self.tag_base
+        }
     }
 
     /// `get_extra_permastruct()` of a taxonomy's terms, as
