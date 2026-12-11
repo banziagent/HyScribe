@@ -14,6 +14,10 @@ const ODD: User<'static> = User {
     login: b"Tom O. Neil.",
     email: b"o'neil@example.test",
 };
+const ADMIN_USER: User<'static> = User {
+    login: b"admin",
+    email: ADMIN_EMAIL,
+};
 const NEW_EMAIL: &[u8] = b"new-address@example.test";
 const PERMALINK: &[u8] = b"http://127.0.0.1:8081/?p=1";
 const COMMENT_LINK: &[u8] = b"http://127.0.0.1:8081/?p=1#comment-1";
@@ -121,6 +125,23 @@ fn ours(name: &str, site: &Site<'_>) -> Vec<Mail> {
         "admin-email-changed-default" => {
             admin_email_changed(site, b"you@example.com", b"new-admin@example.test").into_iter().collect()
         }
+        "app-password" => application_password_created(site, &ADMIN_USER, b"admin", b"Laptop").into_iter().collect(),
+        "app-password-odd" => application_password_created(
+            site,
+            &ADMIN_USER,
+            b"Ad ###EMAIL### \"min\" ###SITEURL###",
+            b"###SITENAME### 'q' & ###ADMIN_EMAIL###",
+        )
+        .into_iter()
+        .collect(),
+        "app-password-bad-email" => application_password_created(
+            site,
+            &User { login: b"admin", email: b"not an email" },
+            b"admin",
+            b"Laptop",
+        )
+        .into_iter()
+        .collect(),
         "password-changed" => vec![password_changed(site, &ODD)],
         "email-changed" => vec![email_changed(site, &ODD, NEW_EMAIL)],
         "password-and-email-changed" => {
@@ -320,7 +341,7 @@ fn messages_match_php() {
         assert_eq!(ours, theirs);
     }
     assert_eq!(ours_lines.len(), theirs.len());
-    assert_eq!((labels.len(), theirs.len()), (101, 107));
+    assert_eq!((labels.len(), theirs.len()), (107, 113));
 }
 
 #[test]

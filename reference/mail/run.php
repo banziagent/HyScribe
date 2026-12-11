@@ -153,6 +153,23 @@ require '/var/www/html/wp-load.php';
 		'admin-email-changed-default'    => function () {
 			wp_site_admin_email_change_notification( 'you@example.com', 'new-admin@example.test', 'admin_email' );
 		},
+		// WordPress 7.2: the notice of a new application password, sent by the
+		// wp_create_application_password action.
+		'app-password'                   => function () {
+			WP_Application_Passwords::create_new_application_password( 1, array( 'name' => 'Laptop' ) );
+		},
+		'app-password-odd'               => function () {
+			global $wpdb;
+			$wpdb->update( $wpdb->users, array( 'display_name' => 'Ad ###EMAIL### "min" ###SITEURL###' ), array( 'ID' => 1 ) );
+			clean_user_cache( 1 );
+			WP_Application_Passwords::create_new_application_password( 1, array( 'name' => "###SITENAME### 'q' & <b>\r\n###ADMIN_EMAIL###" ) );
+		},
+		'app-password-bad-email'         => function () {
+			global $wpdb;
+			$wpdb->update( $wpdb->users, array( 'user_email' => 'not an email' ), array( 'ID' => 1 ) );
+			clean_user_cache( 1 );
+			WP_Application_Passwords::create_new_application_password( 1, array( 'name' => 'Laptop' ) );
+		},
 		'password-changed'               => function () use ( $odd_user ) {
 			wp_update_user(
 				array(
