@@ -12,9 +12,12 @@ use crate::response::paginate;
 
 use super::*;
 
+mod abilities;
 mod batch;
 pub(crate) mod content;
 mod embed;
+mod entities;
+mod icons;
 mod index;
 mod media;
 mod oembed;
@@ -25,6 +28,7 @@ mod posts;
 mod previews;
 mod search;
 pub(crate) mod site;
+mod view_config;
 mod widgets;
 mod writes;
 
@@ -398,10 +402,9 @@ pub(super) fn serve_with(site: &dyn Site, case: &RestCase) -> Served {
 }
 
 /// Requests PHP answers on routes or with arguments not ported.
-const UNPORTED: [(&str, &str); 4] = [
+const UNPORTED: [(&str, &str); 3] = [
     ("GET", "/?rest_route=/"),
     ("GET", "/?rest_route=0/"),
-    ("GET", "/?rest_route=/wp-abilities/v1/categories/a-b"),
     ("GET", "/?rest_route=/wp/v2/types&_method[]=x"),
 ];
 
