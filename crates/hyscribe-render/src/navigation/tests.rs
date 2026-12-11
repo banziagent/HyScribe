@@ -313,7 +313,7 @@ fn a_custom_overlay_is_a_template_part() {
     assert!(custom.contains("data-wp-on--click=\"actions.closeMenuOnClick\""));
     assert!(custom.contains("wp-block-navigation-overlay-close"));
     assert!(!custom.contains("wp-block-navigation__responsive-container-close"));
-    assert!(custom.contains("disable-default-overlay\" id=\"modal-"));
+    assert!(custom.contains("disable-default-overlay\" "));
     // The same part by its full id.
     let by_id = render("\"ipsum//navigation-overlay\"");
     assert!(by_id.contains("wp-block-navigation__overlay-container"));

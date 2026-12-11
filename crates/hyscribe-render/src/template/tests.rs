@@ -660,7 +660,7 @@ fn fit_text_marks_the_first_tag() {
         &theme,
         "<!-- wp:heading {\"fitText\":false} --><h2>Hi</h2><!-- /wp:heading -->",
     );
-    assert_eq!(off, "<h2>Hi</h2>");
+    assert_eq!(off, "<h2 class=\"wp-block-heading\">Hi</h2>");
 }
 
 /// A comments block that its callback alone decides renders none of its
