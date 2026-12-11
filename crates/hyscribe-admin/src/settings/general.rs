@@ -9,8 +9,8 @@ use hyscribe_render::date::{DAYS, Zone, format_unix, site_zone};
 use hyscribe_render::formatting::{convert_chars, wptexturize};
 
 use super::{
-    Form, SettingsSite, checks, form_option, gmt_offset, option, settings_fields, settings_page,
-    text, url, zone,
+    Form, SettingsSite, checks, form_option, gmt_offset, option, settings_fields,
+    settings_page, text, url, zone,
 };
 use crate::admin_bar::BarSite;
 use crate::list_table::{checked, fill};
@@ -47,18 +47,14 @@ fn pending(site: &dyn SettingsSite) -> (String, String) {
     let email = esc_html(new.as_bytes());
     (
         wp_admin_notice(
-            &format!(
-                "The administration email address has not been updated yet. Please check the inbox at <code>{email}</code> for a confirmation email.{cancel}"
-            ),
+            &format!("The administration email address has not been updated yet. Please check the inbox at <code>{email}</code> for a confirmation email.{cancel}"),
             "",
             "notice-info",
             true,
             "",
         ),
         wp_admin_notice(
-            &format!(
-                "There is a pending change of the administration email to <code>{email}</code>.{cancel}"
-            ),
+            &format!("There is a pending change of the administration email to <code>{email}</code>.{cancel}"),
             "",
             "notice-info inline",
             true,

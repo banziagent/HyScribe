@@ -1,3 +1,221 @@
+added	ipsum	core-block-patterns	true
+added	ipsum	post-thumbnails	true
+added	ipsum	responsive-embeds	true
+added	ipsum	editor-styles	true
+added	ipsum	html5	[["comment-form","comment-list","search-form","gallery","caption","style","script","navigation-widgets"]]
+added	ipsum	automatic-feed-links	true
+added	ipsum	widgets-block-editor	true
+added	ipsum	block-templates	true
+added	ipsum	editor-style	true
+supports	ipsum	core-block-patterns		1
+supports	ipsum	core-block-patterns	post	1
+supports	ipsum	core-block-patterns	script	1
+supports	ipsum	core-block-patterns	comment-form	1
+supports	ipsum	core-block-patterns	navigation-widgets	1
+supports	ipsum	core-block-patterns	aside	1
+supports	ipsum	core-block-patterns	standard	1
+supports	ipsum	core-block-patterns	width	1
+supports	ipsum	core-block-patterns	flex-height	1
+supports	ipsum	core-block-patterns	uploads	1
+supports	ipsum	core-block-patterns	nope	1
+supports	ipsum	post-thumbnails		1
+supports	ipsum	post-thumbnails	post	1
+supports	ipsum	post-thumbnails	script	1
+supports	ipsum	post-thumbnails	comment-form	1
+supports	ipsum	post-thumbnails	navigation-widgets	1
+supports	ipsum	post-thumbnails	aside	1
+supports	ipsum	post-thumbnails	standard	1
+supports	ipsum	post-thumbnails	width	1
+supports	ipsum	post-thumbnails	flex-height	1
+supports	ipsum	post-thumbnails	uploads	1
+supports	ipsum	post-thumbnails	nope	1
+supports	ipsum	responsive-embeds		1
+supports	ipsum	responsive-embeds	post	1
+supports	ipsum	responsive-embeds	script	1
+supports	ipsum	responsive-embeds	comment-form	1
+supports	ipsum	responsive-embeds	navigation-widgets	1
+supports	ipsum	responsive-embeds	aside	1
+supports	ipsum	responsive-embeds	standard	1
+supports	ipsum	responsive-embeds	width	1
+supports	ipsum	responsive-embeds	flex-height	1
+supports	ipsum	responsive-embeds	uploads	1
+supports	ipsum	responsive-embeds	nope	1
+supports	ipsum	editor-styles		1
+supports	ipsum	editor-styles	post	1
+supports	ipsum	editor-styles	script	1
+supports	ipsum	editor-styles	comment-form	1
+supports	ipsum	editor-styles	navigation-widgets	1
+supports	ipsum	editor-styles	aside	1
+supports	ipsum	editor-styles	standard	1
+supports	ipsum	editor-styles	width	1
+supports	ipsum	editor-styles	flex-height	1
+supports	ipsum	editor-styles	uploads	1
+supports	ipsum	editor-styles	nope	1
+supports	ipsum	html5		1
+supports	ipsum	html5	post	0
+supports	ipsum	html5	script	1
+supports	ipsum	html5	comment-form	1
+supports	ipsum	html5	navigation-widgets	1
+supports	ipsum	html5	aside	0
+supports	ipsum	html5	standard	0
+supports	ipsum	html5	width	0
+supports	ipsum	html5	flex-height	0
+supports	ipsum	html5	uploads	0
+supports	ipsum	html5	nope	0
+supports	ipsum	automatic-feed-links		1
+supports	ipsum	automatic-feed-links	post	1
+supports	ipsum	automatic-feed-links	script	1
+supports	ipsum	automatic-feed-links	comment-form	1
+supports	ipsum	automatic-feed-links	navigation-widgets	1
+supports	ipsum	automatic-feed-links	aside	1
+supports	ipsum	automatic-feed-links	standard	1
+supports	ipsum	automatic-feed-links	width	1
+supports	ipsum	automatic-feed-links	flex-height	1
+supports	ipsum	automatic-feed-links	uploads	1
+supports	ipsum	automatic-feed-links	nope	1
+supports	ipsum	widgets-block-editor		1
+supports	ipsum	widgets-block-editor	post	1
+supports	ipsum	widgets-block-editor	script	1
+supports	ipsum	widgets-block-editor	comment-form	1
+supports	ipsum	widgets-block-editor	navigation-widgets	1
+supports	ipsum	widgets-block-editor	aside	1
+supports	ipsum	widgets-block-editor	standard	1
+supports	ipsum	widgets-block-editor	width	1
+supports	ipsum	widgets-block-editor	flex-height	1
+supports	ipsum	widgets-block-editor	uploads	1
+supports	ipsum	widgets-block-editor	nope	1
+supports	ipsum	block-templates		1
+supports	ipsum	block-templates	post	1
+supports	ipsum	block-templates	script	1
+supports	ipsum	block-templates	comment-form	1
+supports	ipsum	block-templates	navigation-widgets	1
+supports	ipsum	block-templates	aside	1
+supports	ipsum	block-templates	standard	1
+supports	ipsum	block-templates	width	1
+supports	ipsum	block-templates	flex-height	1
+supports	ipsum	block-templates	uploads	1
+supports	ipsum	block-templates	nope	1
+supports	ipsum	editor-style		1
+supports	ipsum	editor-style	post	1
+supports	ipsum	editor-style	script	1
+supports	ipsum	editor-style	comment-form	1
+supports	ipsum	editor-style	navigation-widgets	1
+supports	ipsum	editor-style	aside	1
+supports	ipsum	editor-style	standard	1
+supports	ipsum	editor-style	width	1
+supports	ipsum	editor-style	flex-height	1
+supports	ipsum	editor-style	uploads	1
+supports	ipsum	editor-style	nope	1
+supports	ipsum	title-tag		0
+supports	ipsum	title-tag	post	0
+supports	ipsum	title-tag	script	0
+supports	ipsum	title-tag	comment-form	0
+supports	ipsum	title-tag	navigation-widgets	0
+supports	ipsum	title-tag	aside	0
+supports	ipsum	title-tag	standard	0
+supports	ipsum	title-tag	width	0
+supports	ipsum	title-tag	flex-height	0
+supports	ipsum	title-tag	uploads	0
+supports	ipsum	title-tag	nope	0
+supports	ipsum	custom-logo		0
+supports	ipsum	custom-logo	post	0
+supports	ipsum	custom-logo	script	0
+supports	ipsum	custom-logo	comment-form	0
+supports	ipsum	custom-logo	navigation-widgets	0
+supports	ipsum	custom-logo	aside	0
+supports	ipsum	custom-logo	standard	0
+supports	ipsum	custom-logo	width	0
+supports	ipsum	custom-logo	flex-height	0
+supports	ipsum	custom-logo	uploads	0
+supports	ipsum	custom-logo	nope	0
+supports	ipsum	custom-header		0
+supports	ipsum	custom-header	post	0
+supports	ipsum	custom-header	script	0
+supports	ipsum	custom-header	comment-form	0
+supports	ipsum	custom-header	navigation-widgets	0
+supports	ipsum	custom-header	aside	0
+supports	ipsum	custom-header	standard	0
+supports	ipsum	custom-header	width	0
+supports	ipsum	custom-header	flex-height	0
+supports	ipsum	custom-header	uploads	0
+supports	ipsum	custom-header	nope	0
+supports	ipsum	custom-background		0
+supports	ipsum	custom-background	post	0
+supports	ipsum	custom-background	script	0
+supports	ipsum	custom-background	comment-form	0
+supports	ipsum	custom-background	navigation-widgets	0
+supports	ipsum	custom-background	aside	0
+supports	ipsum	custom-background	standard	0
+supports	ipsum	custom-background	width	0
+supports	ipsum	custom-background	flex-height	0
+supports	ipsum	custom-background	uploads	0
+supports	ipsum	custom-background	nope	0
+supports	ipsum	custom-header-uploads		0
+supports	ipsum	custom-header-uploads	post	0
+supports	ipsum	custom-header-uploads	script	0
+supports	ipsum	custom-header-uploads	comment-form	0
+supports	ipsum	custom-header-uploads	navigation-widgets	0
+supports	ipsum	custom-header-uploads	aside	0
+supports	ipsum	custom-header-uploads	standard	0
+supports	ipsum	custom-header-uploads	width	0
+supports	ipsum	custom-header-uploads	flex-height	0
+supports	ipsum	custom-header-uploads	uploads	0
+supports	ipsum	custom-header-uploads	nope	0
+supports	ipsum	post-formats		0
+supports	ipsum	post-formats	post	0
+supports	ipsum	post-formats	script	0
+supports	ipsum	post-formats	comment-form	0
+supports	ipsum	post-formats	navigation-widgets	0
+supports	ipsum	post-formats	aside	0
+supports	ipsum	post-formats	standard	0
+supports	ipsum	post-formats	width	0
+supports	ipsum	post-formats	flex-height	0
+supports	ipsum	post-formats	uploads	0
+supports	ipsum	post-formats	nope	0
+supports	ipsum	menus		0
+supports	ipsum	menus	post	0
+supports	ipsum	menus	script	0
+supports	ipsum	menus	comment-form	0
+supports	ipsum	menus	navigation-widgets	0
+supports	ipsum	menus	aside	0
+supports	ipsum	menus	standard	0
+supports	ipsum	menus	width	0
+supports	ipsum	menus	flex-height	0
+supports	ipsum	menus	uploads	0
+supports	ipsum	menus	nope	0
+supports	ipsum	widgets		0
+supports	ipsum	widgets	post	0
+supports	ipsum	widgets	script	0
+supports	ipsum	widgets	comment-form	0
+supports	ipsum	widgets	navigation-widgets	0
+supports	ipsum	widgets	aside	0
+supports	ipsum	widgets	standard	0
+supports	ipsum	widgets	width	0
+supports	ipsum	widgets	flex-height	0
+supports	ipsum	widgets	uploads	0
+supports	ipsum	widgets	nope	0
+supports	ipsum	align-wide		0
+supports	ipsum	align-wide	post	0
+supports	ipsum	align-wide	script	0
+supports	ipsum	align-wide	comment-form	0
+supports	ipsum	align-wide	navigation-widgets	0
+supports	ipsum	align-wide	aside	0
+supports	ipsum	align-wide	standard	0
+supports	ipsum	align-wide	width	0
+supports	ipsum	align-wide	flex-height	0
+supports	ipsum	align-wide	uploads	0
+supports	ipsum	align-wide	nope	0
+supports	ipsum	nope		0
+supports	ipsum	nope	post	0
+supports	ipsum	nope	script	0
+supports	ipsum	nope	comment-form	0
+supports	ipsum	nope	navigation-widgets	0
+supports	ipsum	nope	aside	0
+supports	ipsum	nope	standard	0
+supports	ipsum	nope	width	0
+supports	ipsum	nope	flex-height	0
+supports	ipsum	nope	uploads	0
+supports	ipsum	nope	nope	0
 added	twentytwentyfive	core-block-patterns	true
 added	twentytwentyfive	post-thumbnails	true
 added	twentytwentyfive	responsive-embeds	true

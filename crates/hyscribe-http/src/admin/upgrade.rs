@@ -13,9 +13,9 @@ use hyscribe_admin::assets::{Assets, Urls};
 use hyscribe_db::{DB_VERSION, Write};
 use hyscribe_kses::{esc_url, esc_url_raw};
 use hyscribe_phpser::{Key, Value, lookup, stripslashes, urlencode};
-use hyscribe_write::Error;
 use hyscribe_write::options::{delete_site_transient, get_option, update_option};
 use hyscribe_write::upgrade::upgrade;
+use hyscribe_write::Error;
 use tokio::runtime::Handle;
 
 use super::saves::options::flush_rewrite_rules;
@@ -84,13 +84,7 @@ pub(crate) async fn next_load(site: Site) -> Site {
 async fn flushed(write: &mut Write<'_>) -> Result<(), Error> {
     flush_rewrite_rules(write).await?;
     let empty = Value::String(Vec::new());
-    update_option(
-        write,
-        "db_upgraded",
-        &empty,
-        Some(hyscribe_write::options::Autoload::On),
-    )
-    .await?;
+    update_option(write, "db_upgraded", &empty, Some(hyscribe_write::options::Autoload::On)).await?;
     hyscribe_write::actions::do_action(write, "after_db_upgrade", Vec::new());
     Ok(())
 }
@@ -149,8 +143,7 @@ pub(super) fn screen(
 fn page(reads: &LoginReads<'_>, content: &str) -> String {
     let mut assets = Assets::new();
     assets.enqueue_style("install");
-    let styles =
-        String::from_utf8_lossy(&assets.print_admin_styles(reads as &dyn Urls)).into_owned();
+    let styles = String::from_utf8_lossy(&assets.print_admin_styles(reads as &dyn Urls)).into_owned();
     format!(
         "<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<meta name=\"robots\" content=\"noindex,nofollow\" />\n\t<title>HyScribe &rsaquo; Update</title>\n\t{styles}</head>\n<body class=\"wp-core-ui admin-color-hyscribe\">\n<p id=\"logo\">HyScribe</p>\n\n{content}</body>\n</html>\n"
     )

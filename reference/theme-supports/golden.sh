@@ -18,7 +18,7 @@ NAME="${HYSCRIBE_PHP_CONTAINER:-hyscribe-default-install-php}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/crates/hyscribe-http/tests/golden/theme-supports.tsv"
 MU=/var/www/html/wp-content/mu-plugins
-[ $# -gt 0 ] || set -- twentytwentyfive twentytwentyfour twentytwentythree twentytwentytwo hyscribe-fixture-child twentytwentyone hello-elementor
+[ $# -gt 0 ] || set -- ipsum twentytwentyfive twentytwentyfour twentytwentythree twentytwentytwo hyscribe-fixture-child twentytwentyone hello-elementor
 
 "$DOCKER" exec "$NAME" mkdir -p "$MU"
 trap '"$DOCKER" exec "$NAME" rm -f "$MU/hyscribe-theme.php" /tmp/theme-supports.php' EXIT

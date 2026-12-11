@@ -94,15 +94,11 @@ pub(super) const BLOCK_STYLES: [(&str, &str); 90] = [
     ),
     (
         "comments-pagination-next",
-        include_str!(
-            "../../../../wordpress/wp-includes/blocks/comments-pagination-next/style.min.css"
-        ),
+        include_str!("../../../../wordpress/wp-includes/blocks/comments-pagination-next/style.min.css"),
     ),
     (
         "comments-pagination-previous",
-        include_str!(
-            "../../../../wordpress/wp-includes/blocks/comments-pagination-previous/style.min.css"
-        ),
+        include_str!("../../../../wordpress/wp-includes/blocks/comments-pagination-previous/style.min.css"),
     ),
     (
         "cover",
