@@ -19,6 +19,7 @@
 #   wordpress/wp-includes/rest-settings.json        the settings the REST API settings route shows, with their options and schemas
 #   wordpress/wp-includes/rest-widget-types.json    the widget types, as the REST API widget types route gives them
 #   wordpress/wp-includes/rest-registered.json      the block types and core pattern categories, as the REST API gives them (reference/rest/registered.php)
+#   wordpress/wp-includes/entities.json             the entity actions and fields core registers, as their REST routes give them (reference/rest/entities-registered.php)
 #   wordpress/wp-includes/dependencies.json         the styles and scripts load-styles.php and load-scripts.php serve
 #   wordpress/wp-includes/registry.json             the styles and scripts an admin request registers, with placeholders for its URLs and nonces
 #   wordpress/wp-includes/icons.json                the registered icons' sanitized SVG
@@ -109,6 +110,8 @@ for context in post data; do
 done
 "$DOCKER" cp "$ROOT/reference/rest/registered.php" "$NAME:/tmp/registered.php"
 "$DOCKER" exec "$NAME" php /tmp/registered.php core > "$OUT/wp-includes/rest-registered.json"
+"$DOCKER" cp "$ROOT/reference/rest/entities-registered.php" "$NAME:/tmp/entities-registered.php"
+"$DOCKER" exec "$NAME" php /tmp/entities-registered.php > "$OUT/wp-includes/entities.json"
 cat > "$OUT/README.md" <<'README'
 # WordPress core data
 

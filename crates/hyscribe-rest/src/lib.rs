@@ -13,6 +13,7 @@ mod block_renderer;
 mod comments;
 mod editor;
 mod embed;
+mod entities;
 mod fields;
 mod hooks;
 mod index;
@@ -438,6 +439,7 @@ fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
         .or_else(|| oembed::endpoints(regex))
         .or_else(|| widgets::endpoints(regex))
         .or_else(|| batch::endpoints(regex))
+        .or_else(|| entities::endpoints(regex))
 }
 
 /// The ported write of the route `regex`'s endpoint `index`, if any.

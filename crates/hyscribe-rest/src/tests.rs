@@ -15,6 +15,7 @@ use super::*;
 mod batch;
 pub(crate) mod content;
 mod embed;
+mod entities;
 mod index;
 mod media;
 mod oembed;

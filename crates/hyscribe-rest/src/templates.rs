@@ -6,7 +6,7 @@
 //! the site's template posts.
 
 pub(crate) mod content;
-mod query;
+pub(super) mod query;
 mod write;
 
 use hyscribe_model::Post;
