@@ -1909,6 +1909,47 @@ fn posts_link_their_trash_and_front_page_actions() {
     assert!(editor.contains("wp:action-trash") && !editor.contains("set-homepage"));
 }
 
+/// An attachment's `edit_root` and its `edit-root` link (7.2), in the edit
+/// context alone: the stored root, 0 for none, itself or a negative one, the
+/// link only to a root that is there.
+#[test]
+fn attachments_name_their_edit_root() {
+    let get = |root: Option<&'static [u8]>, target: &str| {
+        let meta = root.map_or_else(Vec::new, |root| vec![(9131, "_wp_attachment_edit_root_id", root)]);
+        let site = Changed { oracle: media("administrator"), meta, ..changed(Vec::new(), Vec::new()) };
+        let (_, status, text) = comes_to(&site, "administrator", "GET", target, "");
+        assert_eq!(status, 200, "{text}");
+        text
+    };
+    let edit = "/wp/v2/media/9131&context=edit";
+    let rooted = get(Some(b"9149"), edit);
+    assert!(rooted.contains(r#""edit_root":9149"#), "{rooted}");
+    assert!(rooted.contains("wp:edit-root") && rooted.contains(r"media\/9149"), "{rooted}");
+    // A trashed root is read by those who may read it.
+    let trashed = get(Some(b"9136"), edit);
+    assert!(trashed.contains(r#""edit_root":9136"#) && trashed.contains(r"media\/9136"));
+    // None, itself and a negative one are no chain; a missing root has no link.
+    for none in [None, Some(&b"9131"[..]), Some(&b"-4"[..]), Some(&b"x"[..])] {
+        let body = get(none, edit);
+        assert!(body.contains(r#""edit_root":0"#) && !body.contains("edit-root"), "{body}");
+    }
+    let missing = get(Some(b"99999"), edit);
+    assert!(missing.contains(r#""edit_root":99999"#) && !missing.contains("edit-root"));
+    // Only an editor's view has it.
+    let view = get(Some(b"9149"), "/wp/v2/media/9131");
+    assert!(!view.contains("edit_root") && !view.contains("edit-root"));
+    // A private root a reader of the post may not read has no link.
+    let site = Changed {
+        oracle: media("contributor"),
+        meta: vec![(9133, "_wp_attachment_edit_root_id", b"9135")],
+        ..changed(Vec::new(), Vec::new())
+    };
+    let (_, status, text) =
+        comes_to(&site, "contributor", "GET", "/wp/v2/media/9133&context=edit", "");
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains(r#""edit_root":9135"#) && !text.contains("edit-root"), "{text}");
+}
+
 /// A media upload that names a `url` is not ported (7.2).
 #[test]
 fn an_upload_naming_a_url_is_not_ported() {

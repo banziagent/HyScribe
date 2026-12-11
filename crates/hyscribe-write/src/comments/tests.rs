@@ -650,6 +650,100 @@ async fn trash_and_delete() {
     .await;
 }
 
+/// A note on post 1 with the reactions and the reply given: the note, an
+/// approved and a held reaction to it, a reply and an approved reaction to
+/// the reply.
+async fn reacted(write: &mut Write<'_>) -> [u64; 5] {
+    let note = NewComment {
+        comment_type: "note".into(),
+        ..reader("1")
+    };
+    let note = insert(write, note).await;
+    let reaction = |parent, approved: &str, second: &str| NewComment {
+        comment_type: "reaction".into(),
+        parent,
+        content: b"2764".to_vec(),
+        date: Some(format!("2026-01-01 00:00:{second}")),
+        date_gmt: Some(format!("2026-01-01 00:00:{second}")),
+        ..reader(approved)
+    };
+    let approved = insert(write, reaction(note, "1", "01")).await;
+    let held = insert(write, reaction(note, "0", "02")).await;
+    let reply = NewComment {
+        comment_type: "note".into(),
+        parent: note,
+        ..reader("1")
+    };
+    let reply = insert(write, reply).await;
+    let on_reply = insert(write, reaction(reply, "1", "03")).await;
+    [note, approved, held, reply, on_reply]
+}
+
+/// A reaction is created approved, as a note is, whatever the status asked.
+#[tokio::test]
+async fn reactions_are_inserted_approved() {
+    rolled_back(async |write| {
+        let [note, approved, held, ..] = reacted(write).await;
+        let new = NewComment {
+            parent: note,
+            content: b"1f44d".to_vec(),
+            ..reader("0")
+        };
+        let id = insert_reaction(write, context(), new, false).await.unwrap();
+        let row = write.comment(id).await.unwrap().unwrap();
+        assert_eq!((row.comment_type.as_str(), row.approved.as_str()), ("reaction", "1"));
+        // Newest first, the approved alone or all of them.
+        let all = write.child_reaction_ids(note, false).await.unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(&all[1..], [held, approved]);
+        let some = write.child_reaction_ids(note, true).await.unwrap();
+        assert_eq!(some.len(), 2);
+        assert_eq!(some[1], approved);
+    })
+    .await;
+}
+
+/// Trashing a note takes its approved reactions and its replies' with it;
+/// a held one stays; trashing a reply takes its own.
+#[tokio::test]
+async fn trashing_a_note_trashes_its_reactions() {
+    rolled_back(async |write| {
+        let [note, approved, held, reply, on_reply] = reacted(write).await;
+        assert!(trash_comment(write, context(), note).await.unwrap());
+        let status = async |write: &mut Write<'_>, id| {
+            write.comment(id).await.unwrap().unwrap().approved
+        };
+        assert_eq!(status(write, approved).await, "trash");
+        assert_eq!(status(write, held).await, "0");
+        assert_eq!(status(write, reply).await, "trash");
+        assert_eq!(status(write, on_reply).await, "trash");
+    })
+    .await;
+    rolled_back(async |write| {
+        let [_, approved, _, reply, on_reply] = reacted(write).await;
+        assert!(trash_comment(write, context(), reply).await.unwrap());
+        assert_eq!(write.comment(on_reply).await.unwrap().unwrap().approved, "trash");
+        assert_eq!(write.comment(approved).await.unwrap().unwrap().approved, "1");
+    })
+    .await;
+}
+
+/// Deleting a note deletes its reactions of every status, none moved up.
+#[tokio::test]
+async fn deleting_a_note_deletes_its_reactions() {
+    rolled_back(async |write| {
+        let [note, approved, held, reply, on_reply] = reacted(write).await;
+        assert!(delete_comment(write, context(), note, true).await.unwrap());
+        for gone in [note, approved, held] {
+            assert!(write.comment(gone).await.unwrap().is_none(), "{gone}");
+        }
+        // The reply moved up to the note's parent, its reaction kept.
+        assert_eq!(write.comment(reply).await.unwrap().unwrap().parent, 0);
+        assert!(write.comment(on_reply).await.unwrap().is_some());
+    })
+    .await;
+}
+
 /// The REST API's create, as user 1, then held: approved as a moderator's
 /// and filtered, with the address and agent given; a duplicate refused.
 #[tokio::test]
@@ -700,6 +794,14 @@ async fn every_failed_statement_fails_the_action() {
         restore_comment(write, id).await?;
         trash_comment(write, context(), id).await?;
         delete_comment(write, context(), id, true).await?;
+        let [note, ..] = reacted(write).await;
+        let reaction = NewComment {
+            parent: note,
+            ..reader("1")
+        };
+        insert_reaction(write, context(), reaction, false).await?;
+        trash_comment(write, context(), note).await?;
+        delete_comment(write, context(), note, true).await?;
         Ok(())
     })
     .await;

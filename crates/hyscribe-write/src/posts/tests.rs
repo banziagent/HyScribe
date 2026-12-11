@@ -1021,6 +1021,39 @@ async fn attachment_deletes_stop_as_php() {
     assert!(unported(absolute));
 }
 
+/// Deleting an attachment clears the edit root of the images made from it
+/// (7.2), and only theirs.
+#[tokio::test]
+async fn deleting_an_attachment_clears_the_edit_roots_naming_it() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let kept = rolled_back(async |w, ctx| {
+        let make = async |w: &mut Write<'_>, file: &str| {
+            let args = PostArgs {
+                title: b"A file".to_vec(),
+                mime_type: "image/png".into(),
+                ..PostArgs::default()
+            };
+            wp_insert_attachment(w, ctx, args, file).await
+        };
+        let root = make(w, "2026/05/a.png").await?;
+        let edited = make(w, "2026/05/a-e1.png").await?;
+        let other = make(w, "2026/05/b-e1.png").await?;
+        let key = "_wp_attachment_edit_root_id";
+        for (id, of) in [(edited, root), (other, edited)] {
+            let value = Value::String(of.to_string().into_bytes());
+            crate::options::update_metadata(w, Meta::Post, id, key, &value, &Value::Null).await?;
+        }
+        wp_delete_attachment(w, ctx, root, true).await?;
+        let cleared = w.meta_value(Meta::Post, edited, key).await?;
+        let kept = w.meta_value(Meta::Post, other, key).await?;
+        Ok((cleared, kept))
+    })
+    .await
+    .unwrap();
+    assert_eq!(kept.0, None);
+    assert!(kept.1.is_some());
+}
+
 /// An attachment is trashed only with `MEDIA_TRASH` and a Trash that is kept,
 /// and never by a forced delete.
 #[tokio::test]

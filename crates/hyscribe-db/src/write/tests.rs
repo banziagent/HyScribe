@@ -1558,6 +1558,8 @@ pub(crate) async fn every_write() -> Vec<DbError> {
         alone!(w.last_comment_date(since, (0, b"ip"), b"e").await.err()),
         alone!(w.last_comment_date(since, (1, b""), b"e").await.err()),
         alone!(w.child_note_ids(1).await.err()),
+        alone!(w.child_reaction_ids(1, true).await.err()),
+        alone!(w.child_reaction_ids(1, false).await.err()),
         alone!(w.post_author(1).await.err()),
         alone!(w.user_id_by_email(b"e").await.err()),
         alone!(w.meta_value(meta, 1, "k").await.err()),
