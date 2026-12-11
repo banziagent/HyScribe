@@ -29,6 +29,15 @@ async fn saves(version: &str) -> Database {
     db
 }
 
+/// The default install again, as the tests that follow expect to find it.
+async fn restore() {
+    let db = Database {
+        name: "wordpress_saves".into(),
+        ..fixture_database()
+    };
+    hyscribe_testkit::writes::load_default_install(&db).await.unwrap();
+}
+
 /// A site over `db`, with a writer in primary mode or without one.
 async fn site_over(db: &Database, writer: bool) -> Arc<Site> {
     let url = Some("http://127.0.0.1:8081".to_string());
@@ -83,6 +92,7 @@ async fn the_screens_answer_as_php() {
         assert_eq!(ours, php, "{name}");
     }
     assert!(!needed(&site.reloaded().await.unwrap()));
+    restore().await;
 }
 
 /// Whether `response` redirects to the upgrade screen.
@@ -111,6 +121,7 @@ async fn only_a_request_posting_nothing_is_redirected() {
     // Nothing is written without a writer: the screen is not ported.
     let screen = send(&site, "GET", "/hs-admin/upgrade", "", None).await;
     assert_eq!(screen.status().as_u16(), 501);
+    restore().await;
 }
 
 /// A site at 7.2's version is not redirected, and one at another is.
@@ -124,6 +135,7 @@ async fn the_version_decides() {
     let db = saves("7.1.3").await;
     let site = site_over(&db, false).await;
     assert!(needed(&site));
+    restore().await;
 }
 
 /// A `Referer` stands in for `_wp_http_referer`, unless it is the request.
@@ -148,6 +160,7 @@ async fn the_referer_header_is_the_way_back() {
     assert!(page.contains("backto=\""));
     let page = ask("http://evil.test/x").await;
     assert!(page.contains("backto=\""));
+    restore().await;
 }
 
 /// The first admin page after the upgrade does what PHP's `admin.php` does:
@@ -182,6 +195,7 @@ async fn the_next_admin_page_follows_up() {
     assert_eq!(now.options.get("db_upgraded").map(Vec::as_slice), Some(&b""[..]));
     let again = super::next_load(now).await;
     assert!(!upgraded(&again));
+    restore().await;
 }
 
 /// Without a writer the site stays as it is.
@@ -194,4 +208,5 @@ async fn a_site_without_a_writer_waits() {
     let site = Arc::try_unwrap(site_over(&db, false).await).ok().unwrap();
     assert!(upgraded(&site));
     assert!(upgraded(&super::next_load(site).await));
+    restore().await;
 }

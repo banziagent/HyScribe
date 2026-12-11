@@ -2531,5 +2531,5 @@ fn upgrade_brings_the_database_to_7_2() {
     assert!(refused.err.starts_with("error: cannot upgrade: "), "{}", refused.err);
     let root = run_as(&["upgrade"], site_env(home), home, 0, child_server());
     assert!(root.err.starts_with("error: refusing to run as root"));
-    load("7.1.3");
+    load("7.1.3-upgraded-7.2");
 }

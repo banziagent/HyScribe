@@ -39,6 +39,15 @@ fn lived(options: &[(String, Vec<u8>)]) -> Vec<String> {
     names
 }
 
+/// The default install again, as the tests that follow expect to find it.
+async fn restore() {
+    let db = Database {
+        name: "wordpress_saves".into(),
+        ..hyscribe_testkit::fixture_database()
+    };
+    hyscribe_testkit::writes::load_default_install(&db).await.unwrap();
+}
+
 /// The golden `name`: `setup`, then the upgrade at the oracle's time, each
 /// as one action over `db`.
 async fn check_case(
@@ -113,6 +122,7 @@ async fn the_upgrade_writes_what_php_writes() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
     check_case(&db, "admin-upgrade", async |_| {}, true).await;
+    restore().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -120,6 +130,7 @@ async fn an_old_site_is_cleaned_as_php_cleans_it() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
     check_case(&db, "admin-upgrade-legacy", legacy, true).await;
+    restore().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -132,6 +143,7 @@ async fn a_site_at_7_2_is_left_alone() {
     assert_eq!(upgrade(&mut write, now()).await.unwrap(), Upgraded::Current);
     write.commit().await.unwrap();
     check_case(&db, "admin-upgrade-current", async |_| {}, true).await;
+    restore().await;
 }
 
 /// `upgrade.php` deletes the cached update check on each view.
@@ -149,6 +161,7 @@ async fn the_page_deletes_the_update_check() {
             .unwrap();
     };
     check_case(&db, "admin-upgrade-page", set, false).await;
+    restore().await;
 }
 
 /// Each 7.0 and 7.1 install is upgraded to the same options as the
@@ -186,6 +199,7 @@ async fn every_install_upgrades_to_the_fixture() {
         let initial = ours.iter().find(|(n, _)| n == "initial_db_version");
         assert_eq!(initial.map(|(_, v)| v.as_slice()), Some(&b"61833"[..]), "{version}");
     }
+    restore().await;
 }
 
 /// An error at any step leaves the database as it was.
@@ -202,6 +216,7 @@ async fn a_failure_at_each_step_stops_the_upgrade() {
             break;
         }
     }
+    restore().await;
 }
 
 async fn options_of(version: &str) -> Vec<(String, Vec<u8>)> {
