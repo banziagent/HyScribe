@@ -61,6 +61,7 @@ mod query_loop;
 mod query_pagination;
 pub mod registry;
 pub mod rest;
+pub mod rewrite_rules;
 mod rss;
 mod search;
 pub mod shortcode;

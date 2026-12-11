@@ -630,6 +630,19 @@ $navigation_blocks = array(
 	// Since 7.1.4 a label without the title goes through wp_kses_post().
 	'<!-- wp:post-navigation-link {"type":"previous","label":"<b>Older</b><script>x</script><img src=x onerror=y>"} /-->',
 	'<!-- wp:post-navigation-link {"label":"<a href=\\"javascript:x\\">Newer</a> &","arrow":"arrow"} /-->',
+	// Since 7.2 its background, border, dimensions, shadow and spacing styles
+	// come with a link only: an empty wrapper has none.
+	'<!-- wp:post-navigation-link {"style":{"spacing":{"padding":{"top":"1em","left":"var:preset|spacing|30"},"margin":{"bottom":"2px"}},"shadow":"var:preset|shadow|natural","dimensions":{"minHeight":"10px","minWidth":"5px"}}} /-->',
+	'<!-- wp:post-navigation-link {"type":"previous","style":{"spacing":{"padding":{"top":"1em"}},"border":{"radius":4,"width":2,"style":"solid","color":"#123"}}} /-->',
+	'<!-- wp:post-navigation-link {"borderColor":"accent-1","style":{"border":{"radius":"3px","top":{"width":"1px","color":"#abc","style":"dashed"},"left":{"width":"2px"}}}} /-->',
+	'<!-- wp:post-navigation-link {"style":{"border":{"width":"1px"}},"borderColor":"contrast"} /-->',
+	'<!-- wp:post-navigation-link {"style":{"background":{"backgroundImage":{"url":"http://127.0.0.1:8081/a.png","id":3}}}} /-->',
+	'<!-- wp:post-navigation-link {"style":{"background":{"backgroundImage":{"url":"http://127.0.0.1:8081/a.png"},"backgroundSize":"contain","backgroundRepeat":"no-repeat","backgroundAttachment":"fixed"}}} /-->',
+	'<!-- wp:post-navigation-link {"style":{"background":{"backgroundImage":{"url":"http://127.0.0.1:8081/a.png"},"backgroundSize":"contain","backgroundPosition":"10% 20%"}}} /-->',
+	'<!-- wp:post-navigation-link {"style":{"background":{"gradient":"linear-gradient(red,blue)"}}} /-->',
+	'<!-- wp:post-navigation-link {"gradient":"vivid","style":{"color":{"gradient":"linear-gradient(red,blue)"}}} /-->',
+	'<!-- wp:post-navigation-link {"textColor":"contrast","className":"extra","fontSize":"small","style":{"typography":{"lineHeight":"2"},"spacing":{"padding":{"top":"1em"}}}} /-->',
+	'<!-- wp:post-navigation-link {"style":{"spacing":{"padding":"1em","margin":"2em"}}} /-->',
 );
 wp_cache_set( 1010, (object) array( 'ID' => 1010, 'post_author' => '1', 'post_date' => '2026-01-01 00:00:00', 'post_date_gmt' => '2026-01-01 00:00:00', 'post_content' => '', 'post_title' => 'Template', 'post_excerpt' => '', 'post_status' => 'publish', 'comment_status' => 'closed', 'ping_status' => 'closed', 'post_password' => '', 'post_name' => 'template', 'to_ping' => '', 'pinged' => '', 'post_modified' => '2026-01-01 00:00:00', 'post_modified_gmt' => '2026-01-01 00:00:00', 'post_content_filtered' => '', 'post_parent' => 0, 'guid' => '', 'menu_order' => 0, 'post_type' => 'wp_template', 'post_mime_type' => '', 'comment_count' => '0', 'filter' => 'raw' ), 'posts' );
 foreach ( array( 1011 => 'nav_menu_item', 1012 => 'link', 1013 => 'wp_template_part' ) as $id => $type ) {

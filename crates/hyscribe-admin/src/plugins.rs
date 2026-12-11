@@ -191,7 +191,7 @@ pub fn option_array(stored: Option<&[u8]>) -> Option<Vec<(Key, Value)>> {
 
 /// The plugin files `active_plugins` names, each once; `None` where PHP
 /// would write the option back.
-fn active_plugins(stored: Option<Vec<u8>>) -> Option<Vec<String>> {
+pub(crate) fn active_plugins(stored: Option<Vec<u8>>) -> Option<Vec<String>> {
     let listed = option_array(stored.as_deref())?;
     let mut files: Vec<String> = Vec::new();
     for (_, plugin) in &listed {

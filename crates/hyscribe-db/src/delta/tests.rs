@@ -451,10 +451,7 @@ fn an_existing_table_is_changed_as_php_changes_it() {
 fn display_widths_alone_change_nothing_on_newer_mysql() {
     let sql = table("a int NOT NULL,\nb int unsigned");
     let described = Described {
-        fields: vec![
-            field("a", "int", None),
-            field("b", "int(9) unsigned", None),
-        ],
+        fields: vec![field("a", "int", None), field("b", "int(9) unsigned", None)],
         indexes: Vec::new(),
     };
     let (statements, answer) = planned(&sql, described.clone(), true);

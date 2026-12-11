@@ -592,7 +592,8 @@ impl Renderer<'_> {
         let html = if hidden { Vec::new() } else { html };
         let html = variation_class(html, block);
         let html = self.custom_css_class(block, html);
-        self.states(block, html)
+        let html = self.states(block, html);
+        self.navigation_containers(block, html)
     }
 
     /// The fit text of `wp_render_typography_support()`: the block's first

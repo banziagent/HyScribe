@@ -147,7 +147,7 @@ fn an_existing_site_is_copied() {
              ? Port to listen on [8080]: \
              ? The site's uploads folder (empty for hyscribe/uploads) [{site}/wp-content/uploads]: \
              \x20 Keys and salts: 8 copied, 0 generated\n\
-             \x20 Connected to wordpress on {}:{}, db_version 61833\n",
+             \x20 Connected to wordpress on {}:{}, db_version 64486\n",
             db.host, db.port
         )
     );
@@ -293,7 +293,7 @@ fn a_socket_host_is_copied() {
     let ran = wizard(&install.home, DEFAULTS);
     assert_eq!(ran.result, Ok(install.written()));
     let connected = format!(
-        "  Connected to wordpress on localhost:{}, db_version 61833\n",
+        "  Connected to wordpress on localhost:{}, db_version 64486\n",
         socket.display()
     );
     assert!(ran.out.ends_with(&connected), "{}", ran.out);

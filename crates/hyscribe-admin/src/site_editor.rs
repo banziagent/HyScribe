@@ -343,6 +343,8 @@ pub fn site_editor_page(
         body_class: " is-fullscreen-mode",
         block_editor: true,
         modules: &modules,
+        own_modules: &[],
+        enqueued: None,
         assets: Some(&more),
         footer: None,
     };

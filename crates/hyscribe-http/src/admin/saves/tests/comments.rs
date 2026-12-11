@@ -406,7 +406,7 @@ async fn a_reply_is_unfiltered_with_its_nonce() {
     };
     for (nonce, saved) in [
         (NONCE, "<script>x</script> <b>y</b>"),
-        ("9876543210", "x <b>y</b>"),
+        ("9876543210", " <b>y</b>"),
     ] {
         let query = format!(
             "comment_post_ID=1&comment_ID=1&content=%3Cscript%3Ex%3C%2Fscript%3E+%3Cb%3Ey%3C%2Fb%3E+{nonce}&_wp_unfiltered_html_comment={nonce}"
@@ -460,7 +460,7 @@ async fn administrators_post_unfiltered_html_when_the_site_allows_it() {
     let saved = write.comment(reply).await.unwrap().unwrap().content;
     assert_eq!(saved, b"<script>x</script>");
     // The reply is user 1's; comment 1 is a visitor's.
-    for (id, content) in [(reply, "<script>x</script>"), (1, "x")] {
+    for (id, content) in [(reply, "<script>x</script>"), (1, "")] {
         let post = fields(&format!("comment_ID={id}&content={markup}&checkbox=1"));
         let edited =
             super::super::comments::quick_edit(&mut write, &asked(AJAX, &[], &post), &admin).await;

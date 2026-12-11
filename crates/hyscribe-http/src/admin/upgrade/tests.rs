@@ -13,9 +13,9 @@ use hyscribe_testkit::writes::{check_writes, load_install};
 use hyscribe_testkit::{fixture_database, hs_admin_page, unhex};
 
 use super::{needed, upgraded};
+use crate::Site;
 use crate::admin::saves::tests::hs;
 use crate::admin::tests::{SAVES, location, page_of, send};
-use crate::Site;
 
 const GOLDEN: &str = include_str!("../../../tests/golden/upgrade.tsv");
 
@@ -179,7 +179,10 @@ async fn the_next_admin_page_follows_up() {
     // A page of the admin does it for real, once.
     let now = super::next_load(after).await;
     assert!(!upgraded(&now));
-    assert_eq!(now.options.get("db_upgraded").map(Vec::as_slice), Some(&b""[..]));
+    assert_eq!(
+        now.options.get("db_upgraded").map(Vec::as_slice),
+        Some(&b""[..])
+    );
     let again = super::next_load(now).await;
     assert!(!upgraded(&again));
 }
@@ -190,7 +193,9 @@ async fn a_site_without_a_writer_waits() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3-upgraded-7.2").await;
     let set = "UPDATE wp_options SET option_value = '1' WHERE option_name = 'db_upgraded'";
-    hyscribe_testkit::writes::run_sql(&db, set.into()).await.unwrap();
+    hyscribe_testkit::writes::run_sql(&db, set.into())
+        .await
+        .unwrap();
     let site = Arc::try_unwrap(site_over(&db, false).await).ok().unwrap();
     assert!(upgraded(&site));
     assert!(upgraded(&super::next_load(site).await));

@@ -28,6 +28,7 @@ mod block_styles;
 pub mod classic;
 mod embed;
 pub(crate) mod footer;
+pub use footer::A11Y_REGIONS;
 mod title;
 
 use block_styles::{BLOCK_STYLES, THEME_STYLES};
@@ -1500,6 +1501,14 @@ impl Modules<'_> {
                 out.extend(self.script(module));
             }
         }
+        out.extend(self.preloads());
+        out
+    }
+
+    /// `print_script_module_preloads()`: a link for each module the queued
+    /// ones import statically and that is not queued itself.
+    fn preloads(&self) -> Vec<u8> {
+        let mut out = Vec::new();
         for id in self.sorted(self.queue, true) {
             if self.queue.contains(&id) {
                 continue;
@@ -1702,9 +1711,31 @@ pub fn tag(name: &[u8], attributes: &[(&[u8], Option<&[u8]>)], text: Option<&[u8
 
 /// The admin's `print_import_map()`: the registered modules classic scripts
 /// import, those `queue` enqueues need, and what they import; then the
-/// script modules of `queue`, as the admin's footer prints them.
-pub fn admin_script_modules(siteurl: &str, imports: &[String], queue: &[String]) -> Vec<u8> {
-    let registry = registered_modules(siteurl);
+/// script modules of `queue`, as the admin's footer prints them; and
+/// whether `@wordpress/a11y` is among the modules the page loads, which
+/// decides whether `print_a11y_script_module_html()` prints its regions.
+pub fn admin_script_modules(
+    siteurl: &str,
+    imports: &[String],
+    queue: &[String],
+    own: &[PageModule],
+) -> (Vec<u8>, bool) {
+    let mut registry = registered_modules(siteurl);
+    registry.extend(own.iter().map(|module| {
+        Module {
+            id: module.id.clone(),
+            src: format!("{siteurl}{}", module.src),
+            version: module
+                .version
+                .as_ref()
+                .map_or(Value::Bool(false), |version| {
+                    Value::String(version.clone().into_bytes())
+                }),
+            dependencies: module.dependencies.clone(),
+            in_footer: false,
+            fetchpriority: "auto".into(),
+        }
+    }));
     let modules = Modules {
         registry: &registry,
         queue,
@@ -1721,14 +1752,42 @@ pub fn admin_script_modules(siteurl: &str, imports: &[String], queue: &[String])
         }
     }
     let mut out = modules.import_map(&ids);
+    let a11y = [queue, &ids]
+        .iter()
+        .any(|list| list.iter().any(|id| id == A11Y));
     // The admin prints every enqueued module in its footer.
     for id in modules.sorted(queue, false) {
         if let Some(module) = modules.module(&id).filter(|_| queue.contains(&id)) {
             out.extend(modules.script(module));
         }
     }
-    out
+    out.extend(modules.preloads());
+    for module in own.iter().filter(|module| queue.contains(&module.id)) {
+        if let Some(data) = &module.data {
+            out.extend(Modules::data_tag(&module.id, data));
+        }
+    }
+    (out, a11y)
 }
+
+/// A script module a screen registers for itself with
+/// `wp_register_script_module()`, as the screens of WordPress's boot package
+/// do for each route.
+pub struct PageModule {
+    /// The module's ID.
+    pub id: String,
+    /// Its source below the site URL, `/wp-includes/build/...`.
+    pub src: String,
+    /// Its version, none for the WordPress version.
+    pub version: Option<String>,
+    /// Each dependency's ID and import type, `static` or `dynamic`.
+    pub dependencies: Vec<(String, String)>,
+    /// What `wp_script_module_data()` gives the module, printed with it.
+    pub data: Option<Value>,
+}
+
+/// The module the screen reader regions belong to.
+const A11Y: &str = "@wordpress/a11y";
 
 /// `wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )`:
 /// PHP's default encoding with slashes left alone and `<` and `>` as

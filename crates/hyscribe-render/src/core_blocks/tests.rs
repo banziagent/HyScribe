@@ -480,6 +480,18 @@ impl Site for WithPost {
 /// The `adjacent` cases: the post navigation link around the fixture's post.
 #[test]
 fn post_navigation_links_match_php() {
+    post_navigation_links(false);
+}
+
+/// The `adjacent` cases with a script in the label, which 7.2's sanitizer
+/// drops with its text.
+#[test]
+fn post_navigation_link_scripts_match_php() {
+    post_navigation_links(true);
+}
+
+/// The `adjacent` cases whose markup has a script (or has none).
+fn post_navigation_links(scripts: bool) {
     let golden = include_str!("../../tests/golden/core-blocks.tsv");
     let theme = twentytwentyfive();
     let mut count = 0;
@@ -487,6 +499,9 @@ fn post_navigation_links_match_php() {
         let mut fields = line.split('\t').skip(1).map(unhex);
         let mut field = || fields.next().unwrap();
         let (markup, state, row, php) = (field(), object(&field()), object(&field()), field());
+        if markup.windows(7).any(|w| w == b"<script") != scripts {
+            continue;
+        }
         let full = |row: &Value| Post {
             date: text(row, "post_date"),
             ..post(row)
@@ -528,7 +543,7 @@ fn post_navigation_links_match_php() {
         );
         count += 1;
     }
-    assert!(count > 200);
+    assert!(count > if scripts { 0 } else { 200 });
 }
 
 /// The `comments` cases: the comments wrapper and title.
@@ -964,7 +979,7 @@ fn admin_comment_text_is_kses_d() {
     );
     let text = String::from_utf8(text).unwrap();
     assert!(
-        text.starts_with("<p>xsee <a href=\"http://e.test\""),
+        text.starts_with("<p>see <a href=\"http://e.test\""),
         "{text}"
     );
     assert!(text.ends_with("</a></p>\n"), "{text}");

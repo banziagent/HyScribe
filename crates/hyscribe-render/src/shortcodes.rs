@@ -160,7 +160,7 @@ impl Renderer<'_> {
     }
 
     /// `wp_unique_prefixed_id( $prefix )`.
-    fn unique_prefixed_id(&mut self, prefix: &[u8]) -> Vec<u8> {
+    pub(crate) fn unique_prefixed_id(&mut self, prefix: &[u8]) -> Vec<u8> {
         let counter = self.prefixed_ids.entry(prefix.to_vec()).or_insert(0);
         *counter += 1;
         [prefix, counter.to_string().as_bytes()].concat()

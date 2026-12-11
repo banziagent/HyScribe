@@ -936,7 +936,15 @@ pub fn dashboard(site: &dyn DashboardSite, request: &Request) -> Option<String> 
     }
     let screen_options = SCREEN_OPTIONS
         .replace("%labels%", &labels)
-        .replace("%nonce%", &site.nonce("screen-options-nonce"));
+        .replace("%nonce%", &site.nonce("screen-options-nonce"))
+        .replace(
+            "%reordering%",
+            if crate::page::meta_box_reordering(site) {
+                " checked='checked'"
+            } else {
+                ""
+            },
+        );
     // `WP_List_Table::_js_vars()` of each comments list table the Activity
     // widget made: the counts' and the reply form's.
     let tables = if data.comments.is_empty() {

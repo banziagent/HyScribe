@@ -536,6 +536,25 @@ pub enum Preloaded {
     NotPorted,
 }
 
+/// The script modules of the entity actions and fields `user` may use, in
+/// the order core adds them to the editor script's module dependencies.
+pub fn entity_script_modules(site: &dyn Site, (user, now): (u64, i64)) -> Vec<String> {
+    let context = Context {
+        site,
+        user,
+        head: false,
+        uri: b"",
+        parameters: false,
+        host: b"",
+        now,
+        given: (None, b""),
+        remote_addr: b"",
+        postpass: false,
+        user_agent: None,
+    };
+    entities::script_modules(&context)
+}
+
 /// `rest_preload_api_request()`'s request of `path` (its query included)
 /// with `method`, as `user` on `host` at `now`: the data
 /// `response_to_data()` gives.

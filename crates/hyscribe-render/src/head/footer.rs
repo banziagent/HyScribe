@@ -28,6 +28,9 @@ pub fn wp_footer(site: &dyn Site, assets: &Assets) -> Vec<u8> {
     out
 }
 
+/// The live regions of `print_a11y_script_module_html()`.
+pub const A11Y_REGIONS: &str = r#"<div style="position:absolute;margin:-1px;padding:0;height:1px;width:1px;overflow:hidden;clip-path:inset(50%);border:0;word-wrap:normal !important;"><p id="a11y-speak-intro-text" class="a11y-speak-intro-text" hidden>Notifications</p><div id="a11y-speak-assertive" class="a11y-speak-region" aria-live="assertive" aria-relevant="additions text" aria-atomic="true"></div><div id="a11y-speak-polite" class="a11y-speak-region" aria-live="polite" aria-relevant="additions text" aria-atomic="true"></div></div>"#;
+
 /// `print_a11y_script_module_html()`, at priority 20 after the footer
 /// scripts: the live regions the `@wordpress/a11y` module speaks into, for
 /// a page that loads it.
@@ -44,7 +47,7 @@ pub(super) fn a11y_container(siteurl: &str, assets: &Assets) -> Vec<u8> {
     if !available {
         return Vec::new();
     }
-    br#"<div style="position:absolute;margin:-1px;padding:0;height:1px;width:1px;overflow:hidden;clip-path:inset(50%);border:0;word-wrap:normal !important;"><p id="a11y-speak-intro-text" class="a11y-speak-intro-text" hidden>Notifications</p><div id="a11y-speak-assertive" class="a11y-speak-region" aria-live="assertive" aria-relevant="additions text" aria-atomic="true"></div><div id="a11y-speak-polite" class="a11y-speak-region" aria-live="polite" aria-relevant="additions text" aria-atomic="true"></div></div>"#.to_vec()
+    A11Y_REGIONS.as_bytes().to_vec()
 }
 
 pub(crate) fn siteurl(site: &dyn Site) -> String {
