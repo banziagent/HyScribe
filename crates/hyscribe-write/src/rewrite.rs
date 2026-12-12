@@ -10,6 +10,7 @@ use hyscribe_phpser::{Key, Value};
 use hyscribe_render::permalinks::{Permalinks, home_path};
 use hyscribe_render::rewrite_rules::{
     self, Settings, page_by_path, page_by_path_of, page_path, random_base, rules, shares_base,
+    taxonomy_base,
 };
 
 use crate::Error;
@@ -30,8 +31,9 @@ async fn text(write: &mut Write<'_>, name: &str) -> Result<String, Error> {
 /// also writes on Apache is not written.
 pub async fn flush_rewrite_rules(write: &mut Write<'_>) -> Result<(), Error> {
     let structure = text(write, "permalink_structure").await?;
-    let category_base = text(write, "category_base").await?;
-    let tag_base = text(write, "tag_base").await?;
+    // `get_option()` runs `_wp_filter_taxonomy_base()` on both.
+    let category_base = taxonomy_base(text(write, "category_base").await?.as_bytes());
+    let tag_base = taxonomy_base(text(write, "tag_base").await?.as_bytes());
     let page_on_front = text(write, "page_on_front").await?;
     let home = text(write, "home").await?;
     let base = random_base(&get_option(write, "wp_random_base").await?.to_php_string());
@@ -44,6 +46,7 @@ pub async fn flush_rewrite_rules(write: &mut Write<'_>) -> Result<(), Error> {
         home_path: home_path(&home),
         added: &[],
         random_base: random,
+        random_types: &[],
     };
     let mut rules = rules(&settings);
     // A page or post at the base has the request, so it has no rule.

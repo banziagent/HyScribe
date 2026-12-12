@@ -139,7 +139,9 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The redirect cannot leave the site: its target is a post's permalink, and the search's goes through `wp_validate_redirect()` and `wp_sanitize_redirect()`; a test sends hostile searches and paths and checks every `Location`
 - The rewrite rule generator moved from `hyscribe-http` to `hyscribe-render` so the write crate flushes the stored rules when a page or post at the base is saved or deleted, as `wp_random_content_flush_rewrite_rules_for_post()` does
 - The sitemap stylesheet rules `wp-sitemap.xsl` and `wp-sitemap-index.xsl` are no longer in the rewrite rules, as in 7.2's `rewrite_rules()`
-- The ID sample's pool cache of 7.2 is not ported; with ID gaps the lookup falls back to reading all eligible posts in random order
+- The ID sample and its pool cache are ported as `wp_random_content_posts_pre_query()` has them: 3 samples of 50 IDs, then a pool of up to 1000 IDs from `ORDER BY RAND()` kept in memory per query (fresh 10 minutes, used up to an hour while another request holds the 60 second lock, an empty pool a 404)
+- `random[]` and other array values of the query var count as a request for random content, and the post types follow the registration: `post`, and any type registered `randomable` (by default `publicly_queryable` with a `has_archive`), each extension type with the rule `{base}/{slug}/?$`; pages and attachments are refused, and only published posts with no password are chosen
+- The category and tag bases of the stored rules go through `_wp_filter_taxonomy_base()` as `get_option()` does
 
 ## 2026-12-11: WordPress 7.2 admin chrome, part two
 
