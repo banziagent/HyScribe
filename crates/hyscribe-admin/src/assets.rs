@@ -692,12 +692,7 @@ impl Dependencies {
             let Some(item) = self.item(&handle) else {
                 continue;
             };
-            next.extend(
-                item.deps
-                    .iter()
-                    .filter(|dep| !dep.is_empty() && !found.iter().any(|(seen, _)| seen == *dep))
-                    .cloned(),
-            );
+            next.extend(item.deps.iter().cloned());
             found.push((handle, item));
         }
         found
