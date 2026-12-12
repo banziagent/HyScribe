@@ -164,3 +164,27 @@ fn replacing_recursively_keeps_the_sources_shape() {
     );
     assert_eq!(Value::Array(merged), source);
 }
+
+/// `wp_merge_state_style_objects()`: nested arrays merge, anything else of
+/// the source wins and keys only the source has are added.
+#[test]
+fn state_style_objects_merge_nested_arrays() {
+    let target = json(r#"{"color":{"text":"red","gradient":"g"},"shadow":"s","only":1}"#);
+    let source = json(r#"{"color":{"text":"blue","background":"b"},"shadow":{"x":1},"new":2}"#);
+    let merged = merge_objects(Some(&target), Some(&source));
+    assert_eq!(
+        merged,
+        json(
+            r#"{"color":{"text":"blue","gradient":"g","background":"b"},"shadow":{"x":1},"only":1,"new":2}"#
+        )
+    );
+    assert_eq!(merge_objects(None, Some(&source)), source);
+    assert_eq!(merge_objects(Some(&target), None), target);
+    assert_eq!(
+        merge_objects(
+            Some(&json(r#"{"a":null}"#)),
+            Some(&json(r#"{"a":{"b":1}}"#))
+        ),
+        json(r#"{"a":{"b":1}}"#)
+    );
+}
