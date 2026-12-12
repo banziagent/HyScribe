@@ -12,7 +12,7 @@ use hyscribe_render::{front_comment_text, user_name};
 use crate::fields::{Properties, fields_for_response, item_response, links_wanted};
 use crate::request::{Arg, Params, Sanitize, arg, collection_args, string_arg, typed};
 use crate::response::{Response, RestError, int, list, object, paginate, text};
-use crate::schema::{Checked, parse_date, parse_list, prepare_value, validate_value_from_schema};
+use crate::schema::{Checked, parse_date, parse_list, prepare_value};
 use crate::terms::ids;
 use crate::types::{context_arg, items_route};
 use crate::users::{avatar_urls, rfc3339};
@@ -108,8 +108,6 @@ fn is_note_type(kind: &[u8]) -> bool {
 /// `sanitize_comment_statuses()` (7.2) after the schema's check: the
 /// statuses as keys, each once, without an empty one.
 fn comment_statuses(_: &Context, value: &Value) -> Checked<Value> {
-    let schema = hyscribe_phpser::json_decode(br#"{"type":"array","items":{"type":"string"}}"#);
-    validate_value_from_schema(value, &schema.unwrap_or_default(), "status")?;
     let mut keys: Vec<String> = Vec::new();
     for (_, status) in parse_list(value) {
         let key = sanitize_key(&status.to_php_string());

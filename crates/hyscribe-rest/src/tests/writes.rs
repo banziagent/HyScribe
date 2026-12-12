@@ -1766,6 +1766,73 @@ fn comes_to(
     (plan.map(|plan| plan.write), served.status, text_of(&served))
 }
 
+/// A comment is refused as `create_item()` refuses it, in PHP's order, and
+/// planned for an editor, who moderates without managing options.
+#[test]
+fn comments_are_created_as_php_creates_them() {
+    let site = noted();
+    let long = "a".repeat(300);
+    let admin = "administrator";
+    let id = super::role(admin).1;
+    let create = |who: &str, body: &str| comes_to(&site, who, "POST", "/wp/v2/comments", body);
+    let refused = |body: &str, status: u16, code: &str| {
+        let (_, got, text) = create(admin, body);
+        assert_eq!(got, status, "{body}: {text}");
+        assert!(text.contains(code), "{body}: {text}");
+    };
+    refused(
+        r#"{"id":5001,"post":1,"content":"x"}"#,
+        400,
+        "rest_comment_exists",
+    );
+    refused(
+        r#"{"type":"bogus","post":1,"content":"x"}"#,
+        400,
+        "rest_invalid_comment_type",
+    );
+    refused(
+        r#"{"post":99999,"content":"x"}"#,
+        403,
+        "rest_comment_invalid_post_id",
+    );
+    refused(
+        r#"{"post":1,"content":""}"#,
+        400,
+        "rest_comment_content_invalid",
+    );
+    refused(
+        r#"{"post":1,"content":"x","meta":{"_wp_note_status":null}}"#,
+        501,
+        "",
+    );
+    let nameless = format!(r#"{{"post":1,"content":"x","author":{id},"author_name":""}}"#);
+    refused(&nameless, 400, "rest_comment_author_data_required");
+    let named =
+        format!(r#"{{"post":1,"content":"x","author_name":"{long}","author_email":"a@b.test"}}"#);
+    refused(&named, 400, "comment_author_column_length");
+    let note = r#"{"type":"note","post":1,"content":"x"}"#;
+    let (plan, status, text) = create(admin, note);
+    assert!(plan.is_some() && status == 201, "{text}");
+    let (plan, status, text) = create(
+        "editor",
+        r#"{"post":1,"content":"x","author_name":"E","author_email":"e@b.test"}"#,
+    );
+    assert!(plan.is_some() && status == 201, "{text}");
+}
+
+/// A note moves to another post unless it has replies, and its author is
+/// reassigned only to a user there is.
+#[test]
+fn notes_are_moved_and_reassigned_as_php_does() {
+    let site = noted();
+    let put = |target: &str, body: &str| comes_to(&site, "administrator", "PUT", target, body);
+    let (plan, status, text) = put("/wp/v2/comments/5002", r#"{"post":2}"#);
+    assert!(plan.is_some() && status == 200, "{status} {text}");
+    let (plan, status, text) = put("/wp/v2/comments/5002", r#"{"author":99999}"#);
+    assert!(plan.is_none() && status == 403, "{status} {text}");
+    assert!(text.contains("rest_comment_invalid_author"), "{text}");
+}
+
 /// A reaction is a note's (7.2): checked in PHP's order, then stored as
 /// the emoji's key, approved, for the current user alone.
 #[test]

@@ -282,6 +282,10 @@ fn content_queries_of_posts_that_cannot_be_rendered() {
         "{}",
         body(&undated)
     );
+    // A reader who cannot edit has no raw content to be given.
+    let raw = "&input[fields][]=content.raw";
+    let served = asked(site, "subscriber", &query(9903, raw), false);
+    assert!(!body(&served).contains("content"), "{}", body(&served));
     // A field gives only the parts asked for, and none when none is.
     for (fields, has, hasnt) in [
         (
@@ -333,4 +337,19 @@ fn users_query_gives_the_profile_fields() {
         assert!(text.contains(&format!("\"{field}\":")), "{field} {text}");
     }
     assert!(text.contains(r#""email":"editor@example.test""#), "{text}");
+}
+
+/// The users query gives no email for an address that is none.
+#[test]
+fn users_query_gives_null_for_a_bad_email() {
+    let state = "INSERT INTO `wp_users` VALUES (9001,'odd','','odd','not-an-email','','2026-11-01 00:00:00','',0,'odd');";
+    let site: &'static Content = Box::leak(Box::new(content::default_install_with(state)));
+    let query = "&input[fields][]=email&input[where][ids][]=9001";
+    let served = asked(site, "administrator", &run_of("users-query", query), false);
+    assert_eq!(served.status, 200, "{}", body(&served));
+    assert!(
+        body(&served).contains(r#""email":null"#),
+        "{}",
+        body(&served)
+    );
 }
