@@ -168,6 +168,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Options General prints 7.2's notices: Administration email updated after a confirmed change (`admin_email_updated`), and the pending change with its Cancel request link above the form and beside the field
 - `Document-Isolation-Policy` also covers the post and page block editors; an isolated page enqueues `media-new-upload` or `media-frame-upload` with `media-upload-pipeline` and its `_wpMediaUploadPipelineSettings` (`wp_get_media_library_upload_settings()` with its four filters), and the secure context follows the request's scheme (`reference/isolation/golden.sh`)
 - The Theme Test Data hash goldens (pages, REST posts, content, embed, media and people) are recorded again over PHP 7.2, as are the P13 goldens that were patched by hand
+- The generator and version constants in the tests are 7.2's; the held comments golden, the admin saves goldens and the sitemap rows (no XSL stylesheet) are recorded again from the 7.2 oracle; `admin_email_updated` is a removable query argument of the admin's canonical link
 
 ## 2026-12-11: Operator test fixes
 
