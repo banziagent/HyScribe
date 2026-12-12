@@ -202,6 +202,8 @@ impl Site for Attachments {
         assert_eq!(query.mime_types, ["image/%"]);
         assert_eq!(query.post_types, ["attachment"]);
         assert_eq!(query.limit, 100);
+        assert_eq!(query.statuses.len(), 1);
+        assert_eq!(query.statuses[0].status, "inherit");
         let mut found: Vec<_> = self
             .base
             .posts()
