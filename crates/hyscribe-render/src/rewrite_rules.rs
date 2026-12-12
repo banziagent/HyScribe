@@ -689,7 +689,11 @@ mod tests {
 
     fn filtered_by(answer: Value) -> Vec<(String, String)> {
         let dispatch: Arc<dyn Dispatch> = Arc::new(Answer(answer));
-        scoped(&dispatch, || rules(&settings(Some("random"))))
+        scoped(&dispatch, || {
+            // An action of the hook is no business of the rules.
+            hyscribe_model::hooks::do_action("random_rewrite_rules", &[]);
+            rules(&settings(Some("random")))
+        })
     }
 
     #[test]

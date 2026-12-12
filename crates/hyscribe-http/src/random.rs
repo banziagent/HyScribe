@@ -80,10 +80,10 @@ pub(crate) async fn request(
         .map(|running| running.request.post_types());
     let types = post_types(registered.unwrap_or_default(), query, &get);
     if types.is_empty() {
-        return unrandomable(site, original).await;
+        return Ok(unrandomable(site, original).await);
     }
     let (found, _) = main_query(site, query, false).await?;
-    let post = select(site, found, &types).await?;
+    let post = select(site, found, &types).await;
     Ok(Some(match post {
         Some(post) => redirect_to(site, &post).await,
         // An empty archive has no post to go to.
@@ -188,19 +188,19 @@ pub(crate) fn rule_types(registered: Vec<(String, Value)>) -> Vec<(String, Strin
 /// A request for random content of post types that cannot be: a 404 when
 /// a rewrite rule asked for it, as `/random/` does, else the archive as it
 /// would be without `random`.
-async fn unrandomable(site: &Arc<Site>, original: &Uri) -> Result<Option<Outcome>, DbError> {
-    let parsed = matched(site, original).await?;
-    Ok(parsed
-        .vars
-        .iter()
-        .any(|(name, _)| name == "random")
-        .then(|| Outcome::Page(Box::new(not_found(site, false)))))
+async fn unrandomable(site: &Arc<Site>, original: &Uri) -> Option<Outcome> {
+    let parsed = matched(site, original).await;
+    let asked = parsed.vars.iter().any(|(name, _)| name == "random");
+    asked.then(|| Outcome::Page(Box::new(not_found(site, false))))
 }
 
-/// The rule the path of `original` matches, as `WP::parse_request()` finds it.
-async fn matched(site: &Arc<Site>, original: &Uri) -> Result<rewrite::Parsed, DbError> {
+/// The rule the path of `original` matches, as `WP::parse_request()` finds
+/// it: none where the pages it looks up cannot be read, which the request's
+/// own reads then fail on.
+async fn matched(site: &Arc<Site>, original: &Uri) -> rewrite::Parsed {
     let home = home_path(&site.home);
-    rewrite::parse_request(site, &site.rewriter, home, original.path()).await
+    let parsed = rewrite::parse_request(site, &site.rewriter, home, original.path()).await;
+    parsed.unwrap_or_default()
 }
 
 /// `WP_Query::$is_random`'s condition on the kind of request: the blog
@@ -238,9 +238,11 @@ async fn is_home_or_archive(
 }
 
 /// The post of the archive `query` makes that a random content request goes
-/// to: published, with no password, among those of random post IDs.
-async fn select(site: &Site, query: PostQuery, types: &[String]) -> Result<Option<Post>, DbError> {
-    let max = site.db.max_post_id().await?;
+/// to: published, with no password, among those of random post IDs. As
+/// `$wpdb` answers a read that fails with no rows, a failing read finds no
+/// post, and `MAX(ID)` is 0.
+async fn select(site: &Site, query: PostQuery, types: &[String]) -> Option<Post> {
+    let max = site.db.max_post_id().await.unwrap_or_default();
     choose(
         &site.db,
         &site.random_pools,
@@ -292,13 +294,13 @@ impl Pools {
             .cloned()
     }
 
-    pub(crate) fn set(&self, key: String, ids: Vec<u64>, now: Instant) {
+    pub(crate) fn set(&self, key: String, ids: Vec<u64>, (now, fresh): (Instant, Duration)) {
         let mut pools = self.pools.lock().unwrap_or_else(PoisonError::into_inner);
         pools.retain(|_, pool| now < pool.stored + POOL_KEPT);
         if pools.len() >= POOLS {
             pools.clear();
         }
-        let expires = now + POOL_FRESH;
+        let expires = now + fresh;
         pools.insert(
             key,
             Pool {
@@ -344,28 +346,29 @@ impl Pools {
 
 /// `$select_post` of the query: one of `ids` at random that is a published
 /// post with no password, of a type a random request goes to.
-async fn select_post(db: &Db, ids: &[u64], types: &[String]) -> Result<Option<Post>, DbError> {
+async fn select_post(db: &Db, ids: &[u64], types: &[String]) -> Option<Post> {
     let mut ids = ids.to_vec();
     // `shuffle()`.
     for at in (1..ids.len()).rev() {
-        let Some(other) = i64::try_from(at)
-            .ok()
-            .and_then(|last| hyscribe_auth::wp_rand(0, last).ok())
-        else {
-            return Ok(None);
-        };
-        ids.swap(at, usize::try_from(other).unwrap_or(0));
+        let last = i64::try_from(at).unwrap_or_default();
+        ids.swap(at, usize::try_from(draw(0, last)).unwrap_or_default());
     }
     for id in ids {
-        if let Some(post) = db.post(id).await?
+        if let Some(post) = db.post(id).await.ok().flatten()
             && post.status == "publish"
             && post.password.is_empty()
             && types.contains(&post.post_type)
         {
-            return Ok(Some(post));
+            return Some(post);
         }
     }
-    Ok(None)
+    None
+}
+
+/// `wp_rand()`, which PHP leaves to `mt_rand()` when the kernel's random
+/// source fails: here the lower bound.
+fn draw(min: i64, max: i64) -> i64 {
+    hyscribe_auth::wp_rand(min, max).unwrap_or(min)
 }
 
 /// [`select`] over post IDs up to `max`, at the time `now`.
@@ -375,7 +378,7 @@ pub(crate) async fn choose(
     (mut query, types): (PostQuery, &[String]),
     max: u64,
     now: Instant,
-) -> Result<Option<Post>, DbError> {
+) -> Option<Post> {
     query.post_types = types.to_vec();
     query.statuses = Vec::new();
     query.has_password = Some(false);
@@ -390,31 +393,30 @@ pub(crate) async fn choose(
         if pool.expires > now {
             // The archive had no eligible posts when the pool was selected.
             if pool.ids.is_empty() {
-                return Ok(None);
+                return None;
             }
-            if let Some(post) = select_post(db, &pool.ids, types).await? {
-                return Ok(Some(post));
+            if let Some(post) = select_post(db, &pool.ids, types).await {
+                return Some(post);
             }
         } else {
             stale = Some(pool.ids);
         }
     }
     for _ in 0..ATTEMPTS {
-        // The kernel's random source failing selects no post.
-        let Some(ids) = sample_ids(max) else {
-            return Ok(None);
-        };
-        let mut sampled = query.clone();
+        let ids = sample_ids(max);
         // Among the IDs the archive already limits to, as `post__in` does.
         let wanted = match &query.include {
             Some(limit) => ids.into_iter().filter(|id| limit.contains(id)).collect(),
             None => ids,
         };
-        sampled.include = Some(wanted);
-        sampled.limit = u32::try_from(SAMPLE).unwrap_or(50);
-        let found = db.posts(&sampled).await?;
+        let sampled = PostQuery {
+            include: Some(wanted),
+            limit: u32::try_from(SAMPLE).unwrap_or(50),
+            ..query.clone()
+        };
+        let found = db.posts(&sampled).await.unwrap_or_default();
         if let Some(post) = pick(found) {
-            return Ok(Some(post));
+            return Some(post);
         }
         // Every ID was in the sample: another sample finds nothing new.
         if max <= SAMPLE {
@@ -423,37 +425,44 @@ pub(crate) async fn choose(
     }
     let locked = pools.lock(&key, now);
     if !locked && let Some(stale) = stale {
-        if let Some(post) = select_post(db, &stale, types).await? {
-            return Ok(Some(post));
+        if let Some(post) = select_post(db, &stale, types).await {
+            return Some(post);
         }
         if stale.is_empty() {
-            return Ok(None);
+            return None;
         }
     }
     // Eligible posts are sparse among the IDs: a pool of them all.
     query.has_password = None;
     query.order = vec![(OrderBy::Random, false)];
     query.limit = POOL;
-    let pool: Vec<u64> = db.posts(&query).await?.iter().map(|post| post.id).collect();
-    let post = select_post(db, &pool, types).await?;
+    let read = db.posts(&query).await;
+    // A pool a failing read left is not kept, as it would be for ten minutes.
+    let fresh = POOL_FRESH * u32::from(read.is_ok());
+    let pool: Vec<u64> = read
+        .unwrap_or_default()
+        .iter()
+        .map(|post| post.id)
+        .collect();
+    let post = select_post(db, &pool, types).await;
     let found = pool.len();
     let kept = if post.is_none() && found < usize::try_from(POOL).unwrap_or(1000) {
         Vec::new()
     } else {
         pool
     };
-    pools.set(key.clone(), kept, now);
+    pools.set(key.clone(), kept, (now, fresh));
     if locked {
         pools.unlock(&key);
     }
-    Ok(post)
+    post
 }
 
 /// `wp_get_random_content_sample_ids()`: every post ID up to `max` when
 /// there are no more than 50, else 50 distinct IDs from 1 to `max`.
-pub(crate) fn sample_ids(max: u64) -> Option<Vec<u64>> {
+pub(crate) fn sample_ids(max: u64) -> Vec<u64> {
     if max <= SAMPLE {
-        return Some((1..=max.max(1)).collect());
+        return (1..=max.max(1)).collect();
     }
     let mut ids = Vec::new();
     let top = i64::try_from(max).unwrap_or(i64::MAX);
@@ -463,19 +472,18 @@ pub(crate) fn sample_ids(max: u64) -> Option<Vec<u64>> {
         if ids.len() >= usize::try_from(SAMPLE).unwrap_or(50) {
             break;
         }
-        let id = u64::try_from(hyscribe_auth::wp_rand(1, top).ok()?).unwrap_or(1);
+        let id = u64::try_from(draw(1, top)).unwrap_or(1);
         if !ids.contains(&id) {
             ids.push(id);
         }
     }
-    Some(ids)
+    ids
 }
 
 /// One of `posts`, at random.
 pub(crate) fn pick(mut posts: Vec<Post>) -> Option<Post> {
     let last = i64::try_from(posts.len().checked_sub(1)?).unwrap_or(0);
-    let at = hyscribe_auth::wp_rand(0, last).ok()?;
-    Some(posts.swap_remove(usize::try_from(at).unwrap_or(0)))
+    Some(posts.swap_remove(usize::try_from(draw(0, last)).unwrap_or(0)))
 }
 
 /// `wp_random_content_redirect()`: `get_permalink()` of the post, sent with
@@ -485,19 +493,16 @@ async fn redirect_to(site: &Arc<Site>, post: &Post) -> Outcome {
     let location = redirect::wp_sanitize_redirect(location.as_bytes());
     let mut response = StatusCode::FOUND.into_response();
     let headers = response.headers_mut();
-    for (name, value) in login::nocache() {
-        if let Ok(value) = HeaderValue::from_str(&value) {
-            headers.insert(name, value);
-        }
+    // Every value is ASCII text, so none is the empty stand-in.
+    let value = |text: &str| HeaderValue::from_str(text).unwrap_or(HeaderValue::from_static(""));
+    for (name, text) in login::nocache() {
+        headers.insert(name, value(&text));
     }
     headers.insert("x-robots-tag", HeaderValue::from_static("noindex, follow"));
-    if let Ok(location) = HeaderValue::from_bytes(&location) {
-        headers.insert(header::LOCATION, location);
-    }
-    let (name, value) = redirect_by();
-    if let Ok(value) = HeaderValue::from_str(&value) {
-        headers.insert(name, value);
-    }
+    let to = HeaderValue::from_bytes(&location).unwrap_or(HeaderValue::from_static("/"));
+    headers.insert(header::LOCATION, to);
+    let (name, text) = redirect_by();
+    headers.insert(name, value(&text));
     Outcome::Answered(response)
 }
 
@@ -508,7 +513,7 @@ async fn search(site: &Arc<Site>, original: &Uri, read: bool) -> Result<Option<O
         return Ok(None);
     }
     let links = site.permalinks();
-    let parsed = matched(site, original).await?;
+    let parsed = matched(site, original).await;
     let mut requested = String::new();
     // `$this->request` is only set where there are rewrite rules.
     let request = if site.rewriter.is_empty() {
@@ -559,29 +564,27 @@ async fn search(site: &Arc<Site>, original: &Uri, read: bool) -> Result<Option<O
     if given == location {
         return Ok(None);
     }
+    // A place off the site is none to send to.
     let sent = redirect::wp_safe_redirect(site, &location, "");
-    if sent.is_empty() {
-        return Ok(None);
-    }
+    let sendable = !sent.is_empty();
     let response = (
         StatusCode::MOVED_PERMANENTLY,
         [(header::LOCATION, sent), redirect_by()],
     );
-    Ok(Some(Outcome::Answered(response.into_response())))
+    Ok(sendable.then_some(Outcome::Answered(response.into_response())))
 }
 
 /// `urlencode_query_args()`: the names and values URL-encoded, the arrays
-/// through; what is neither text nor an array is dropped.
+/// through. A parsed query holds only text and arrays.
 fn encoded(args: &[(Key, Value)]) -> Vec<(Key, Value)> {
     args.iter()
-        .filter_map(|(name, value)| {
+        .map(|(name, value)| {
             let key = Key::from_php_string(urlencode(&name.to_php_string()));
             let value = match value {
                 Value::Array(items) => Value::Array(encoded(items)),
-                Value::String(text) => Value::String(urlencode(text)),
-                _ => return None,
+                other => Value::String(urlencode(&other.to_php_string())),
             };
-            Some((key, value))
+            (key, value)
         })
         .collect()
 }

@@ -41,7 +41,7 @@ PATHS=(
   '/index.php/search/caf%C3%A9/?random=1' '/index.php/random/' '/search/hello/?random=1&s=x' '/random/category/uncategorized/?s=hello&category_name=news' '/random/tag/foo/?s=a&tag=bar'
   '/?random=1' '/?random=1&s=hello' '/?random=1&s=hello&paged=2' '/?random=1&cat=1' '/?random=1&cat=99' '/?random=1&author=1'
   '/?random=1&tag=nope' '/?random=1&category_name=uncategorized' '/?random=1&post_type=page' '/?random=1&post_type=attachment'
-  '/?random=1&p=1' '/?random=1&name=hello-world' '/?random=1&page_id=2' '/?random=1&pagename=sample-page' '/?random=1&feed=rss2'
+  '/?random=1&p=1' '/?random=1&name=hello-world' '/?random=1&page_id=2' '/?random=1&page_id=3' '/?random=1&pagename=sample-page/child' '/?random=1&pagename=sample-page' '/?random=1&feed=rss2'
   '/?random=1&robots=1' '/?random=1&m=2026' '/?random=1&year=1999' '/?random=1&paged=2' '/?random=1&error=404' '/?random=0'
   '/?random=' '/?random=1&s=a%0d%0aLocation:%20http://evil.test/' '/?random=1&s=http://evil.test/'
   '/?random=1&s=//evil.test/' '/hello-world/?random=1' '/random/index.php' /random/category/ /any/ /random2/

@@ -644,12 +644,15 @@ impl Site {
         let base = hyscribe_render::rewrite_rules::random_base(self.raw_option("wp_random_base"));
         let types = running.map(|running| random::rule_types(running.request.post_types()));
         let types = types.unwrap_or_default();
+        // `get_option()` runs `_wp_filter_taxonomy_base()` on both bases.
+        let taxonomy = |name| hyscribe_render::rewrite_rules::taxonomy_base(self.raw_option(name));
+        let (category_base, tag_base) = (taxonomy("category_base"), taxonomy("tag_base"));
         let build = || {
             let enabled = random_enabled();
             self.compiled.rewriter(&rewrite::Settings {
                 structure: &self.option("permalink_structure"),
-                category_base: &self.option("category_base"),
-                tag_base: &self.option("tag_base"),
+                category_base: &category_base,
+                tag_base: &tag_base,
                 page_on_front: &self.option("page_on_front"),
                 home_path: home_path(&self.home),
                 added: &added,
