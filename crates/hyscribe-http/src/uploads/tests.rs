@@ -122,6 +122,35 @@ fn folders_stay_inside_the_uploads() {
     assert!(folder(&dir.path().join("missing\0"), "").is_none());
 }
 
+/// Nothing is made outside the uploads folder, whether the way out is a
+/// `..` or a link, and whatever the order of its parts.
+#[cfg(unix)]
+#[test]
+fn no_folder_is_made_outside_the_uploads() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("uploads");
+    std::fs::create_dir(&base).unwrap();
+    let outside = dir.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    for subdir in [
+        "/../made",
+        "/2026/../../made",
+        "\\..\\made",
+        "/..",
+        "../outside/made",
+    ] {
+        assert!(folder(&base, subdir).is_none(), "{subdir}");
+    }
+    std::os::unix::fs::symlink(&outside, base.join("2025")).unwrap();
+    assert!(folder(&base, "/2025/01/02").is_none());
+    std::os::unix::fs::symlink(dir.path().join("gone"), base.join("2024")).unwrap();
+    assert!(folder(&base, "/2024/01").is_none());
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    assert!(!dir.path().join("made").exists() && !dir.path().join("gone").exists());
+    // What PHP accepts stays: repeated slashes and dots.
+    assert!(folder(&base, "//2026/./11/").is_some_and(|f| f.ends_with("2026/11")));
+}
+
 /// As `wp_mkdir_p()` and `_wp_handle_upload()` set them, whatever the
 /// umask: new folders take the mode of the folder above them, files their
 /// folder's without execute bits.

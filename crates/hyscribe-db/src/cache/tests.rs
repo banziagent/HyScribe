@@ -807,3 +807,25 @@ mod decoded_options {
         assert!(!kept(&site));
     }
 }
+
+/// A link planted at the lock's path is not followed: no file is made at its
+/// target, and a file already there is not locked.
+#[cfg(unix)]
+#[test]
+fn the_writers_lock_does_not_follow_a_link() {
+    let dir = std::env::temp_dir().join(format!("hyscribe-lock-{}", std::process::id()));
+    let path = dir.join("cache").join("object-cache.stamp");
+    std::fs::create_dir_all(dir.join("cache")).unwrap();
+    let lock = path.with_extension("lock");
+    let target = dir.join("target");
+    std::os::unix::fs::symlink(&target, &lock).unwrap();
+    assert!(writers_turn(&path).is_none());
+    assert!(!target.exists());
+    std::fs::write(&target, "kept").unwrap();
+    assert!(writers_turn(&path).is_none());
+    assert_eq!(std::fs::read(&target).unwrap(), b"kept");
+    std::fs::remove_file(&lock).unwrap();
+    assert!(writers_turn(&path).is_some());
+    assert!(writers_turn(&path).is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

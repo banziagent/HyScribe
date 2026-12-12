@@ -2,6 +2,11 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: Folders and lock files stay in place
+
+- Upload folders are made only inside `uploads/`: a parent reference or a link that leads out is refused before any folder is made
+- The object cache's writer lock and the plugin install lock are opened without following links, and are never replaced
+
 ## 2026-12-11: Explicit file modes
 
 - Every folder and file HyScribe writes in the installation gets its mode explicitly, whatever the umask the command runs with: `plugins/`, `packages/`, `registry/` and `cache/` and what they hold are `0700` folders and `0600` files, as `logs/`, `run/` and `sessions/` already were, and an install or a registry refresh sets `plugins/`, `packages/` and `registry/` back to `0700`

@@ -1144,6 +1144,7 @@ dependencies = [
  "hyscribe-phpser",
  "hyscribe-sqlcheck",
  "hyscribe-testkit",
+ "rustix",
  "sha1",
  "sha2 0.11.1",
  "sqlx",

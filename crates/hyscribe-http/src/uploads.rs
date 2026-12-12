@@ -403,15 +403,38 @@ fn folder_mode(_: &Path, _: &std::fs::File) -> std::io::Result<()> {
 }
 
 /// `wp_upload_dir()`'s folder for `subdir`, made if missing: `None` when
-/// it cannot be made or leads outside `base`. As `wp_mkdir_p()` does, the
-/// folders it makes take the mode of the folder above them, whatever the
-/// umask: they are made with that mode, never wider, then set to it.
+/// it cannot be made or leads outside `base`. Nothing is made outside
+/// `base`: a `..` or a root in `subdir` is refused, and so is a link in
+/// `base` that leads out, before any folder is made. As `wp_mkdir_p()`
+/// does, the folders it makes take the mode of the folder above them,
+/// whatever the umask: they are made with that mode, never wider, then
+/// set to it.
 fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
-    let folder = base.join(subdir.trim_start_matches('/'));
+    let mut folder = base.to_path_buf();
+    for part in subdir
+        .split(['/', '\\'])
+        .filter(|part| !matches!(*part, "" | "."))
+    {
+        let [std::path::Component::Normal(_)] =
+            Path::new(part).components().collect::<Vec<_>>()[..]
+        else {
+            return None;
+        };
+        folder.push(part);
+    }
     let made: Vec<&Path> = folder
         .ancestors()
         .take_while(|path| !path.is_dir())
         .collect();
+    // The deepest folder there already is must lie inside `base` itself,
+    // links followed; a `base` still to be made has nothing to lead out.
+    if let (Some(deepest), Ok(inside)) = (folder.ancestors().nth(made.len()), base.canonicalize())
+        && !deepest
+            .canonicalize()
+            .is_ok_and(|deepest| deepest.starts_with(&inside))
+    {
+        return None;
+    }
     let mode = make(&folder, &made).ok()?;
     match (base.canonicalize(), folder.canonicalize()) {
         (Ok(base), Ok(folder)) if folder.starts_with(&base) => {

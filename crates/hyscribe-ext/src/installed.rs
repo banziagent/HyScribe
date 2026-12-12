@@ -295,7 +295,10 @@ pub fn install(
     // own one table.
     let mut lock = OpenOptions::new();
     #[cfg(unix)]
-    lock.mode(0o600);
+    {
+        lock.mode(0o600);
+        lock.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed());
+    }
     let _lock = lock
         .create(true)
         .truncate(false)
