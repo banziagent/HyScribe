@@ -128,7 +128,7 @@ pub(super) fn cover(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
 /// the editor saved, replaced with the oEmbed provider's iframe, its source
 /// given the parameters of a muted background video.
 fn embed_background(context: &Context<'_>, content: &[u8], url: &[u8]) -> Vec<u8> {
-    let Some(oembed) = oembed_html(context.site, url) else {
+    let Some(oembed) = oembed_html(context.site, url, &context.oembeds) else {
         return content.to_vec();
     };
     let mut tags = TagProcessor::new(&oembed);
