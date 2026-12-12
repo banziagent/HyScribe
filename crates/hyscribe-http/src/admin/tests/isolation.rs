@@ -169,3 +169,38 @@ fn diff(php: &str, ours: &str) -> String {
         ours.get(at)
     )
 }
+
+/// The block editor's screens are isolated for posts and pages only, however
+/// the post is named: by id, or by `post_type` on the new post screen.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_editor_isolates_posts_and_pages_only() {
+    use hyscribe_admin::isolation::Screen;
+    let site = oracle_site().await;
+    let handle = Handle::current();
+    let answers = tokio::task::spawn_blocking(move || {
+        let reads = LoginReads::new(&site, handle, now());
+        let admin = Admin::new(&reads, &site, hyscribe_model::User::default());
+        [
+            ("post", "post=1"),
+            ("post", "post=2"),
+            ("post", "post=999"),
+            ("post", ""),
+            ("post-new", ""),
+            ("post-new", "post_type=page"),
+            ("post-new", "post_type=attachment"),
+            ("post-new", "post_type[]=page"),
+        ]
+        .map(|(screen, query)| {
+            matches!(
+                isolation_screen(&admin, screen, query),
+                Some(Screen::Editor)
+            )
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        answers,
+        [true, true, false, false, true, true, false, true]
+    );
+}

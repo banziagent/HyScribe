@@ -5107,3 +5107,15 @@ async fn embeds_are_kept_on_the_site() {
     .await
     .unwrap();
 }
+
+/// A shorthand of the admin goes nowhere while the permalinks are plain.
+#[tokio::test]
+async fn admin_shorthands_need_pretty_permalinks() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), Vec::new());
+    site.build_rewriter();
+    let uri: Uri = "/admin".parse().unwrap();
+    let page = not_found(&site, false);
+    let outcome = canonical::admin_locations(&site, &uri, Outcome::Page(Box::new(page)));
+    assert!(matches!(outcome, Outcome::Page(_)));
+}
