@@ -3574,6 +3574,46 @@ async fn random_pools_are_kept_and_looked_up_one_request_at_a_time() {
         pools.set(format!("k{at}"), vec![at], (now, fresh));
     }
     assert!(pools.keys().len() < 1100);
+    // A pool is fresh until the second it expires, then looked up anew.
+    let aged = crate::random::Pools::default();
+    let query = PostQuery::default;
+    crate::random::choose(&site.db, &aged, (query(), &types), sparse, now).await;
+    let aged_key = aged.keys().remove(0);
+    aged.set(aged_key, Vec::new(), (now, fresh));
+    let found = crate::random::choose(&site.db, &aged, (query(), &types), 3, later(10)).await;
+    assert_eq!(found.map(|post| post.id), Some(1));
+    let early = crate::random::choose(&site.db, &aged, (query(), &types), 3, later(9)).await;
+    assert!(early.is_none());
+    // A pool is kept for an hour to the second, and at 1000 pools all go.
+    let kept = crate::random::Pools::default();
+    let hour = std::time::Duration::from_secs(3600);
+    kept.set("old".into(), vec![1], (now, fresh));
+    assert!(
+        kept.pool("old", now + hour - std::time::Duration::from_secs(1))
+            .is_some()
+    );
+    assert!(kept.pool("old", now + hour).is_none());
+    kept.set(
+        "new".into(),
+        vec![2],
+        (now + hour - std::time::Duration::from_secs(1), fresh),
+    );
+    assert_eq!(kept.keys().len(), 2);
+    kept.set("newer".into(), vec![3], (now + hour, fresh));
+    let mut left = kept.keys();
+    left.sort();
+    assert_eq!(left, ["new", "newer"]);
+    // A lock is held a minute from when it was taken, whoever asks again.
+    let locks = crate::random::Pools::default();
+    let second = std::time::Duration::from_secs(1);
+    assert!(locks.lock("a", now));
+    assert!(!locks.lock("a", now + 59 * second));
+    assert!(locks.lock("a", now + 60 * second));
+    let many = crate::random::Pools::default();
+    for at in 0..1100 {
+        many.set(format!("k{at}"), vec![at], (now, fresh));
+    }
+    assert_eq!(many.keys().len(), 100);
     // An archive of no posts at all is remembered as such.
     let none = || PostQuery {
         include: Some(vec![9_999_999]),
@@ -3627,6 +3667,27 @@ async fn random_choices_fall_back_to_reading_all_posts() {
     assert_eq!(crate::random::sample_ids(3), [1, 2, 3]);
     assert_eq!(crate::random::sample_ids(0), [1]);
     assert!(crate::random::pick(Vec::new()).is_none());
+    let hello = site.db.post(1).await.unwrap().unwrap();
+    assert_eq!(
+        crate::random::pick(vec![hello]).map(|post| post.id),
+        Some(1)
+    );
+    // A sample is 50 posts at most, among the IDs an archive limits to.
+    let one = PostQuery {
+        limit: 1,
+        include: Some(vec![2, 3]),
+        ..PostQuery::default()
+    };
+    let sample = crate::random::sampled(&one, vec![1, 2]);
+    assert_eq!((sample.limit, sample.include), (50, Some(vec![2])));
+    let all = crate::random::sampled(&PostQuery::default(), vec![1, 2]);
+    assert_eq!(all.include, Some(vec![1, 2]));
+    // A pool of no eligible post is kept empty unless it holds the most.
+    let pool = |len: u64| (1..=len).collect::<Vec<_>>();
+    assert!(crate::random::kept(pool(999), false).is_empty());
+    assert_eq!(crate::random::kept(pool(1000), false).len(), 1000);
+    assert_eq!(crate::random::kept(pool(1001), false).len(), 1001);
+    assert_eq!(crate::random::kept(pool(5), true).len(), 5);
 }
 
 /// Without author archives a random author request is a 404, and a

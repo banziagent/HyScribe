@@ -315,7 +315,10 @@ impl Pools {
     pub(crate) fn lock(&self, key: &str, now: Instant) -> bool {
         let mut locks = self.locks.lock().unwrap_or_else(PoisonError::into_inner);
         locks.retain(|_, taken| now < *taken + POOL_LOCK);
-        locks.insert(key.to_string(), now).is_none()
+        // `wp_cache_add()` leaves a lock that is held as it was.
+        let free = !locks.contains_key(key);
+        locks.entry(key.to_string()).or_insert(now);
+        free
     }
 
     /// The archives with a pool, for the tests.
@@ -404,23 +407,9 @@ pub(crate) async fn choose(
     }
     for _ in 0..ATTEMPTS {
         let ids = sample_ids(max);
-        // Among the IDs the archive already limits to, as `post__in` does.
-        let wanted = match &query.include {
-            Some(limit) => ids.into_iter().filter(|id| limit.contains(id)).collect(),
-            None => ids,
-        };
-        let sampled = PostQuery {
-            include: Some(wanted),
-            limit: u32::try_from(SAMPLE).unwrap_or(50),
-            ..query.clone()
-        };
-        let found = db.posts(&sampled).await.unwrap_or_default();
+        let found = db.posts(&sampled(&query, ids)).await.unwrap_or_default();
         if let Some(post) = pick(found) {
             return Some(post);
-        }
-        // Every ID was in the sample: another sample finds nothing new.
-        if max <= SAMPLE {
-            break;
         }
     }
     let locked = pools.lock(&key, now);
@@ -445,17 +434,35 @@ pub(crate) async fn choose(
         .map(|post| post.id)
         .collect();
     let post = select_post(db, &pool, types).await;
-    let found = pool.len();
-    let kept = if post.is_none() && found < usize::try_from(POOL).unwrap_or(1000) {
-        Vec::new()
-    } else {
-        pool
-    };
-    pools.set(key.clone(), kept, (now, fresh));
+    pools.set(key.clone(), kept(pool, post.is_some()), (now, fresh));
     if locked {
         pools.unlock(&key);
     }
     post
+}
+
+/// The query for one sample of `ids`, among the IDs the archive already
+/// limits to, as `post__in` does.
+pub(crate) fn sampled(query: &PostQuery, ids: Vec<u64>) -> PostQuery {
+    let wanted = match &query.include {
+        Some(limit) => ids.into_iter().filter(|id| limit.contains(id)).collect(),
+        None => ids,
+    };
+    PostQuery {
+        include: Some(wanted),
+        limit: u32::try_from(SAMPLE).unwrap_or(50),
+        ..query.clone()
+    }
+}
+
+/// The IDs a pool keeps: a pool short of the most it holds that has no
+/// eligible post is kept empty, as the archive having none.
+pub(crate) fn kept(pool: Vec<u64>, found: bool) -> Vec<u64> {
+    if !found && pool.len() < usize::try_from(POOL).unwrap_or(1000) {
+        Vec::new()
+    } else {
+        pool
+    }
 }
 
 /// `wp_get_random_content_sample_ids()`: every post ID up to `max` when
