@@ -35,6 +35,15 @@ pub struct PostParts {
     pub page_uri: String,
 }
 
+/// `_wp_filter_taxonomy_base()`, which `get_option()` runs over
+/// `category_base` and `tag_base`: a leading `/index.php/` and the slashes
+/// at both ends gone.
+fn filter_taxonomy_base(base: &str) -> &str {
+    base.strip_prefix("/index.php/")
+        .unwrap_or(base)
+        .trim_matches('/')
+}
+
 impl Permalinks {
     /// From the `permalink_structure`, `category_base` and `tag_base`
     /// options.
@@ -113,21 +122,21 @@ impl Permalinks {
         format!("{}{date}{endian}", self.front())
     }
 
-    /// The category taxonomy's rewrite slug.
+    /// The category taxonomy's rewrite slug, as `get_option()` answers
+    /// `category_base`.
     pub fn category_slug(&self) -> &str {
-        if self.category_base.is_empty() {
-            "category"
-        } else {
-            &self.category_base
+        match filter_taxonomy_base(&self.category_base) {
+            "" => "category",
+            base => base,
         }
     }
 
-    /// The tag taxonomy's rewrite slug.
+    /// The tag taxonomy's rewrite slug, as `get_option()` answers
+    /// `tag_base`.
     pub fn tag_slug(&self) -> &str {
-        if self.tag_base.is_empty() {
-            "tag"
-        } else {
-            &self.tag_base
+        match filter_taxonomy_base(&self.tag_base) {
+            "" => "tag",
+            base => base,
         }
     }
 

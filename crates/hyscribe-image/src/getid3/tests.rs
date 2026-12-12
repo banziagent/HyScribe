@@ -74,7 +74,7 @@ fn matches_getid3() {
 
 /// The QuickTime and MP4 files left, each for a reason of the ADR 0020
 /// amendment.
-const LEFT_MOVIES: [&str; 52] = [
+const LEFT_MOVIES: [&str; 51] = [
     "cmov-bomb.mov",
     "codec-short-entry.mp4",
     "codec-short-zero-vendor.mp4",
@@ -116,7 +116,6 @@ const LEFT_MOVIES: [&str; 52] = [
     "other-id32.mp4",
     "other-iods-overclaim.mp4",
     "other-mk.mp4",
-    "other-small.mp4",
     "other-tagged.mp4",
     "other-thumbnail.mov",
     "other-tref.mov",
@@ -130,7 +129,7 @@ const LEFT_MOVIES: [&str; 52] = [
 ];
 
 /// How many golden files are read.
-const READ: usize = 738;
+const READ: usize = 801;
 
 /// A WAVE file of `size` bytes of 8 bit mono samples.
 fn wave(size: usize) -> Vec<u8> {
