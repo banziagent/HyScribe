@@ -544,20 +544,15 @@ fn revision_properties(kind: Kind) -> Vec<(&'static str, &'static [&'static str]
     REVISION.iter().filter_map(take).collect()
 }
 
-/// `WP_REST_Post_Meta_Fields::get_value()` of a revision with the meta
-/// its parent's type registers.
+/// `WP_REST_Revision_Meta_Fields::get_value()` (7.2): the meta keys
+/// `wp_post_revision_meta_keys()` names, which core registers for the
+/// `footnotes` of posts, pages and synced patterns alone.
 fn meta(context: &Context, kind: Kind, id: u64) -> Value {
-    let value = |key| text(context.site.post_meta(id, key).unwrap_or_default());
     match kind {
-        Kind::Block => {
-            // A status its enum does not take is null.
-            let status = crate::posts::prepare::sync_status(context, id);
-            object([
-                ("wp_pattern_sync_status", status.map_or(Value::Null, text)),
-                ("footnotes", value("footnotes")),
-            ])
-        }
-        Kind::Post | Kind::Page => object([("footnotes", value("footnotes"))]),
+        Kind::Post | Kind::Page | Kind::Block => object([(
+            "footnotes",
+            text(context.site.post_meta(id, "footnotes").unwrap_or_default()),
+        )]),
         _ => Value::Array(Vec::new()),
     }
 }

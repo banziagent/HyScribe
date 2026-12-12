@@ -1,0 +1,2599 @@
+diff --git a/crates/hyscribe-admin/src/admin_bar.rs b/crates/hyscribe-admin/src/admin_bar.rs
+index d3b836165..15d73402f 100644
+--- a/crates/hyscribe-admin/src/admin_bar.rs
++++ b/crates/hyscribe-admin/src/admin_bar.rs
+@@ -21,6 +21,9 @@ pub struct Browser<'a> {
+     pub user_agent: &'a [u8],
+     /// `Sec-CH-UA-Mobile`, if sent.
+     pub mobile_hint: Option<&'a [u8]>,
++    /// The page is answered with the `Document-Isolation-Policy` header
++    /// (`wp_is_cross_origin_isolated_request()`).
++    pub isolated: bool,
+ }
+ 
+ impl Browser<'_> {
+diff --git a/crates/hyscribe-admin/src/editor/page.rs b/crates/hyscribe-admin/src/editor/page.rs
+index 66c4bc1a9..8482d1e78 100644
+--- a/crates/hyscribe-admin/src/editor/page.rs
++++ b/crates/hyscribe-admin/src/editor/page.rs
+@@ -281,12 +281,17 @@ pub fn editor_page(
+         for (handle, script) in &after {
+             assets.add_inline_script(handle, "after", script);
+         }
++        if request.browser.isolated {
++            let script = crate::media::upload_pipeline_script(site, true);
++            assets.add_inline_script("media-upload-pipeline", "before", &script);
++        }
+     };
+     let modules = ["@wordpress/latex-to-mathml/loader".to_string()];
+     let rich = form::rich_editing(site, request.browser);
+     let editor = if rich { RICH_EDITOR } else { DEFAULT_EDITOR };
+     let editor = editor.replace("%site_url%", &site_url);
+     let footer = format!("{editor}{}", crate::comments::link_dialog(site));
++    let scripts = crate::media::with_frame_upload(request.browser, &form::SCRIPTS);
+     let extras = Extras {
+         body_class: " is-fullscreen-mode",
+         block_editor: true,
+@@ -331,7 +336,7 @@ pub fn editor_page(
+         sidebar: "",
+         screen_options: "",
+         styles: &form::STYLES,
+-        scripts: &form::SCRIPTS,
++        scripts: &scripts,
+         late_scripts: &[],
+         script_data: &script_data,
+         script_after: &[],
+diff --git a/crates/hyscribe-admin/src/editor/settings.rs b/crates/hyscribe-admin/src/editor/settings.rs
+index 8b18f0289..8099394d1 100644
+--- a/crates/hyscribe-admin/src/editor/settings.rs
++++ b/crates/hyscribe-admin/src/editor/settings.rs
+@@ -45,7 +45,7 @@ fn list(items: impl IntoIterator<Item = Value>) -> Value {
+ }
+ 
+ /// `get_allowed_mime_types()`: htm, html and js only with `unfiltered_html`.
+-fn allowed_mime_types(unfiltered: bool) -> Value {
++pub(crate) fn allowed_mime_types(unfiltered: bool) -> Value {
+     static TYPES: OnceLock<Value> = OnceLock::new();
+     let types = TYPES.get_or_init(|| json_decode(MIME_TYPES).unwrap_or_default());
+     let added = |key: &Key| match key.to_php_string().as_slice() {
+diff --git a/crates/hyscribe-admin/src/isolation.rs b/crates/hyscribe-admin/src/isolation.rs
+new file mode 100644
+index 000000000..fe0a9a373
+--- /dev/null
++++ b/crates/hyscribe-admin/src/isolation.rs
+@@ -0,0 +1,104 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++
++//! `wp_set_up_cross_origin_isolation()` and
++//! `wp_send_document_isolation_policy_header()` (WordPress 7.2,
++//! `wp-includes/media.php`): the screens that upload media in the browser
++//! answer with `Document-Isolation-Policy: isolate-and-credentialless` to a
++//! Chromium 137 or later, which makes the page cross-origin isolated for
++//! its `SharedArrayBuffer`. A page that is isolated by mistake breaks the
++//! same-origin frames and cross-origin subresources it relies on, so each
++//! guard of the PHP function is kept: nothing is sent unless the user may
++//! upload files, and not for a screen another editor takes over.
++
++use hyscribe_phpser::{Value, parse_str};
++
++use crate::page::{chromium_version, localhost};
++
++/// The header's name, in the lower case HTTP/2 sends.
++pub const HEADER: &str = "document-isolation-policy";
++
++/// The header's value.
++pub const VALUE: &str = "isolate-and-credentialless";
++
++/// A screen that may be isolated.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Screen {
++    /// `media-new.php`, Add New Media File (screen `media`).
++    MediaNew,
++    /// `upload.php`; isolated in grid mode only (`grid`).
++    Library {
++        /// Whether the library shows its grid.
++        grid: bool,
++    },
++    /// `post.php` and `post-new.php` of a post type the block editor edits.
++    Editor,
++    /// `site-editor.php`.
++    SiteEditor {
++        /// `wp_is_block_theme()`.
++        block_theme: bool,
++    },
++}
++
++/// What a request gives to [`sends_header`].
++#[derive(Debug, Clone, Copy)]
++pub struct Request<'a> {
++    /// `wp_is_client_side_media_processing_enabled()`.
++    pub client_side_media: bool,
++    /// The `User-Agent` header.
++    pub user_agent: &'a [u8],
++    /// `current_user_can( 'upload_files' )`.
++    pub can_upload: bool,
++    /// The query string, `$_GET`.
++    pub query: &'a str,
++}
++
++/// `wp_is_client_side_media_processing_enabled()` before its filter: a
++/// secure site, or a host that is `localhost` or under it.
++#[must_use]
++pub fn client_side_media(secure_site: bool, origin: &str) -> bool {
++    secure_site || localhost(origin)
++}
++
++/// `wp_is_document_isolation_policy_supported()`: Chromium 137 or later.
++#[must_use]
++pub fn supported(user_agent: &[u8]) -> bool {
++    chromium_version(user_agent).is_some_and(|version| version >= 137)
++}
++
++/// Whether `screen` answers with the header: `wp_set_up_cross_origin_isolation()`
++/// then `wp_send_document_isolation_policy_header()`.
++#[must_use]
++pub fn sends_header(screen: Screen, request: &Request<'_>) -> bool {
++    if !request.client_side_media {
++        return false;
++    }
++    let get = parse_str(request.query.as_bytes());
++    let media = matches!(
++        screen,
++        Screen::MediaNew | Screen::Library { grid: true }
++    );
++    match screen {
++        Screen::MediaNew | Screen::Library { grid: true } | Screen::Editor => {}
++        Screen::Library { grid: false } => return false,
++        // The classic theme's home route shows the site in a frame whose
++        // document the editor must reach.
++        Screen::SiteEditor { block_theme } => {
++            let path = get.get_str("p");
++            if !block_theme && path.is_none_or(|path| path == &Value::String(b"/".to_vec())) {
++                return false;
++            }
++        }
++    }
++    // A page builder that takes over the block editor sets another action.
++    if !media
++        && get
++            .get_str("action")
++            .is_some_and(|action| action != &Value::String(b"edit".to_vec()))
++    {
++        return false;
++    }
++    request.can_upload && supported(request.user_agent)
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/crates/hyscribe-admin/src/lib.rs b/crates/hyscribe-admin/src/lib.rs
+index f5e87d856..0c968ec10 100644
+--- a/crates/hyscribe-admin/src/lib.rs
++++ b/crates/hyscribe-admin/src/lib.rs
+@@ -14,6 +14,7 @@ pub mod die;
+ pub mod editor;
+ pub mod extension_page;
+ pub mod icons;
++pub mod isolation;
+ pub mod list_table;
+ pub mod login;
+ mod look;
+diff --git a/crates/hyscribe-admin/src/media.rs b/crates/hyscribe-admin/src/media.rs
+index b1d1d7a57..239ad32fd 100644
+--- a/crates/hyscribe-admin/src/media.rs
++++ b/crates/hyscribe-admin/src/media.rs
+@@ -4,6 +4,8 @@
+ //! modes, Add New Media, `media-new.php`, and an attachment's edit screen;
+ //! with the media library `wp_enqueue_media()` brings to a screen.
+ 
++use hyscribe_image::subsizes::{Crop, wp_get_registered_image_subsizes};
++use hyscribe_model::hooks::apply_filters;
+ use hyscribe_phpser::{Key, Value};
+ use hyscribe_render::date::MONTHS;
+ 
+@@ -11,6 +13,7 @@ use crate::admin_bar::{BarSite, Browser};
+ use crate::assets::{cookie_path, registered_script_data};
+ use crate::list_table::fill;
+ use crate::page::{esc_js, json, object, text};
++use crate::editor::settings::allowed_mime_types;
+ use crate::posts::PostsSite;
+ 
+ pub(crate) mod attachment;
+@@ -21,7 +24,7 @@ mod upload_new;
+ 
+ pub use attachment::{AttachmentArgs, AttachmentSite, attachment_edit, human_readable_duration};
+ pub use image::{icon_name, site_icon_url};
+-pub use library::{LibraryArgs, upload};
++pub use library::{LibraryArgs, library_mode, upload};
+ pub use query::{attachments_query, posts_per_page};
+ pub use upload_new::{NewArgs, media_new};
+ 
+@@ -242,6 +245,65 @@ fn media_views(site: &dyn PostsSite, post: Option<(u64, Value)>) -> String {
+     )
+ }
+ 
++/// The script `_wp_enqueue_media_upload_pipeline_script()` adds before
++/// `media-upload-pipeline`: `wp_get_media_library_upload_settings()` and
++/// whether the screen is a block editor.
++pub(crate) fn upload_pipeline_script(site: &dyn PostsSite, block_editor: bool) -> String {
++    let sizes = wp_get_registered_image_subsizes(&|name| site.option(name).unwrap_or_default());
++    let sizes = sizes.into_iter().map(|size| {
++        let crop = match size.crop {
++            Crop::No => Value::Bool(false),
++            Crop::At(x, y) if x == "center" && y == "center" => Value::Bool(true),
++            Crop::At(x, y) => Value::Array(vec![(Key::Int(0), text(&x)), (Key::Int(1), text(&y))]),
++        };
++        let entry = object(vec![
++            ("width", Value::Int(size.width.into())),
++            ("height", Value::Int(size.height.into())),
++            ("crop", crop),
++        ]);
++        (Key::String(size.name.into_bytes()), entry)
++    });
++    let zero = Value::Array(vec![(Key::Int(0), Value::Int(0)), (Key::Int(1), Value::Int(0))]);
++    let threshold = apply_filters("big_image_size_threshold", 2560i64, &[&zero, &String::new(), &0i64]);
++    let depth = apply_filters("image_max_bit_depth", 16i64, &[&16i64]);
++    let settings = object(vec![
++        ("maxUploadFileSize", Value::Int(max_upload(site).max(0))),
++        (
++            "allowedMimeTypes",
++            allowed_mime_types(site.can("unfiltered_html")),
++        ),
++        ("allImageSizes", Value::Array(sizes.collect())),
++        ("bigImageSizeThreshold", Value::Int(threshold.max(0))),
++        (
++            "imageStripMeta",
++            Value::Bool(apply_filters("image_strip_meta", true, &[])),
++        ),
++        ("imageMaxBitDepth", Value::Int(depth.max(0))),
++        (
++            "generateAnimatedImageSubsizes",
++            Value::Bool(apply_filters("wp_generate_animated_image_subsizes", true, &[])),
++        ),
++        ("isBlockEditor", Value::Bool(block_editor)),
++    ]);
++    format!(
++        "( ( settings ) => {{\n\twindow._wpMediaUploadPipelineSettings = settings;\n}} )( {} );",
++        json(&settings)
++    )
++}
++
++/// `scripts` with the script `wp_enqueue_media_frame_upload()` adds after
++/// `media-editor`, on a page answered with the isolation header.
++pub(crate) fn with_frame_upload(browser: &Browser, scripts: &[&'static str]) -> Vec<&'static str> {
++    let mut out = Vec::with_capacity(scripts.len() + 1);
++    for script in scripts {
++        out.push(*script);
++        if browser.isolated && *script == "media-editor" {
++            out.push("media-frame-upload");
++        }
++    }
++    out
++}
++
+ /// The scripts `wp_enqueue_media()` adds, in its order.
+ pub(crate) const MEDIA_SCRIPTS: [&str; 4] =
+     ["media-editor", "media-audiovideo", "mce-view", "image-edit"];
+diff --git a/crates/hyscribe-admin/src/media/library.rs b/crates/hyscribe-admin/src/media/library.rs
+index eb7900144..2fd9a68df 100644
+--- a/crates/hyscribe-admin/src/media/library.rs
++++ b/crates/hyscribe-admin/src/media/library.rs
+@@ -981,7 +981,7 @@ fn grid(
+         "media-grid",
+         format!("var _wpMediaGridSettings = {{\"adminUrl\":{admin},\"queryVars\":{vars}}};"),
+     ));
+-    let mut scripts = MEDIA_SCRIPTS.to_vec();
++    let mut scripts = super::with_frame_upload(request.browser, &MEDIA_SCRIPTS);
+     scripts.extend(["media-grid", "media"]);
+     let page = Page {
+         screen: Screen {
+@@ -1011,7 +1011,23 @@ fn grid(
+         origin: request.origin,
+         view: None,
+     };
+-    page_answer(site, &page, request)
++    let pipeline = request
++        .browser
++        .isolated
++        .then(|| super::upload_pipeline_script(site, false));
++    let more = |assets: &mut crate::assets::Assets| {
++        if let Some(script) = &pipeline {
++            assets.add_inline_script("media-upload-pipeline", "before", script);
++        }
++    };
++    let extras = crate::page::Extras {
++        assets: Some(&more),
++        ..crate::page::Extras::default()
++    };
++    crate::page::admin_page_with(site, &page, request.browser, &extras).map_or(
++        Answer::Denied("Sorry, you are not allowed to access this page."),
++        Answer::Page,
++    )
+ }
+ 
+ fn page_answer(site: &dyn MediaSite, page: &Page, request: &Request) -> Answer {
+@@ -1206,6 +1222,18 @@ fn list(
+     Some(list_page(site, request, &canonical, &content, &options))
+ }
+ 
++/// The mode `upload.php` shows: the one asked for, else the user's saved one,
++/// else `grid`. A saved value other than `grid` or `list` is not `grid`, so
++/// it shows the list (`wp_get_media_library_mode()` answers `list` for it).
++pub fn library_mode(site: &dyn MediaSite, args: &LibraryArgs) -> String {
++    let stored = site.user_option("media_library_mode").unwrap_or_default();
++    match args.get("mode") {
++        Some(mode @ ("grid" | "list")) => mode.to_string(),
++        _ if !Value::String(stored.clone()).is_empty() => crate::text(&stored),
++        _ => "grid".into(),
++    }
++}
++
+ /// `upload.php` for `args`; `None` for an action or an argument not
+ /// ported.
+ pub fn upload(site: &dyn MediaSite, args: &LibraryArgs, request: &Request) -> Option<Answer> {
+@@ -1216,13 +1244,7 @@ pub fn upload(site: &dyn MediaSite, args: &LibraryArgs, request: &Request) -> Op
+         ));
+     }
+     let (notice, removed) = notice(site, args);
+-    let stored = site.user_option("media_library_mode").unwrap_or_default();
+-    let mode = match args.get("mode") {
+-        Some(mode @ ("grid" | "list")) => mode.to_string(),
+-        _ if !Value::String(stored.clone()).is_empty() => crate::text(&stored),
+-        _ => "grid".into(),
+-    };
+-    if mode == "grid" {
++    if library_mode(site, args) == "grid" {
+         return Some(grid(site, args, request, &notice, &removed));
+     }
+     if args
+diff --git a/crates/hyscribe-admin/src/media/upload_new.rs b/crates/hyscribe-admin/src/media/upload_new.rs
+index fdeadb21a..18a1f347f 100644
+--- a/crates/hyscribe-admin/src/media/upload_new.rs
++++ b/crates/hyscribe-admin/src/media/upload_new.rs
+@@ -11,7 +11,9 @@ use crate::admin_bar::BarSite;
+ use crate::list_table::fill;
+ use crate::menu::Screen;
+ use crate::page::user_setting;
+-use crate::page::{HelpTab, Page, Request, admin_page, json, object, query_strings, text};
++use crate::page::{
++    Extras, HelpTab, Page, Request, admin_page_with, json, object, query_strings, text,
++};
+ use crate::posts::Answer;
+ 
+ const CONTENT: &str = include_str!("new.html");
+@@ -161,7 +163,11 @@ pub fn media_new(site: &dyn MediaSite, args: &NewArgs, request: &Request) -> Ans
+         sidebar: SIDEBAR,
+         screen_options: "",
+         styles: &[],
+-        scripts: &["plupload-handlers"],
++        scripts: if request.browser.isolated {
++            &["plupload-handlers", "media-new-upload"]
++        } else {
++            &["plupload-handlers"]
++        },
+         late_scripts: &[],
+         script_data: &[],
+         script_after: &[],
+@@ -174,7 +180,20 @@ pub fn media_new(site: &dyn MediaSite, args: &NewArgs, request: &Request) -> Ans
+         origin: request.origin,
+         view: None,
+     };
+-    admin_page(site, &page, request.browser).map_or(
++    let pipeline = request
++        .browser
++        .isolated
++        .then(|| super::upload_pipeline_script(site, false));
++    let more = |assets: &mut crate::assets::Assets| {
++        if let Some(script) = &pipeline {
++            assets.add_inline_script("media-upload-pipeline", "before", script);
++        }
++    };
++    let extras = Extras {
++        assets: Some(&more),
++        ..Extras::default()
++    };
++    admin_page_with(site, &page, request.browser, &extras).map_or(
+         Answer::Denied("Sorry, you are not allowed to access this page."),
+         Answer::Page,
+     )
+diff --git a/crates/hyscribe-admin/src/page.rs b/crates/hyscribe-admin/src/page.rs
+index 6f72244e8..da3d8c1a1 100644
+--- a/crates/hyscribe-admin/src/page.rs
++++ b/crates/hyscribe-admin/src/page.rs
+@@ -22,10 +22,11 @@ use crate::look::{bar_style, editor_icon_style, mark_icon, porting_mailto, welco
+ use crate::menu::{Look, Screen, admin_menu, clean_links, commands};
+ 
+ /// `wp_removable_query_args()`: what the canonical admin URL leaves out.
+-pub const REMOVABLE: [&[u8]; 28] = [
++pub const REMOVABLE: [&[u8]; 29] = [
+     b"activate",
+     b"activated",
+     b"admin_email_remind_later",
++    b"admin_email_updated",
+     b"approved",
+     b"core-major-auto-updates-saved",
+     b"deactivate",
+@@ -164,7 +165,7 @@ pub(crate) fn meta_box_reordering(site: &dyn PageSite) -> bool {
+ 
+ /// Whether the site's active theme is one of the embedded block themes, and
+ /// not one it does not have, which is classic.
+-pub(crate) fn has_block_theme(site: &dyn PageSite) -> bool {
++pub fn has_block_theme(site: &dyn PageSite) -> bool {
+     site.stylesheet() == site.active_theme().slug()
+ }
+ 
+@@ -683,9 +684,9 @@ fn enqueue(
+     let secure_site = Urls::site_url(site).starts_with("https://");
+     // `wp_set_client_side_media_processing_flag()`, `admin_init`'s: in a
+     // secure context, and under isolation for Chromium 137 and later.
+-    if secure_site || localhost(page.origin) {
++    if crate::isolation::client_side_media(page.origin.starts_with("https://"), page.origin) {
+         let mut flags = vec!["window.__clientSideMediaProcessing = true;".to_string()];
+-        if chromium_version(browser.user_agent).is_some_and(|version| version >= 137) {
++        if crate::isolation::supported(browser.user_agent) {
+             flags.push("window.__documentIsolationPolicy = true;".into());
+         }
+         assets.set_script_data("wp-block-editor", "before", list(flags));
+@@ -762,7 +763,7 @@ fn enqueue(
+ }
+ 
+ /// The host of `origin` is `localhost` or under it, a secure context.
+-fn localhost(origin: &str) -> bool {
++pub(crate) fn localhost(origin: &str) -> bool {
+     let host = origin.rsplit("//").next().unwrap_or_default();
+     let host = host.to_ascii_lowercase();
+     // `strtok( $host, ':' )` skips the separators before its token.
+diff --git a/crates/hyscribe-admin/src/settings/general.rs b/crates/hyscribe-admin/src/settings/general.rs
+index ac33a5f30..f7b6da4ca 100644
+--- a/crates/hyscribe-admin/src/settings/general.rs
++++ b/crates/hyscribe-admin/src/settings/general.rs
+@@ -4,7 +4,7 @@
+ //! brings for the Site Icon.
+ 
+ use hyscribe_kses::{esc_attr, esc_html};
+-use hyscribe_phpser::{Value, is_empty_string};
++use hyscribe_phpser::{Value, is_empty_string, parse_str};
+ use hyscribe_render::date::{DAYS, Zone, format_unix, site_zone};
+ use hyscribe_render::formatting::{convert_chars, wptexturize};
+ 
+@@ -28,6 +28,22 @@ const HELP: [HelpTab; 1] = [HelpTab {
+     content: "<p>The fields on this screen determine some of the basics of your site setup.</p><p>Most themes show the site title at the top of every page, in the title bar of the browser, and as the identifying name for syndicated feeds. Many themes also show the tagline.</p><p>Two terms you will want to know are the HyScribe URL and the site URL. The HyScribe URL is where the core HyScribe installation files are, and the site URL is the address a visitor uses in the browser to go to your site.</p><p>Though the terms refer to two different concepts, in practice, they can be the same address or different. For example, you can have the core HyScribe installation files in the root directory (<code>https://example.com</code>), in which case the two URLs would be the same. Or the <a href=\"https://developer.wordpress.org/advanced-administration/server/wordpress-in-directory/\">HyScribe files can be in a subdirectory</a> (<code>https://example.com/wordpress</code>). In that case, the HyScribe URL and the site URL would be different.</p><p>Both HyScribe URL and site URL can start with either <code>http://</code> or <code>https://</code>. A URL starting with <code>https://</code> requires an SSL certificate, so be sure that you have one before changing to <code>https://</code>. With <code>https://</code>, a padlock will appear next to the address in the browser address bar. Both <code>https://</code> and the padlock signal that your site meets some basic security requirements, which can build trust with your visitors and with search engines.</p><p>If you want site visitors to be able to register themselves, check the membership box. If you want the site administrator to register every new user, leave the box unchecked. In either case, you can set a default user role for all new users.</p><p>You can set the language, and HyScribe will automatically download and install the translation files (available if your filesystem is writable).</p><p>UTC means Coordinated Universal Time.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>",
+ }];
+ 
++/// The success notice of a confirmed change of the admin email, which the
++/// confirmation link's redirect asks for with `admin_email_updated`.
++fn updated(request: &Request) -> String {
++    let query = request.uri.split_once('?').map_or("", |(_, query)| query);
++    if parse_str(query.as_bytes()).get_str("admin_email_updated").is_none() {
++        return String::new();
++    }
++    wp_admin_notice(
++        "<strong>Administration email updated.</strong>",
++        "message",
++        "notice-success is-dismissible",
++        true,
++        "",
++    )
++}
++
+ /// The notices of a pending change of the admin email, with a link to
+ /// cancel it: the one under the heading and the one under the field; none
+ /// without a change, or with one to the current address.
+@@ -249,7 +265,7 @@ pub fn general(site: &dyn SettingsSite, request: &Request) -> Option<Answer> {
+         ("home_class", home_class),
+         ("home_description", home_description),
+         ("admin_email", form_option(site, "admin_email")),
+-        ("pending_top", pending.0),
++        ("pending_top", format!("{}{}", updated(request), pending.0)),
+         ("pending", pending.1),
+         ("register", checks(site, "users_can_register", "1").into()),
+         ("roles", roles(site)),
+diff --git a/crates/hyscribe-http/src/admin.rs b/crates/hyscribe-http/src/admin.rs
+index 45874e842..118190886 100644
+--- a/crates/hyscribe-http/src/admin.rs
++++ b/crates/hyscribe-http/src/admin.rs
+@@ -1695,14 +1695,30 @@ fn screen(
+     }
+     let canonical =
+         String::from_utf8_lossy(&remove_query_arg(&REMOVABLE, url.as_bytes())).into_owned();
++    let raw = String::from_utf8_lossy(&stripslashes(request_uri.as_bytes())).into_owned();
++    let query = raw.split_once('?').map_or("", |(_, query)| query);
++    // `wp_set_up_cross_origin_isolation()`, on the screen's `load-` action.
++    let isolated = isolation_screen(admin, screen, query).filter(|isolated| {
++        // `is_ssl()`: the request's own scheme.
++        let secure = origin.starts_with("https://");
++        let request = hyscribe_admin::isolation::Request {
++            client_side_media: hyscribe_admin::isolation::client_side_media(secure, origin),
++            user_agent: browser.user_agent,
++            can_upload: admin.can("upload_files"),
++            query,
++        };
++        hyscribe_admin::isolation::sends_header(*isolated, &request)
++    });
++    let browser = &Browser {
++        isolated: isolated.is_some(),
++        ..*browser
++    };
+     let request = Request {
+         canonical: &canonical,
+         origin,
+         uri: request_uri,
+         browser,
+     };
+-    let raw = String::from_utf8_lossy(&stripslashes(request_uri.as_bytes())).into_owned();
+-    let query = raw.split_once('?').map_or("", |(_, query)| query);
+     if let Some(response) = extension_screen(admin, screen, query, &request) {
+         return Some(response);
+     }
+@@ -1903,7 +1919,58 @@ fn screen(
+         }
+         _ => return None,
+     };
+-    Some(served(admin, answer))
++    let mut response = served(admin, answer);
++    if isolated.is_some() {
++        response.headers_mut().insert(
++            header::HeaderName::from_static(hyscribe_admin::isolation::HEADER),
++            HeaderValue::from_static(hyscribe_admin::isolation::VALUE),
++        );
++    }
++    Some(response)
++}
++
++/// The screen of the three that WordPress 7.2 may isolate, if `screen` is
++/// one (`wp_set_up_cross_origin_isolation()`).
++fn isolation_screen(
++    admin: &Admin,
++    screen: &str,
++    query: &str,
++) -> Option<hyscribe_admin::isolation::Screen> {
++    use hyscribe_admin::isolation::Screen;
++    match screen {
++        "media-new" => Some(Screen::MediaNew),
++        // Where the block editor edits the post: its screen is the editor's
++        // from the load action on.
++        "post" | "post-new" => {
++            let get = hyscribe_phpser::parse_str(query.as_bytes());
++            let post_type = if screen == "post" {
++                let id = get.get_str("post").map_or(0, Value::to_int);
++                u64::try_from(id)
++                    .ok()
++                    .and_then(|id| admin.full_post(id))
++                    .map(|post| post.post_type)
++            } else {
++                Some(match get.get_str("post_type") {
++                    Some(Value::String(kind)) => String::from_utf8_lossy(kind).into_owned(),
++                    _ => "post".into(),
++                })
++            };
++            post_type
++                .filter(|kind| kind == "post" || kind == "page")
++                .map(|_| Screen::Editor)
++        }
++        "upload" => {
++            let args = LibraryArgs::parse(query)?;
++            let grid = hyscribe_admin::media::library_mode(admin, &args) == "grid";
++            Some(Screen::Library { grid })
++        }
++        // `admin.php` turns away a user the menu does not let in before the
++        // screen's `load-` action runs.
++        "site-editor" if admin.can("edit_theme_options") => Some(Screen::SiteEditor {
++            block_theme: hyscribe_admin::page::has_block_theme(admin),
++        }),
++        _ => None,
++    }
+ }
+ 
+ /// The response that serves a screen's answer.
+@@ -2305,6 +2372,7 @@ fn answer(site: &Site, asking: &Asking, now: i64, handle: Handle) -> Response {
+                 let browser = Browser {
+                     user_agent: header("user-agent").unwrap_or_default(),
+                     mobile_hint: header("sec-ch-ua-mobile"),
++                    isolated: false,
+                 };
+                 let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+                 let url = text(&[scheme, &here].concat());
+diff --git a/crates/hyscribe-http/src/admin/saves/options.rs b/crates/hyscribe-http/src/admin/saves/options.rs
+index 2ac851d24..4b34f6aef 100644
+--- a/crates/hyscribe-http/src/admin/saves/options.rs
++++ b/crates/hyscribe-http/src/admin/saves/options.rs
+@@ -441,7 +441,7 @@ pub(super) fn adminhash<'a>(
+                     .for_each(|mail| site.outbox().queue(mail));
+                 delete_option(write, "adminhash").await?;
+                 delete_option(write, "new_admin_email").await?;
+-                redirect = "options-general.php?updated=true";
++                redirect = "options-general.php?updated=true&admin_email_updated=true";
+             }
+         }
+         Ok(Answer::Redirect(admin_url(write, redirect).await?))
+diff --git a/crates/hyscribe-http/src/admin/toolbar.rs b/crates/hyscribe-http/src/admin/toolbar.rs
+index 96dabc4c1..9567e6f3a 100644
+--- a/crates/hyscribe-http/src/admin/toolbar.rs
++++ b/crates/hyscribe-http/src/admin/toolbar.rs
+@@ -69,6 +69,7 @@ fn on_page(
+     let browser = Browser {
+         user_agent,
+         mobile_hint: mobile_hint.as_deref(),
++        isolated: false,
+     };
+     let bar = front_bar(&admin, &browser, &page);
+     drop(admin);
+diff --git a/crates/hyscribe-http/src/canonical.rs b/crates/hyscribe-http/src/canonical.rs
+index b7bd4b954..423ad936b 100644
+--- a/crates/hyscribe-http/src/canonical.rs
++++ b/crates/hyscribe-http/src/canonical.rs
+@@ -7,8 +7,10 @@
+ use std::collections::HashMap;
+ use std::sync::Arc;
+ 
+-use axum::http::Uri;
++use axum::http::{StatusCode, Uri, header};
++use axum::response::IntoResponse as _;
+ use hyscribe_model::PostQuery;
++use hyscribe_model::hooks::apply_filters;
+ use hyscribe_phpser::{Value, add_query_values, parse_str, rawurlencode_deep, remove_query_arg};
+ use hyscribe_render::permalinks;
+ use hyscribe_render::site::{Archive, Taxonomy};
+@@ -229,7 +231,7 @@ pub(crate) async fn pretty(
+                 path = links.trailing(&path);
+             }
+             // `robots.txt` and sitemaps end without one.
+-            if ["robots", "sitemap", "sitemap-stylesheet"]
++            if ["robots", "sitemap"]
+                 .iter()
+                 .any(|name| {
+                     vars.get(*name)
+@@ -277,3 +279,60 @@ pub(crate) fn strip_index(path: &str) -> Option<String> {
+     let head = path.trim_end_matches('/').strip_suffix("/index.php")?;
+     Some(format!("{head}/"))
+ }
++
++/// `wp_redirect_admin_locations()`: under pretty permalinks, a 404 for a
++/// shorthand of the admin or the login (`/admin`, `/login`), or, as of
++/// WordPress 7.2, for `/.well-known/change-password`, goes there with a 302, at hs-admin's and hs-login's addresses.
++/// The well-known address is at the root of the origin, whatever the folder
++/// of the site, and goes to `wp_change_password_url`, the profile by default.
++pub(crate) fn admin_locations(site: &Site, original: &Uri, outcome: Outcome) -> Outcome {
++    let Outcome::Page(page) = &outcome else {
++        return outcome;
++    };
++    if !page.request.not_found || !site.permalinks().pretty() {
++        return outcome;
++    }
++    let requested = original.path_and_query().map_or("", |p| p.as_str());
++    let requested = requested.trim_end_matches(['/', '\\']);
++    let siteurl = site.option("siteurl");
++    let siteurl = siteurl.trim_end_matches('/');
++    let (home, folder) = (
++        permalinks::home_path(&site.home).trim_end_matches('/'),
++        permalinks::home_path(siteurl).trim_end_matches('/'),
++    );
++    let at = |base: &str, name: &str| format!("{base}/{name}");
++    let admins = [
++        at(home, "wp-admin"),
++        at(home, "dashboard"),
++        at(home, "admin"),
++        at(folder, "dashboard"),
++        at(folder, "admin"),
++    ];
++    let logins = [
++        at(home, "wp-login.php"),
++        at(home, "login.php"),
++        at(home, "login"),
++        at(folder, "login"),
++    ];
++    let location = if admins.iter().any(|admin| admin == requested) {
++        format!("{siteurl}/hs-admin/")
++    } else if logins.iter().any(|login| login == requested) {
++        format!("{siteurl}/hs-login")
++    } else if requested == "/.well-known/change-password" {
++        let profile = format!("{siteurl}/hs-admin/profile").into_bytes();
++        let url = apply_filters("wp_change_password_url", profile, &[]);
++        if hyscribe_phpser::is_empty_string(&url) {
++            return outcome;
++        }
++        crate::redirect::wp_safe_redirect(site, &url, &format!("{siteurl}/hs-admin/"))
++    } else {
++        return outcome;
++    };
++    Outcome::Answered(
++        (
++            StatusCode::FOUND,
++            [(header::LOCATION, crate::sent_location(&location))],
++        )
++            .into_response(),
++    )
++}
+diff --git a/crates/hyscribe-http/src/lib.rs b/crates/hyscribe-http/src/lib.rs
+index 50eb816d1..a6cea4fa6 100644
+--- a/crates/hyscribe-http/src/lib.rs
++++ b/crates/hyscribe-http/src/lib.rs
+@@ -1249,7 +1249,7 @@ enum Outcome {
+     /// The feed of the page's posts or of comments.
+     Feed(Box<Page>, feed::Feed),
+     Redirect(String),
+-    /// A sitemap or its stylesheet.
++    /// A sitemap.
+     Xml(Vec<u8>),
+     /// `robots.txt`.
+     Robots(Vec<u8>),
+@@ -1706,7 +1706,7 @@ async fn outcome(
+     } else {
+         match redirected(site, outcome, (10, i32::MAX), sent()) {
+             ControlFlow::Break(answered) => return Ok((answered, Vec::new())),
+-            ControlFlow::Continue(outcome) => outcome,
++            ControlFlow::Continue(outcome) => canonical::admin_locations(site, original, outcome),
+         }
+     };
+     let outcome = robots(site, query, sitemaps::serve(site, query, outcome).await?);
+diff --git a/crates/hyscribe-http/src/page_cache.rs b/crates/hyscribe-http/src/page_cache.rs
+index 0350f0e81..eddfacc1b 100644
+--- a/crates/hyscribe-http/src/page_cache.rs
++++ b/crates/hyscribe-http/src/page_cache.rs
+@@ -21,7 +21,7 @@ pub(crate) struct Cacheable;
+ 
+ /// The query vars that only select content; a request with any other
+ /// argument is never cached.
+-const QUERY_VARS: [&str; 27] = [
++const QUERY_VARS: [&str; 26] = [
+     "p",
+     "page_id",
+     "cat",
+@@ -48,7 +48,6 @@ const QUERY_VARS: [&str; 27] = [
+     "embed",
+     "sitemap",
+     "sitemap-subtype",
+-    "sitemap-stylesheet",
+ ];
+ 
+ /// The cookie name prefixes of logins (HyScribe's own and WordPress's), post
+diff --git a/crates/hyscribe-http/src/sitemaps.rs b/crates/hyscribe-http/src/sitemaps.rs
+index 087aa3772..8a0b45050 100644
+--- a/crates/hyscribe-http/src/sitemaps.rs
++++ b/crates/hyscribe-http/src/sitemaps.rs
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+-//! `WP_Sitemaps::render_sitemaps()` with its posts and taxonomies
++//! `WP_Sitemaps::render_sitemaps()` of WordPress 7.2, which has no
++//! stylesheets, with its posts and taxonomies
+ //! providers. The users provider is left out: it lists author archives,
+ //! which give away login names (docs/SECURITY_MODEL.md).
+ 
+@@ -26,7 +27,7 @@ const MAX_URLS: u32 = 2000;
+ const POST_TYPES: [&str; 2] = ["post", "page"];
+ const TAXONOMIES: [&str; 3] = ["category", "post_tag", "post_format"];
+ 
+-/// `outcome`, or the sitemap, stylesheet or 404 of the sitemap query vars,
++/// `outcome`, or the sitemap or 404 of the sitemap query vars,
+ /// which `render_sitemaps()` serves after redirect_canonical()'s redirects.
+ pub(crate) async fn serve(
+     site: &Arc<Site>,
+@@ -48,14 +49,12 @@ pub(crate) fn redirects(outcome: &Outcome) -> bool {
+     matches!(outcome, Outcome::Feed(_, feed) if feed.redirect.is_some())
+ }
+ 
+-/// Whether the query asks for a sitemap or its stylesheet, `0` being
+-/// none, as PHP takes it: its 404 is `send_404()`'s, with
+-/// `nocache_headers()`.
++/// Whether the query asks for a sitemap, `0` being none, as PHP takes it:
++/// its 404 is `send_404()`'s, with `nocache_headers()`.
+ pub(crate) fn asked(query: &HashMap<String, String>) -> bool {
+-    let var = |name: &str| query.get(name).map_or("", String::as_str);
+-    ["sitemap", "sitemap-stylesheet"]
+-        .iter()
+-        .any(|name| !is_empty_string(var(name).as_bytes()))
++    query
++        .get("sitemap")
++        .is_some_and(|name| !is_empty_string(name.as_bytes()))
+ }
+ 
+ /// `WP_Sitemaps::sitemaps_enabled()`: on for a site search engines may
+@@ -69,8 +68,7 @@ fn enabled(site: &Site) -> bool {
+     tokio::task::block_in_place(|| apply_filters("wp_sitemaps_enabled", public, &[]))
+ }
+ 
+-/// The sitemap, stylesheet or 404 of the sitemap query vars; `None`
+-/// without them.
++/// The sitemap or 404 of the sitemap query var; `None` without it.
+ async fn route(
+     site: &Arc<Site>,
+     query: &HashMap<String, String>,
+@@ -80,28 +78,15 @@ async fn route(
+         return Ok(None);
+     }
+     let missing = || Some(Outcome::Page(Box::new(not_found(site, false))));
+-    let (map, stylesheet) = (
+-        sanitize_text_field(var("sitemap")),
+-        sanitize_text_field(var("sitemap-stylesheet")),
+-    );
+-    let (map, stylesheet) = (map.as_str(), stylesheet.as_str());
+-    let none = |v: &str| is_empty_string(v.as_bytes());
+-    if none(map) && none(stylesheet) || !enabled(site) {
++    // Raw, as `render_sitemaps()` tests it, then sanitized: a name that
++    // does not survive is a 404.
++    let map = sanitize_text_field(var("sitemap"));
++    let map = map.as_str();
++    if is_empty_string(map.as_bytes()) || !enabled(site) {
+         return Ok(missing());
+     }
+-    if !none(stylesheet) {
+-        return Ok(sitemap::stylesheet(stylesheet)
+-            .map(|xsl| Outcome::Xml(xsl.as_bytes().to_vec()))
+-            .or_else(missing));
+-    }
+-    let home = site.home.as_bytes();
+-    let pretty = site.permalinks().pretty();
+     if map == "index" {
+-        return Ok(Some(Outcome::Xml(sitemap::index(
+-            home,
+-            pretty,
+-            &index(site).await?,
+-        ))));
++        return Ok(Some(Outcome::Xml(sitemap::index(&index(site).await?))));
+     }
+     let paged = absint(var("paged")).max(1);
+     let subtype = sanitize_text_field(var("sitemap-subtype"));
+@@ -114,7 +99,7 @@ async fn route(
+     Ok(if entries.is_empty() {
+         missing()
+     } else {
+-        Some(Outcome::Xml(sitemap::urlset(home, pretty, &entries)))
++        Some(Outcome::Xml(sitemap::urlset(&entries)))
+     })
+ }
+ 
+diff --git a/crates/hyscribe-image/src/upload.rs b/crates/hyscribe-image/src/upload.rs
+index 621b419ac..831dc9524 100644
+--- a/crates/hyscribe-image/src/upload.rs
++++ b/crates/hyscribe-image/src/upload.rs
+@@ -96,9 +96,14 @@ fn stands(kind: &str, real: &str) -> bool {
+     if nonspecific.contains(&real) {
+         ["application", "video", "audio"].contains(&major(kind).as_str())
+     } else if real.starts_with("video/") || real.starts_with("audio/") {
++        // WordPress 7.2 also lets MP3 (and audio only 3GPP) pass in an MP4
++        // or 3GPP container, which libmagic calls video.
+         major(real) == major(kind)
++            || (kind == "audio/mpeg" && ["video/mp4", "video/3gpp"].contains(&real))
+     } else {
+         match real {
++            // libmagic 5.47 calls TrueType `font/ttf`, older ones `font/sfnt`.
++            "font/ttf" | "font/sfnt" => one_of(&["font/ttf", "font/sfnt"]),
+             "text/plain" => one_of(&[
+                 "text/plain",
+                 "text/csv",
+diff --git a/crates/hyscribe-mail/src/comments.rs b/crates/hyscribe-mail/src/comments.rs
+index d1312943f..1011092ed 100644
+--- a/crates/hyscribe-mail/src/comments.rs
++++ b/crates/hyscribe-mail/src/comments.rs
+@@ -6,6 +6,7 @@
+ use crate::{Mail, Site, mail, wp_specialchars_decode};
+ use hyscribe_kses::url_host;
+ use hyscribe_phpser::is_empty_string;
++use hyscribe_render::formatting::is_email;
+ use hyscribe_render::number_format;
+ 
+ /// The comment a notice is about, as stored.
+@@ -58,13 +59,53 @@ pub struct PostAuthor<'a> {
+     pub can_edit_parent: bool,
+ }
+ 
++/// WordPress 7.2's `$isolate_header_value`: runs of CR and LF become one
++/// space and the ends are trimmed, so a comment's author fields cannot end the
++/// header or line they are placed in and add headers or lines of their own.
++fn isolate(value: &[u8]) -> Vec<u8> {
++    let mut out = Vec::with_capacity(value.len());
++    let mut in_break = false;
++    for &byte in value {
++        if byte == b'\r' || byte == b'\n' {
++            if !in_break {
++                out.push(b' ');
++            }
++            in_break = true;
++        } else {
++            out.push(byte);
++            in_break = false;
++        }
++    }
++    let is_pad = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
++    let start = out.iter().position(|byte| !is_pad(byte)).unwrap_or(out.len());
++    let end = out.iter().rposition(|byte| !is_pad(byte)).map_or(start, |end| end + 1);
++    out.get(start..end).unwrap_or_default().to_vec()
++}
++
++/// The comment with its author, address and URL isolated (see [`isolate`]).
++struct Isolated {
++    author: Vec<u8>,
++    email: Vec<u8>,
++    url: Vec<u8>,
++}
++
++impl Isolated {
++    fn of(comment: &Comment<'_>) -> Self {
++        Self {
++            author: isolate(comment.author),
++            email: isolate(comment.author_email),
++            url: isolate(comment.author_url),
++        }
++    }
++}
++
+ /// The line naming who wrote the comment: `Website` for a trackback or
+ /// pingback, `Author` otherwise.
+-fn author_line(comment: &Comment<'_>, label: &[u8]) -> Vec<u8> {
++fn author_line(comment: &Comment<'_>, author: &[u8], label: &[u8]) -> Vec<u8> {
+     [
+         label,
+         b": ",
+-        comment.author,
++        author,
+         b" (IP address: ",
+         comment.author_ip,
+         b", ",
+@@ -131,14 +172,15 @@ pub fn notify_postauthor(
+             && current_user != post.author
+             && author.can_read
+     })?;
++    let who = Isolated::of(comment);
+     let title = site.title();
+     let content = wp_specialchars_decode(comment.content, false);
+     let host = url_host(site.home).unwrap_or_default();
+     let host = host.strip_prefix(b"www.").unwrap_or(&host);
+-    let from = if comment.author.is_empty() {
++    let from = if who.author.is_empty() {
+         &title[..]
+     } else {
+-        comment.author
++        &who.author
+     };
+     let mut headers = [
+         &b"From: \""[..],
+@@ -148,9 +190,9 @@ pub fn notify_postauthor(
+         b">\nContent-Type: text/plain; charset=\"UTF-8\"\n",
+     ]
+     .concat();
+-    if !comment.author_email.is_empty() {
+-        let email = comment.author_email;
+-        let reply_to = if comment.author.is_empty() {
++    if is_email(&who.email) {
++        let email = &who.email[..];
++        let reply_to = if who.author.is_empty() {
+             [&b"Reply-To: "[..], email, b"\n"].concat()
+         } else {
+             [&b"Reply-To: \""[..], email, b"\" <", email, b">\n"].concat()
+@@ -165,9 +207,9 @@ pub fn notify_postauthor(
+             &b"New "[..],
+             kind,
+             &on_post,
+-            &author_line(comment, b"Website"),
++            &author_line(comment, &who.author, b"Website"),
+             b"URL: ",
+-            comment.author_url,
++            &who.url,
+             b"\r\nComment: \r\n",
+             &content,
+             b"\r\n\r\nYou can see all ",
+@@ -185,9 +227,9 @@ pub fn notify_postauthor(
+         let message = [
+             &b"New note"[..],
+             &on_post,
+-            &author_line(comment, b"Author"),
++            &author_line(comment, &who.author, b"Author"),
+             b"Email: ",
+-            comment.author_email,
++            &who.email,
+             b"\r\nNote: \r\n",
+             text,
+             b"\r\n\r\nYou can see all notes on this post here:\r\n",
+@@ -198,11 +240,11 @@ pub fn notify_postauthor(
+         let mut message = [
+             &b"New comment"[..],
+             &on_post,
+-            &author_line(comment, b"Author"),
++            &author_line(comment, &who.author, b"Author"),
+             b"Email: ",
+-            comment.author_email,
++            &who.email,
+             b"\r\nURL: ",
+-            comment.author_url,
++            &who.url,
+             b"\r\n",
+         ]
+         .concat();
+@@ -257,6 +299,7 @@ pub fn notify_moderator(
+     waiting: u64,
+     trash: bool,
+ ) -> Vec<Mail> {
++    let who = Isolated::of(comment);
+     let mut emails = vec![site.admin_email];
+     if let Some(author) = author.filter(|author| {
+         author.can_edit_comment
+@@ -281,9 +324,9 @@ pub fn notify_moderator(
+     if let Some((_, kind)) = kind {
+         message.extend(
+             [
+-                &author_line(comment, b"Website")[..],
++                &author_line(comment, &who.author, b"Website")[..],
+                 b"URL: ",
+-                comment.author_url,
++                &who.url,
+                 b"\r\n",
+                 kind,
+                 b" excerpt: \r\n",
+@@ -293,11 +336,11 @@ pub fn notify_moderator(
+     } else {
+         message.extend(
+             [
+-                &author_line(comment, b"Author")[..],
++                &author_line(comment, &who.author, b"Author")[..],
+                 b"Email: ",
+-                comment.author_email,
++                &who.email,
+                 b"\r\nURL: ",
+-                comment.author_url,
++                &who.url,
+                 b"\r\n",
+             ]
+             .concat(),
+@@ -351,3 +394,6 @@ pub fn notify_moderator(
+         .map(|email| mail(email, subject.clone(), message.clone()))
+         .collect()
+ }
++
++#[cfg(test)]
++mod tests;
+diff --git a/crates/hyscribe-mail/src/lib.rs b/crates/hyscribe-mail/src/lib.rs
+index cb75d6517..9335576ee 100644
+--- a/crates/hyscribe-mail/src/lib.rs
++++ b/crates/hyscribe-mail/src/lib.rs
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+-//! The emails WordPress 7.1.3 sends, each built as its function hands it to
++//! The emails WordPress 7.2 sends, each built as its function hands it to
+ //! `wp_mail()`: recipient, subject, body and headers, with every filter at
+ //! its default, in English, and [`Mailer`], the one `wp_mail()` that sends
+ //! them through the SMTP relay (ADR 0016). The caller reads the site, the
+@@ -23,6 +23,8 @@
+ //! - [`password_changed`], [`email_changed`]: `wp_update_user()` of Edit
+ //!   User and the profile (`saves/user_edit.rs`) and of the REST API's
+ //!   user updates (`rest/writes.rs`)
++//! - not sent yet: [`application_password_created`], for the REST API's
++//!   application password creation, which is not ported
+ //! - [`request_confirmed`]: the confirmation link of a personal data request
+ //!   (`login/reset.rs`)
+ //! - not sent yet: the personal data requests' [`user_request`],
+@@ -45,7 +47,7 @@ pub use hooks::{Hooks, NoHooks};
+ pub use mailer::{Mailer, Outgoing, Recipient};
+ pub use privacy::{Action, erasure_fulfilled, export_ready, request_confirmed, user_request};
+ pub use users::{
+-    User, admin_email_changed, email_change_request, email_changed, new_admin_email,
++    User, admin_email_changed, application_password_created, email_change_request, email_changed, new_admin_email,
+     new_user_to_admin, new_user_to_user, password_changed, password_reset_to_admin,
+     retrieve_password,
+ };
+diff --git a/crates/hyscribe-mail/src/users.rs b/crates/hyscribe-mail/src/users.rs
+index 3a8cbba6e..6309eee3e 100644
+--- a/crates/hyscribe-mail/src/users.rs
++++ b/crates/hyscribe-mail/src/users.rs
+@@ -7,6 +7,7 @@
+ use crate::{Mail, Site, fill, mail, subject, wp_specialchars_decode};
+ use hyscribe_kses::{esc_url, url_host};
+ use hyscribe_phpser::{addslashes, is_empty_string, rawurlencode};
++use hyscribe_render::formatting::is_email;
+ 
+ /// The user a message is about, as stored.
+ #[derive(Debug, Clone, Copy)]
+@@ -258,3 +259,46 @@ pub fn password_reset_to_admin(site: &Site<'_>, user: &User<'_>) -> Option<Mail>
+     let subject = wp_specialchars_decode(&subject(&site.title(), b"Password Changed"), false);
+     Some(mail(site.admin_email, subject, message))
+ }
++
++/// `wp_application_password_created_notification()` (WordPress 7.2): the
++/// notice to `user` that an application password named `name` was added to
++/// their account, in PHP's order of replacements, so a placeholder inside
++/// `display_name` or `name` is replaced by the placeholders after it.
++/// None for an address `is_email()` refuses or an empty `name`.
++pub fn application_password_created(
++    site: &Site<'_>,
++    user: &User<'_>,
++    display_name: &[u8],
++    name: &[u8],
++) -> Option<Mail> {
++    if !is_email(user.email) || is_empty_string(name) {
++        return None;
++    }
++    let title = site.title();
++    let message = fill(
++        b"Hi ###USERNAME###,\n\n\
++A new application password was added to your account on ###SITENAME###. This password allows access to your account via the REST API.\n\n\
++If you did not expect this, please contact the Site Administrator at\n\
++###ADMIN_EMAIL###\n\n\
++Application password name: ###APPLICATION_PASSWORD_NAME###\n\
++Site: ###SITEURL###\n\n\
++You can manage your application passwords in your account settings.\n\n\
++This email has been sent to ###EMAIL###\n\n\
++Regards,\n\
++All at ###SITENAME###\n\
++###SITEURL###",
++        &[
++            (b"USERNAME", display_name),
++            (b"APPLICATION_PASSWORD_NAME", name),
++            (b"ADMIN_EMAIL", site.admin_email),
++            (b"EMAIL", user.email),
++            (b"SITENAME", &title),
++            (b"SITEURL", site.home),
++        ],
++    );
++    Some(mail(
++        user.email,
++        subject(&title, b"Application Password Created"),
++        message,
++    ))
++}
+diff --git a/crates/hyscribe-render/src/feed.rs b/crates/hyscribe-render/src/feed.rs
+index fc6132ef6..f1a1bd064 100644
+--- a/crates/hyscribe-render/src/feed.rs
++++ b/crates/hyscribe-render/src/feed.rs
+@@ -28,6 +28,8 @@ use crate::site::{Request, Site};
+ use crate::template::{Renderer, replace};
+ use crate::theme::Theme;
+ 
++mod namespaces;
++
+ /// `feed-rss2.php` for the main query's posts. `title` is
+ /// `wp_get_document_title()`; `last_modified` is
+ /// `get_lastpostmodified( 'GMT' )`, the build date of a feed without
+@@ -45,14 +47,9 @@ pub fn rss2(
+     let mut out = [
+         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
+         &charset,
+-        b"\"?><rss version=\"2.0\"\n\
+-          \txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\
+-          \txmlns:wfw=\"http://wellformedweb.org/CommentAPI/\"\n\
+-          \txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\
+-          \txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\
+-          \txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\
+-          \txmlns:slash=\"http://purl.org/rss/1.0/modules/slash/\"\n\
+-          \t>\n\n<channel>\n\t<title>",
++        b"\"?><rss version=\"2.0\"\n\t",
++        &namespaces::print(site.hooks(), "rss2"),
++        b">\n\n<channel>\n\t<title>",
+         title,
+         b"</title>\n\t<atom:link href=\"",
+         &esc_url(&self_link(site, request)),
+@@ -126,12 +123,9 @@ pub fn rss2_comments(
+     let mut out = [
+         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
+         &option("blog_charset"),
+-        b"\"?><rss version=\"2.0\"\n\
+-          \txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\
+-          \txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\
+-          \txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\
+-          \txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\
+-          \t\n\t>\n<channel>\n\t<title>\n\t",
++        b"\"?><rss version=\"2.0\"\n\t",
++        &namespaces::print(site.hooks(), "rss2-comments"),
++        b"\n\t>\n<channel>\n\t<title>\n\t",
+         &channel_title,
+         b"\t</title>\n\t<atom:link href=\"",
+         &esc_url(&self_link(site, request)),
+@@ -258,12 +252,9 @@ pub fn rdf(
+     let mut out = [
+         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
+         &option("blog_charset"),
+-        b"\"?><rdf:RDF\n\txmlns=\"http://purl.org/rss/1.0/\"\n\
+-          \txmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\n\
+-          \txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\
+-          \txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\
+-          \txmlns:admin=\"http://webns.net/mvcb/\"\n\
+-          \txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\t>\n<channel rdf:about=\"",
++        b"\"?><rdf:RDF\n\txmlns=\"http://purl.org/rss/1.0/\"\n\t",
++        &namespaces::print(site.hooks(), "rdf"),
++        b">\n<channel rdf:about=\"",
+         &home,
+         b"\">\n\t<title>",
+         title,
+@@ -460,8 +451,9 @@ pub fn atom_comments(
+     let mut out = [
+         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
+         &option("blog_charset"),
+-        b"\" ?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"en-US\"\n\
+-          \txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t>\n\t<title type=\"text\">\n\t",
++        b"\" ?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"en-US\"\n\t",
++        &namespaces::print(site.hooks(), "atom-comments"),
++        b">\n\t<title type=\"text\">\n\t",
+         &channel_title,
+         b"\t</title>\n\t<subtitle type=\"text\">",
+         &bloginfo(&option("blogdescription")),
+@@ -647,9 +639,9 @@ pub fn atom(
+     let mut out = [
+         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
+         &option("blog_charset"),
+-        b"\"?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\
+-          \txml:lang=\"en-US\"\n\
+-          \txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t>\n\t<title type=\"text\">",
++        b"\"?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"en-US\"\n\t",
++        &namespaces::print(site.hooks(), "atom"),
++        b">\n\t<title type=\"text\">",
+         title,
+         b"</title>\n\t<subtitle type=\"text\">",
+         &bloginfo(&option("blogdescription")),
+diff --git a/crates/hyscribe-render/src/feed/namespaces.rs b/crates/hyscribe-render/src/feed/namespaces.rs
+new file mode 100644
+index 000000000..32ea07633
+--- /dev/null
++++ b/crates/hyscribe-render/src/feed/namespaces.rs
+@@ -0,0 +1,150 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++
++//! `wp_feed_namespaces()` of WordPress 7.2: the `xmlns` attributes of a
++//! feed's root element, after the `wp_feed_namespaces` filter.
++
++use hyscribe_kses::esc_attr;
++use hyscribe_phpser::{Key, Value, is_empty_string};
++use icu_properties::CodePointMapData;
++use icu_properties::props::GeneralCategory as G;
++
++use crate::outbound::Hooks;
++
++/// A feed's default namespaces: `wp_get_feed_namespaces()`'s `$defaults`.
++fn defaults(kind: &str) -> &'static [(&'static str, &'static str)] {
++    const CONTENT: (&str, &str) = ("content", "http://purl.org/rss/1.0/modules/content/");
++    const DC: (&str, &str) = ("dc", "http://purl.org/dc/elements/1.1/");
++    const ATOM: (&str, &str) = ("atom", "http://www.w3.org/2005/Atom");
++    const SY: (&str, &str) = ("sy", "http://purl.org/rss/1.0/modules/syndication/");
++    match kind {
++        "rss2" => &[
++            CONTENT,
++            ("wfw", "http://wellformedweb.org/CommentAPI/"),
++            DC,
++            ATOM,
++            SY,
++            ("slash", "http://purl.org/rss/1.0/modules/slash/"),
++        ],
++        "rss2-comments" => &[CONTENT, DC, ATOM, SY],
++        "rdf" => &[
++            ("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#"),
++            DC,
++            SY,
++            ("admin", "http://webns.net/mvcb/"),
++            CONTENT,
++        ],
++        _ => &[("thr", "http://purl.org/syndication/thread/1.0")],
++    }
++}
++
++/// `/^[\p{L}_][\p{L}\p{M}\p{N}._\-\x{B7}]*\z/u`.
++fn valid_prefix(prefix: &[u8]) -> bool {
++    let Ok(prefix) = std::str::from_utf8(prefix) else {
++        return false;
++    };
++    let category = |c: char| CodePointMapData::<G>::new().get(c);
++    let letter = |c: char| {
++        matches!(
++            category(c),
++            G::UppercaseLetter
++                | G::LowercaseLetter
++                | G::TitlecaseLetter
++                | G::ModifierLetter
++                | G::OtherLetter
++        )
++    };
++    let mut chars = prefix.chars();
++    chars.next().is_some_and(|first| letter(first) || first == '_')
++        && chars.all(|c| {
++            letter(c)
++                || matches!(c, '.' | '_' | '-' | '\u{b7}')
++                || matches!(
++                    category(c),
++                    G::NonspacingMark
++                        | G::SpacingMark
++                        | G::EnclosingMark
++                        | G::DecimalNumber
++                        | G::LetterNumber
++                        | G::OtherNumber
++                )
++        })
++}
++
++/// `wp_get_feed_namespaces( $type )`: the prefixes and URIs, in the order
++/// the filter left them, with the defaults put back over what it changed.
++fn get(hooks: &dyn Hooks, kind: &str) -> Vec<(Vec<u8>, Vec<u8>)> {
++    let defaults = defaults(kind);
++    let given = Value::Array(
++        defaults
++            .iter()
++            .map(|(prefix, uri)| {
++                (
++                    Key::String(prefix.as_bytes().to_vec()),
++                    Value::String(uri.as_bytes().to_vec()),
++                )
++            })
++            .collect(),
++    );
++    // An answer that is not an array is an empty one to PHP, and the
++    // `array_merge()` brings the defaults back; an integer key is renumbered
++    // and no valid prefix.
++    let Value::Array(filtered) = hooks.wp_feed_namespaces(given, kind) else {
++        return defaults_only(defaults);
++    };
++    let mut merged: Vec<(Vec<u8>, Value)> = filtered
++        .into_iter()
++        .filter_map(|(key, value)| match key {
++            Key::String(prefix) => Some((prefix, value)),
++            Key::Int(_) => None,
++        })
++        .collect();
++    for (prefix, uri) in defaults {
++        let uri = Value::String(uri.as_bytes().to_vec());
++        match merged.iter_mut().find(|(known, _)| known == prefix.as_bytes()) {
++            Some(entry) => entry.1 = uri,
++            None => merged.push((prefix.as_bytes().to_vec(), uri)),
++        }
++    }
++    merged
++        .into_iter()
++        .filter(|(prefix, _)| {
++            valid_prefix(prefix)
++                && !["xml", "xmlns"]
++                    .iter()
++                    .any(|reserved| prefix.eq_ignore_ascii_case(reserved.as_bytes()))
++        })
++        .filter_map(|(prefix, uri)| match uri {
++            Value::String(uri) if !is_empty_string(&uri) => Some((prefix, uri)),
++            _ => None,
++        })
++        .collect()
++}
++
++fn defaults_only(defaults: &[(&str, &str)]) -> Vec<(Vec<u8>, Vec<u8>)> {
++    defaults
++        .iter()
++        .map(|(prefix, uri)| (prefix.as_bytes().to_vec(), uri.as_bytes().to_vec()))
++        .collect()
++}
++
++/// `wp_feed_namespaces( $type )`: each namespace as `xmlns:prefix="uri"`
++/// and the template's line break and tab after it.
++pub(super) fn print(hooks: &dyn Hooks, kind: &str) -> Vec<u8> {
++    get(hooks, kind)
++        .into_iter()
++        .flat_map(|(prefix, uri)| {
++            let uri = esc_attr(&uri);
++            [
++                b"xmlns:".as_slice(),
++                &prefix,
++                b"=\"",
++                uri.as_bytes(),
++                b"\"\n\t",
++            ]
++            .concat()
++        })
++        .collect()
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/crates/hyscribe-render/src/outbound.rs b/crates/hyscribe-render/src/outbound.rs
+index 422f0c794..e3b89613d 100644
+--- a/crates/hyscribe-render/src/outbound.rs
++++ b/crates/hyscribe-render/src/outbound.rs
+@@ -206,6 +206,12 @@ pub trait Hooks: std::fmt::Debug {
+         apply_filters("atom_enclosure", link, &[])
+     }
+ 
++    /// `wp_feed_namespaces`: the namespaces of a feed's root element, keyed
++    /// by prefix, for the feed type `kind`.
++    fn wp_feed_namespaces(&self, namespaces: Value, kind: &str) -> Value {
++        apply_filters("wp_feed_namespaces", namespaces, &[&kind.as_bytes().to_vec()])
++    }
++
+     /// `pre_do_shortcode_tag`: the output that replaces a shortcode, `None`
+     /// for `false`.
+     fn pre_do_shortcode_tag(
+diff --git a/crates/hyscribe-render/src/sitemap.rs b/crates/hyscribe-render/src/sitemap.rs
+index 99e5e1f5c..6758d9f5d 100644
+--- a/crates/hyscribe-render/src/sitemap.rs
++++ b/crates/hyscribe-render/src/sitemap.rs
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ 
+-//! XML sitemaps as `WP_Sitemaps_Renderer` and `WP_Sitemaps_Stylesheet`
+-//! print them.
++//! XML sitemaps as `WP_Sitemaps_Renderer` prints them. WordPress 7.2 prints
++//! no XSL stylesheet with them and answers no stylesheet request.
+ 
+ use hyscribe_kses::esc_url;
+ 
+@@ -13,10 +13,9 @@ pub struct Entry {
+     pub lastmod: Option<String>,
+ }
+ 
+-/// The sitemap index listing `locs`, with the index stylesheet of `home`,
+-/// at its pretty URL when `pretty`.
+-pub fn index(home: &[u8], pretty: bool, locs: &[Vec<u8>]) -> Vec<u8> {
+-    let mut xml = document(home, pretty, "index", b"sitemapindex");
++/// The sitemap index listing `locs`.
++pub fn index(locs: &[Vec<u8>]) -> Vec<u8> {
++    let mut xml = document(b"sitemapindex");
+     for loc in locs {
+         xml.extend_from_slice(b"<sitemap><loc>");
+         xml.extend(text(&esc_url(loc)));
+@@ -26,10 +25,9 @@ pub fn index(home: &[u8], pretty: bool, locs: &[Vec<u8>]) -> Vec<u8> {
+     xml
+ }
+ 
+-/// The sitemap of `entries`, with the sitemap stylesheet of `home`, at its
+-/// pretty URL when `pretty`.
+-pub fn urlset(home: &[u8], pretty: bool, entries: &[Entry]) -> Vec<u8> {
+-    let mut xml = document(home, pretty, "sitemap", b"urlset");
++/// The sitemap of `entries`.
++pub fn urlset(entries: &[Entry]) -> Vec<u8> {
++    let mut xml = document(b"urlset");
+     for entry in entries {
+         xml.extend_from_slice(b"<url><loc>");
+         xml.extend(text(&esc_url(&entry.loc)));
+@@ -45,21 +43,11 @@ pub fn urlset(home: &[u8], pretty: bool, entries: &[Entry]) -> Vec<u8> {
+     xml
+ }
+ 
+-/// The declaration, the stylesheet instruction and the open root element,
+-/// as `SimpleXMLElement::asXML()` prints them.
+-fn document(home: &[u8], pretty: bool, stylesheet: &str, root: &[u8]) -> Vec<u8> {
+-    // `get_sitemap_stylesheet_url()` and `get_sitemap_index_stylesheet_url()`.
+-    let path = match (pretty, stylesheet) {
+-        (false, _) => format!("/?sitemap-stylesheet={stylesheet}"),
+-        (true, "index") => "/wp-sitemap-index.xsl".into(),
+-        (true, _) => "/wp-sitemap.xsl".into(),
+-    };
+-    let href = esc_url(&[home, path.as_bytes()].concat());
++/// The declaration and the open root element, as
++/// `SimpleXMLElement::asXML()` prints them.
++fn document(root: &[u8]) -> Vec<u8> {
+     [
+-        &b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?xml-stylesheet type=\"text/xsl\" href=\""
+-            [..],
+-        &href,
+-        b"\" ?>\n<",
++        &b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<"[..],
+         root,
+         b" xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">",
+     ]
+@@ -77,188 +65,3 @@ fn text(value: &[u8]) -> Vec<u8> {
+         .replace('>', "&gt;")
+         .into_bytes()
+ }
+-
+-/// The XSL stylesheet of `kind`, `index` or `sitemap`, which names HyScribe
+-/// where WordPress names itself.
+-pub fn stylesheet(kind: &str) -> Option<&'static str> {
+-    match kind {
+-        "index" => Some(INDEX_STYLESHEET),
+-        "sitemap" => Some(SITEMAP_STYLESHEET),
+-        _ => None,
+-    }
+-}
+-
+-/// The parts the two stylesheets share.
+-macro_rules! shared {
+-    (0) => {
+-        r#"<?xml version="1.0" encoding="UTF-8"?>
+-<xsl:stylesheet
+-		version="1.0"
+-		xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+-		xmlns:sitemap="http://www.sitemaps.org/schemas/sitemap/0.9"
+-		exclude-result-prefixes="sitemap"
+-		>
+-
+-	<xsl:output method="html" encoding="UTF-8" indent="yes" />
+-
+-	<!--
+-"#
+-    };
+-    (1) => {
+-        r#"
+-	<xsl:template match="/">
+-		<html lang="en-US">
+-			<head>
+-				<title>XML Sitemap</title>
+-				<style>
+-					
+-					body {
+-						font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+-						color: #444;
+-					}
+-
+-					#sitemap {
+-						max-width: 980px;
+-						margin: 0 auto;
+-					}
+-
+-					#sitemap__table {
+-						width: 100%;
+-						border: solid 1px #ccc;
+-						border-collapse: collapse;
+-					}
+-
+-			 		#sitemap__table tr td.loc {
+-						/*
+-						 * URLs should always be LTR.
+-						 * See https://core.trac.wordpress.org/ticket/16834
+-						 * and https://core.trac.wordpress.org/ticket/49949
+-						 */
+-						direction: ltr;
+-					}
+-
+-					#sitemap__table tr th {
+-						text-align: left;
+-					}
+-
+-					#sitemap__table tr td,
+-					#sitemap__table tr th {
+-						padding: 10px;
+-					}
+-
+-					#sitemap__table tr:nth-child(odd) td {
+-						background-color: #eee;
+-					}
+-
+-					a:hover {
+-						text-decoration: none;
+-					}
+-
+-				</style>
+-			</head>
+-			<body>
+-				<div id="sitemap">
+-					<div id="sitemap__header">
+-						<h1>XML Sitemap</h1>
+-						<p>This XML Sitemap is generated by HyScribe to make your content more visible for search engines.</p>
+-						<p><a href="https://www.sitemaps.org/">Learn more about XML sitemaps.</a></p>
+-					</div>
+-					<div id="sitemap__content">
+-"#
+-    };
+-    (2) => {
+-        r#"						<table id="sitemap__table">
+-							<thead>
+-								<tr>
+-									<th class="loc">URL</th>
+-									<xsl:if test="$has-lastmod">
+-										<th class="lastmod">Last Modified</th>
+-									</xsl:if>
+-"#
+-    };
+-    (3) => {
+-        r#"									<tr>
+-										<td class="loc"><a href="{sitemap:loc}"><xsl:value-of select="sitemap:loc" /></a></td>
+-										<xsl:if test="$has-lastmod">
+-											<td class="lastmod"><xsl:value-of select="sitemap:lastmod" /></td>
+-										</xsl:if>
+-"#
+-    };
+-}
+-
+-const INDEX_STYLESHEET: &str = concat!(
+-    shared!(0),
+-    r#"	  Set variables for whether lastmod occurs for any sitemap in the index.
+-	  We do this up front because it can be expensive in a large sitemap.
+-	  -->
+-	<xsl:variable name="has-lastmod" select="count( /sitemap:sitemapindex/sitemap:sitemap/sitemap:lastmod )" />
+-"#,
+-    shared!(1),
+-    r#"						<p class="text">Number of URLs in this XML Sitemap: <xsl:value-of select="count( sitemap:sitemapindex/sitemap:sitemap )" />.</p>
+-"#,
+-    shared!(2),
+-    r#"								</tr>
+-							</thead>
+-							<tbody>
+-								<xsl:for-each select="sitemap:sitemapindex/sitemap:sitemap">
+-"#,
+-    shared!(3),
+-    r#"									</tr>
+-								</xsl:for-each>
+-							</tbody>
+-						</table>
+-					</div>
+-				</div>
+-			</body>
+-		</html>
+-	</xsl:template>
+-</xsl:stylesheet>
+-"#,
+-);
+-
+-const SITEMAP_STYLESHEET: &str = concat!(
+-    shared!(0),
+-    r#"	  Set variables for whether lastmod, changefreq or priority occur for any url in the sitemap.
+-	  We do this up front because it can be expensive in a large sitemap.
+-	  -->
+-	<xsl:variable name="has-lastmod"    select="count( /sitemap:urlset/sitemap:url/sitemap:lastmod )"    />
+-	<xsl:variable name="has-changefreq" select="count( /sitemap:urlset/sitemap:url/sitemap:changefreq )" />
+-	<xsl:variable name="has-priority"   select="count( /sitemap:urlset/sitemap:url/sitemap:priority )"   />
+-"#,
+-    shared!(1),
+-    r#"						<p class="text">Number of URLs in this XML Sitemap: <xsl:value-of select="count( sitemap:urlset/sitemap:url )" />.</p>
+-"#,
+-    shared!(2),
+-    r#"									<xsl:if test="$has-changefreq">
+-										<th class="changefreq">Change Frequency</th>
+-									</xsl:if>
+-									<xsl:if test="$has-priority">
+-										<th class="priority">Priority</th>
+-									</xsl:if>
+-								</tr>
+-							</thead>
+-							<tbody>
+-								<xsl:for-each select="sitemap:urlset/sitemap:url">
+-"#,
+-    shared!(3),
+-    r#"										<xsl:if test="$has-changefreq">
+-											<td class="changefreq"><xsl:value-of select="sitemap:changefreq" /></td>
+-										</xsl:if>
+-										<xsl:if test="$has-priority">
+-											<td class="priority"><xsl:value-of select="sitemap:priority" /></td>
+-										</xsl:if>
+-									</tr>
+-								</xsl:for-each>
+-							</tbody>
+-						</table>
+-					</div>
+-				</div>
+-			</body>
+-		</html>
+-	</xsl:template>
+-</xsl:stylesheet>
+-"#,
+-);
+-
+-#[cfg(test)]
+-mod tests;
+diff --git a/crates/hyscribe-rest/src/comments.rs b/crates/hyscribe-rest/src/comments.rs
+index aa5d77377..e27e64eca 100644
+--- a/crates/hyscribe-rest/src/comments.rs
++++ b/crates/hyscribe-rest/src/comments.rs
+@@ -3,7 +3,6 @@
+ //! `WP_REST_Comments_Controller`: `/wp/v2/comments` and its items, read
+ //! only.
+ 
+-use hyscribe_kses::sanitize_key;
+ use hyscribe_model::{Comment, CommentOrder, CommentQuery, CommentRow, Post};
+ use hyscribe_phpser::{Key, Value, add_query_arg, hash_equals};
+ use hyscribe_render::date::{Zone, format_unix, stored_unix};
+@@ -12,7 +11,7 @@ use hyscribe_render::{front_comment_text, user_name};
+ use crate::fields::{Properties, fields_for_response, item_response, links_wanted};
+ use crate::request::{Arg, Params, Sanitize, arg, collection_args, string_arg, typed};
+ use crate::response::{Response, RestError, int, list, object, paginate, text};
+-use crate::schema::{Checked, parse_date, parse_list, prepare_value, validate_value_from_schema};
++use crate::schema::{parse_date, parse_list, prepare_value};
+ use crate::terms::ids;
+ use crate::types::{context_arg, items_route};
+ use crate::users::{avatar_urls, rfc3339};
+@@ -42,7 +41,6 @@ const PROPERTIES: &Properties = &[
+     ("type", ALL),
+     ("author_avatar_urls", ALL),
+     ("meta", &["view", "edit"]),
+-    ("reaction_summary", &["view", "edit"]),
+ ];
+ 
+ const ROUTE: &str = "/wp/v2/comments";
+@@ -65,7 +63,6 @@ pub(crate) fn shows_avatars(context: &Context) -> bool {
+ fn items_args() -> Vec<Arg> {
+     let ints = r#"{"type":"array","items":{"type":"integer"}}"#;
+     let ints_or_none = r#"{"type":"array","items":{"type":"integer"},"default":[]}"#;
+-    let natural_or_none = r#"{"type":"array","items":{"type":"integer","minimum":0},"default":[]}"#;
+     let date = r#"{"type":"string","format":"date-time"}"#;
+     let mut args = collection_args();
+     args.extend([
+@@ -79,14 +76,14 @@ fn items_args() -> Vec<Arg> {
+         typed("offset", r#"{"type":"integer"}"#),
+         typed("order", r#"{"type":"string","default":"desc","enum":["asc","desc"]}"#),
+         typed("orderby", r#"{"type":"string","default":"date_gmt","enum":["date","date_gmt","id","include","post","parent","type"]}"#),
+-        typed("parent", natural_or_none),
++        typed("parent", ints_or_none),
+         typed("parent_exclude", ints_or_none),
+         typed("post", ints_or_none),
+         arg(
+             "status",
+-            r#"{"default":["approve"],"type":"array","items":{"type":"string"}}"#,
++            r#"{"default":"approve","type":"string"}"#,
+             true,
+-            Sanitize::Site(comment_statuses),
++            Sanitize::Key,
+         ),
+         arg(
+             "type",
+@@ -99,36 +96,6 @@ fn items_args() -> Vec<Arg> {
+     args
+ }
+ 
+-/// Whether a comment type is read as a note's: a note or, since 7.2, a
+-/// reaction to one.
+-fn is_note_type(kind: &[u8]) -> bool {
+-    matches!(kind, b"note" | b"reaction")
+-}
+-
+-/// `sanitize_comment_statuses()` (7.2) after the schema's check: the
+-/// statuses as keys, each once, without an empty one.
+-fn comment_statuses(_: &Context, value: &Value) -> Checked<Value> {
+-    let schema = hyscribe_phpser::json_decode(br#"{"type":"array","items":{"type":"string"}}"#);
+-    validate_value_from_schema(value, &schema.unwrap_or_default(), "status")?;
+-    let mut keys: Vec<String> = Vec::new();
+-    for (_, status) in parse_list(value) {
+-        let key = sanitize_key(&status.to_php_string());
+-        if !key.is_empty() && !keys.contains(&key) {
+-            keys.push(key);
+-        }
+-    }
+-    Ok(list(keys.into_iter().map(text).collect()))
+-}
+-
+-/// The request's `status`, as its sanitizer left it.
+-fn statuses(params: &Params) -> Vec<String> {
+-    let given = params.get("status").cloned().unwrap_or_default();
+-    parse_list(&given)
+-        .into_iter()
+-        .map(|(_, status)| String::from_utf8_lossy(&status.to_php_string()).into_owned())
+-        .collect()
+-}
+-
+ /// The endpoints of the route `regex`, if ported.
+ pub(crate) fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
+     let id = || typed("id", r#"{"type":"integer"}"#);
+@@ -180,7 +147,7 @@ fn post_ids(params: &Params) -> Vec<Value> {
+ 
+ /// `get_items_permissions_check()`.
+ fn items_permission(context: &Context, params: &Params) -> Result<(), RestError> {
+-    let note = is_note_type(&params.text("type"));
++    let note = params.text("type") == b"note";
+     let edit = params.context() == b"edit";
+     let posts = params.get("post").is_some_and(|post| !post.is_empty());
+     let protected = ["author", "author_exclude", "author_email", "type", "status"];
+@@ -189,7 +156,7 @@ fn items_permission(context: &Context, params: &Params) -> Result<(), RestError>
+             .iter()
+             .copied()
+             .filter(|name| match *name {
+-                "status" => statuses(params) != ["approve"],
++                "status" => params.text(name) != b"approve",
+                 "type" => params.text(name) != b"comment",
+                 name => params.get(name).is_some_and(|value| !value.is_empty()),
+             })
+@@ -341,7 +308,7 @@ fn get_comment(context: &Context, params: &Params) -> Result<CommentRow, RestErr
+ /// `check_read_permission()`.
+ fn can_read(context: &Context, params: &Params, row: &CommentRow) -> bool {
+     let comment = &row.comment;
+-    let post = (!is_note_type(&comment.comment_type) && comment.post_id != 0)
++    let post = (comment.comment_type != b"note" && comment.post_id != 0)
+         .then(|| context.site.post(comment.post_id))
+         .flatten();
+     if post.is_some_and(|post| can_read_post(context, params, &post) && row.approved == "1") {
+@@ -363,7 +330,7 @@ fn can_read(context: &Context, params: &Params, row: &CommentRow) -> bool {
+ fn item_permission(context: &Context, params: &Params) -> Result<(), RestError> {
+     let row = get_comment(context, params)?;
+     let comment = &row.comment;
+-    let may_edit = if is_note_type(&comment.comment_type) {
++    let may_edit = if comment.comment_type == b"note" {
+         context.can_for("edit_comment", comment.id)
+     } else {
+         context.can("moderate_comments")
+@@ -392,8 +359,7 @@ fn item(context: &Context, params: &Params) -> Result<Response, RestError> {
+ /// `check_edit_permission()`.
+ fn can_edit(context: &Context, comment: &Comment) -> bool {
+     // A note needs edit access to its post, as WordPress 7.2 has it.
+-    let note = comment.comment_type.eq_ignore_ascii_case(b"note")
+-        || comment.comment_type.eq_ignore_ascii_case(b"reaction");
++    let note = comment.comment_type.eq_ignore_ascii_case(b"note");
+     context.user != 0
+         && ((!note && context.can("moderate_comments"))
+             || context.can_for("edit_comment", comment.id))
+@@ -413,11 +379,6 @@ fn invalid_author(context: &Context) -> RestError {
+ fn edit_permission(context: &Context, params: &Params) -> Result<(), RestError> {
+     let row = get_comment(context, params)?;
+     let comment = &row.comment;
+-    // Reactions are immutable (7.2): removing one is a delete.
+-    if comment.comment_type == b"reaction" {
+-        let message = "Reactions cannot be edited. Remove the reaction and add a new one instead.";
+-        return Err(context.forbidden("rest_comment_update_not_allowed", message));
+-    }
+     if !can_edit(context, comment) {
+         let message = "Sorry, you are not allowed to edit this comment.";
+         return Err(context.forbidden("rest_cannot_edit", message));
+@@ -430,61 +391,20 @@ fn edit_permission(context: &Context, params: &Params) -> Result<(), RestError>
+     }
+     match params.get("post").map(Value::to_int) {
+         Some(post) if post != i64::try_from(comment.post_id).unwrap_or(i64::MAX) => {
+-            target_permission(context, post, comment.comment_type == b"note")?;
+-        }
+-        _ => {}
+-    }
+-    Ok(())
+-}
+-
+-/// An update of a note (7.2): a new parent is a note on the post, and a
+-/// note with replies or reactions stays on its post.
+-pub(super) fn note_move(
+-    context: &Context,
+-    params: &Params,
+-    comment: &Comment,
+-) -> Result<(), RestError> {
+-    let given = |name, current| params.get(name).map_or(current, hyscribe_phpser::absint);
+-    let post = given("post", comment.post_id);
+-    let parent = given("parent", comment.parent);
+-    let moving = post != comment.post_id;
+-    if parent != 0 && (moving || parent != comment.parent) {
+-        write::note_parent(context, parent, post)?;
+-    }
+-    if moving {
+-        let children = CommentQuery {
+-            parents: vec![comment.id],
+-            types: vec!["note".into(), "reaction".into()],
+-            ..CommentQuery::default()
+-        };
+-        if context.site.count_comments(&children) > 0 {
+-            let message = "A note with replies or reactions cannot be moved to another post.";
+-            return Err(RestError::status("rest_comment_has_children", message, 400));
++            target_permission(context, post, comment.comment_type == b"note")
+         }
++        _ => Ok(()),
+     }
+-    Ok(())
+ }
+ 
+ /// `delete_item_permissions_check()`.
+ fn delete_permission(context: &Context, params: &Params) -> Result<(), RestError> {
+     let row = get_comment(context, params)?;
+-    if !can_edit(context, &row.comment) {
+-        let message = "Sorry, you are not allowed to delete this comment.";
+-        return Err(context.forbidden("rest_cannot_delete", message));
+-    }
+-    if row.comment.comment_type.eq_ignore_ascii_case(b"reaction") {
+-        // A reaction speaks for its author, and a resolved thread freezes it.
+-        if row.comment.user_id != context.user {
+-            let message = "Sorry, you can only remove your own reactions.";
+-            return Err(context.forbidden("rest_cannot_delete", message));
+-        }
+-        let note = find(context, row.comment.parent);
+-        if note.is_some_and(|note| write::thread_resolved(context, note)) {
+-            let message = "A reaction cannot be removed from a resolved note.";
+-            return Err(RestError::status("rest_cannot_delete", message, 403));
+-        }
++    if can_edit(context, &row.comment) {
++        return Ok(());
+     }
+-    Ok(())
++    let message = "Sorry, you are not allowed to delete this comment.";
++    Err(context.forbidden("rest_cannot_delete", message))
+ }
+ 
+ fn no_post() -> RestError {
+@@ -530,7 +450,7 @@ fn target_permission(context: &Context, id: i64, note: bool) -> Result<(), RestE
+ 
+ /// `create_item_permissions_check()`, for the `Allow` header.
+ fn create_permission(context: &Context, params: &Params) -> Result<(), RestError> {
+-    let note = is_note_type(&params.text("type"));
++    let note = params.text("type") == b"note";
+     let login = || {
+         let message = "Sorry, you must be logged in to comment.";
+         RestError::status("rest_comment_login_required", message, 401)
+@@ -545,11 +465,6 @@ fn create_permission(context: &Context, params: &Params) -> Result<(), RestError
+     if author.is_some_and(|author| !may_assign(context, author.to_int())) {
+         return Err(invalid_author(context));
+     }
+-    // A reaction is always first-person (7.2).
+-    if params.text("type") == b"reaction" && params.get("author").is_some_and(|a| *a != user) {
+-        let message = "Sorry, you are not allowed to add a reaction on behalf of another user.";
+-        return Err(context.forbidden("rest_comment_invalid_author", message));
+-    }
+     // Given, an address that is not the request's own.
+     let foreign = params
+         .get("author_ip")
+@@ -563,9 +478,6 @@ fn create_permission(context: &Context, params: &Params) -> Result<(), RestError
+     if note && has_post {
+         target_permission(context, post, true)?;
+     }
+-    if !has_post {
+-        return Err(no_post());
+-    }
+     let may_set_status = if note {
+         context.can_for("edit_post", post.unsigned_abs())
+     } else {
+@@ -575,6 +487,9 @@ fn create_permission(context: &Context, params: &Params) -> Result<(), RestError
+         let message = "Sorry, you are not allowed to edit 'status' for comments.";
+         return Err(context.forbidden("rest_comment_invalid_status", message));
+     }
++    if !has_post {
++        return Err(no_post());
++    }
+     if note {
+         return Ok(());
+     }
+@@ -634,24 +549,14 @@ fn local_time(context: &Context, date: &[u8]) -> String {
+ 
+ /// The query `get_items()` prepares, without its page.
+ fn prepared(context: &Context, params: &Params) -> CommentQuery {
+-    // `WP_Comment_Query`: `any` overrides the others, none is `all`.
+-    let mut statuses = statuses(params);
+-    if statuses.is_empty() {
+-        statuses.push("all".into());
+-    }
+-    let approved = (!statuses.iter().any(|status| status == "any")).then(|| {
+-        let mut approved: Vec<String> = Vec::new();
+-        for status in &statuses {
+-            let values = match status.as_str() {
+-                "hold" => vec!["0"],
+-                "approve" => vec!["1"],
+-                "all" => vec!["0", "1"],
+-                other => vec![other],
+-            };
+-            approved.extend(values.into_iter().map(String::from));
+-        }
+-        approved
+-    });
++    let status = params.text("status");
++    let approved = match status.as_slice() {
++        b"any" => None,
++        b"hold" => Some(vec!["0".into()]),
++        b"approve" => Some(vec!["1".into()]),
++        b"all" | b"" => Some(vec!["0".into(), "1".into()]),
++        other => Some(vec![String::from_utf8_lossy(other).into_owned()]),
++    };
+     let ty = String::from_utf8_lossy(&params.text("type")).into_owned();
+     let types = match ty.as_str() {
+         "" | "all" => Vec::new(),
+@@ -659,13 +564,11 @@ fn prepared(context: &Context, params: &Params) -> CommentQuery {
+         "pings" => vec!["pingback".into(), "trackback".into()],
+         other => vec![other.into()],
+     };
+-    // `WP_Comment_Query` (7.2) leaves notes and reactions out unless all
+-    // types or that type are asked for.
+-    let excluded_types = ["note", "reaction"]
+-        .into_iter()
+-        .filter(|excluded| ty != "all" && ty != *excluded)
+-        .map(String::from)
+-        .collect();
++    let excluded_types = if ty == "all" || ty == "note" {
++        Vec::new()
++    } else {
++        vec!["note".into()]
++    };
+     let order = match params.text("orderby").as_slice() {
+         b"date" => CommentOrder::Date,
+         b"id" => CommentOrder::Id,
+@@ -775,53 +678,6 @@ fn comment_avatars(context: &Context, comment: &Comment) -> Value {
+     avatar_urls(context, &email, &name, avatars)
+ }
+ 
+-/// The hex keys of the emoji a note reaction accepts.
+-const REACTION_KEYS: [&str; 7] = ["1f44d", "2795", "2764", "1f389", "1f604", "1f440", "1f680"];
+-
+-/// `prefetch_reaction_summaries()` of one note: each curated emoji its
+-/// approved reactions on the note's post use, with their count and the
+-/// current user's reaction to it.
+-fn reaction_summary(context: &Context, note: &Comment) -> Value {
+-    let query = CommentQuery {
+-        approved: Some(vec!["1".into()]),
+-        types: vec!["reaction".into()],
+-        parents: vec![note.id],
+-        posts: vec![note.post_id],
+-        order: vec![(CommentOrder::Id, false)],
+-        ..CommentQuery::default()
+-    };
+-    // `GROUP BY` the content, which comes out in its order.
+-    let mut summary: Vec<(String, u64, u64)> = Vec::new();
+-    for row in context.site.comments(&query) {
+-        let reaction = row.comment;
+-        let content = hyscribe_kses::wp_strip_all_tags(&reaction.content, false);
+-        let key = String::from_utf8_lossy(&content).into_owned();
+-        if !REACTION_KEYS.contains(&key.as_str()) {
+-            continue;
+-        }
+-        let mine = if context.user != 0 && reaction.user_id == context.user {
+-            reaction.id
+-        } else {
+-            0
+-        };
+-        match summary.iter_mut().find(|(known, ..)| *known == key) {
+-            Some(entry) => {
+-                entry.1 += 1;
+-                if mine != 0 {
+-                    entry.2 = mine;
+-                }
+-            }
+-            None => summary.push((key, 1, mine)),
+-        }
+-    }
+-    summary.sort();
+-    let entries = summary.into_iter().map(|(key, count, mine)| {
+-        let counts = object([("count", int(count)), ("current_user_reaction", int(mine))]);
+-        (Key::String(key.into_bytes()), counts)
+-    });
+-    Value::Array(entries.collect())
+-}
+-
+ /// `WP_REST_Meta_Fields::get_value()` of the note status: `null` unless a
+ /// status its schema takes.
+ fn meta(row: &CommentRow) -> Value {
+@@ -869,8 +725,7 @@ fn prepare(context: &Context, params: &Params, row: &CommentRow) -> Response {
+             comment.comment_type.clone()
+         })
+     };
+-    let summary = || reaction_summary(context, comment);
+-    let fields: [(&str, &dyn Fn() -> Value); 18] = [
++    let fields: [(&str, &dyn Fn() -> Value); 17] = [
+         ("id", &|| int(comment.id)),
+         ("post", &|| int(comment.post_id)),
+         ("parent", &|| int(comment.parent)),
+@@ -888,25 +743,10 @@ fn prepare(context: &Context, params: &Params, row: &CommentRow) -> Response {
+         ("type", &ty),
+         ("author_avatar_urls", &|| comment_avatars(context, comment)),
+         ("meta", &|| meta(row)),
+-        ("reaction_summary", &summary),
+     ];
+-    // Only a note has one.
+-    let mut wanted = wanted;
+-    if comment.comment_type != b"note" {
+-        wanted.retain(|field| field != b"reaction_summary");
+-    }
+     let mut response = item_response(&fields, &wanted, &properties, &params.context());
+     if links_wanted(&wanted) {
+         links(context, &mut response, comment);
+-        // `get_available_actions()` (7.2): the trash, in the edit context.
+-        if edit
+-            && row.approved != "trash"
+-            && can_edit(context, comment)
+-            && context.site.uses_trash()
+-        {
+-            let own = context.rest_url(&format!("{ROUTE}/{}", comment.id));
+-            response.add_link("https://api.w.org/action-trash", own);
+-        }
+     }
+     response
+ }
+@@ -935,11 +775,9 @@ fn links(context: &Context, response: &mut Response, comment: &Comment) {
+         let parent = context.rest_url(&format!("{ROUTE}/{}", comment.parent));
+         response.add_link_with("in-reply-to", parent, vec![embeddable()]);
+     }
+-    // Reactions are summarized in `reaction_summary`, not linked as children.
+     let children = CommentQuery {
+         approved: Some(vec!["0".into(), "1".into()]),
+         parents: vec![comment.id],
+-        excluded_types: vec!["reaction".into()],
+         ..CommentQuery::default()
+     };
+     if context.site.count_comments(&children) > 0 {
+diff --git a/crates/hyscribe-rest/src/comments/write.rs b/crates/hyscribe-rest/src/comments/write.rs
+index e530269d5..63bbd0e94 100644
+--- a/crates/hyscribe-rest/src/comments/write.rs
++++ b/crates/hyscribe-rest/src/comments/write.rs
+@@ -8,10 +8,9 @@
+ //! A note is approved without `wp_allow_comment()`. A visitor's create is
+ //! refused, as `rest_allow_anonymous_comments` refuses it by default.
+ 
+-use hyscribe_model::{CommentOrder, CommentQuery, CommentRow};
+ use hyscribe_phpser::{Key, Value, lookup, php_trim};
+ 
+-use super::{ROUTE, find, get_comment, prepare};
++use super::{ROUTE, get_comment, prepare};
+ use crate::Context;
+ use crate::posts::write::{Outcome, Plan, Write, Writing, date_with_gmt, invalid};
+ use crate::request::{Arg, Params, Sanitize, arg, force_arg, typed};
+@@ -57,8 +56,6 @@ pub struct CommentSave {
+     pub kses: bool,
+     /// A note, which is approved without `wp_allow_comment()`.
+     pub note: bool,
+-    /// A reaction (7.2), approved the same way, its content the emoji's key.
+-    pub reaction: bool,
+     /// What the comment's `meta` writes after its status, `null` to delete
+     /// it: `_wp_note_status`.
+     pub meta: Vec<(&'static str, Value)>,
+@@ -93,9 +90,9 @@ pub(super) fn save_args(create: bool) -> Vec<Arg> {
+     let string = r#"{"type":"string"}"#;
+     let date = r#"{"type":"string","format":"date-time"}"#;
+     let id = if create {
+-        r#"{"type":"integer","minimum":0,"default":0}"#
++        r#"{"type":"integer","default":0}"#
+     } else {
+-        r#"{"type":"integer","minimum":0}"#
++        r#"{"type":"integer"}"#
+     };
+     let value = |name, schema| arg(name, schema, true, Sanitize::Value);
+     vec![
+@@ -258,125 +255,6 @@ fn max_lengths(save: &CommentSave) -> Result<(), RestError> {
+     Ok(())
+ }
+ 
+-/// The hex keys of the emoji a reaction accepts.
+-const REACTION_KEYS: [&[u8]; 7] = [
+-    b"1f44d", b"2795", b"2764", b"1f389", b"1f604", b"1f440", b"1f680",
+-];
+-
+-fn parent_error(message: &str) -> RestError {
+-    invalid("rest_comment_invalid_parent", message)
+-}
+-
+-/// `check_note_parent()`: a note on the same post, `post` 0 being any.
+-pub(super) fn note_parent(context: &Context, parent: u64, post: u64) -> Result<(), RestError> {
+-    match find(context, parent) {
+-        Some(row)
+-            if row.comment.comment_type == b"note"
+-                && (post == 0 || post == row.comment.post_id) =>
+-        {
+-            Ok(())
+-        }
+-        _ => Err(parent_error(
+-            "A note reply must be attached to a note on the same post.",
+-        )),
+-    }
+-}
+-
+-/// `is_thread_resolved()`: whether the root of the note's thread is
+-/// approved, which resolving a thread does.
+-pub(super) fn thread_resolved(context: &Context, note: CommentRow) -> bool {
+-    let mut visited = vec![note.comment.id];
+-    let mut root = note;
+-    while root.comment.parent != 0 {
+-        match find(context, root.comment.parent) {
+-            Some(ancestor) if !visited.contains(&ancestor.comment.id) => {
+-                visited.push(ancestor.comment.id);
+-                root = ancestor;
+-            }
+-            _ => break,
+-        }
+-    }
+-    root.approved == "1"
+-}
+-
+-/// A reaction's content as `create_item()` reads it: a string, or the
+-/// `raw` of an object.
+-fn raw_content(params: &Params) -> Vec<u8> {
+-    match params.get("content") {
+-        Some(Value::String(content)) => content.clone(),
+-        Some(Value::Array(parts)) => match lookup(parts, "raw") {
+-            Some(Value::String(raw)) => raw.clone(),
+-            _ => Vec::new(),
+-        },
+-        _ => Vec::new(),
+-    }
+-}
+-
+-/// `create_item()`'s checks of a reaction, in PHP's order: the emoji's key
+-/// it is stored as.
+-fn reaction_key(context: &Context, params: &Params) -> Result<Vec<u8>, RestError> {
+-    let id = |name| params.get(name).map_or(0, |id| id.to_int().unsigned_abs());
+-    let (parent, post) = (id("parent"), id("post"));
+-    if parent == 0 {
+-        return Err(parent_error("A reaction must have a parent note."));
+-    }
+-    let Some(note) = find(context, parent).filter(|row| row.comment.comment_type == b"note") else {
+-        return Err(parent_error("A reaction must be attached to a note."));
+-    };
+-    if post != 0 && post != note.comment.post_id {
+-        return Err(parent_error(
+-            "A reaction must be attached to a note on the same post.",
+-        ));
+-    }
+-    if matches!(note.approved.as_str(), "trash" | "spam") {
+-        return Err(parent_error(
+-            "A reaction cannot be added to a trashed or spam note.",
+-        ));
+-    }
+-    if thread_resolved(context, note) {
+-        return Err(parent_error(
+-            "A reaction cannot be added to a resolved note.",
+-        ));
+-    }
+-    let content = hyscribe_kses::wp_strip_all_tags(&raw_content(params), false);
+-    let key = php_trim(&content).to_vec();
+-    if !REACTION_KEYS.contains(&key.as_slice()) {
+-        return Err(invalid(
+-            "rest_comment_invalid_reaction",
+-            "Invalid reaction emoji.",
+-        ));
+-    }
+-    let status = params.get("status").map(Value::to_php_string);
+-    if status.is_some_and(|status| !matches!(status.as_slice(), b"approve" | b"approved" | b"1")) {
+-        let message = "A reaction cannot be created with that status.";
+-        return Err(invalid("rest_comment_invalid_status", message));
+-    }
+-    let existing = CommentQuery {
+-        approved: Some(vec!["1".into()]),
+-        types: vec!["reaction".into()],
+-        parents: vec![parent],
+-        posts: vec![post],
+-        authors: vec![context.user],
+-        order: vec![(CommentOrder::Id, false)],
+-        ..CommentQuery::default()
+-    };
+-    let duplicate = context.site.comments(&existing).into_iter().any(|row| {
+-        php_trim(&hyscribe_kses::wp_strip_all_tags(
+-            &row.comment.content,
+-            false,
+-        )) == key.as_slice()
+-    });
+-    if duplicate {
+-        let message = "You have already reacted with this emoji.";
+-        return Err(RestError::status(
+-            "rest_comment_duplicate_reaction",
+-            message,
+-            409,
+-        ));
+-    }
+-    Ok(key)
+-}
+-
+ /// `create_item()` up to `wp_allow_comment()`, which is written with it.
+ fn plan_create(context: &Context, params: &Params) -> Result<Plan, RestError> {
+     if params.get("id").is_some_and(|id| !id.is_empty()) {
+@@ -386,34 +264,13 @@ fn plan_create(context: &Context, params: &Params) -> Result<Plan, RestError> {
+         ));
+     }
+     let kind = params.text("type");
+-    let known = matches!(kind.as_slice(), b"comment" | b"note" | b"reaction");
+-    if !Value::String(kind.clone()).is_empty() && !known {
++    if !Value::String(kind.clone()).is_empty() && kind != b"comment" && kind != b"note" {
+         let message = "Cannot create a comment with that type.";
+         return Err(invalid("rest_invalid_comment_type", message));
+     }
+-    if kind == b"note" {
+-        let id = |name| params.get(name).map_or(0, |id| id.to_int().unsigned_abs());
+-        if id("parent") != 0 {
+-            note_parent(context, id("parent"), id("post"))?;
+-        }
+-    }
+-    let reaction = (kind == b"reaction")
+-        .then(|| reaction_key(context, params))
+-        .transpose()?;
+     // Its type, none or `comment`, is stored as `comment`.
+     let mut save = prepared(context, params)?;
+     save.note = kind == b"note";
+-    if let Some(key) = reaction {
+-        // Pinned to the current user, whatever the request carried.
+-        let user = context.site.user(context.user).unwrap_or_default();
+-        save.reaction = true;
+-        save.content = Some(key);
+-        save.status = None;
+-        save.user_id = Some(user.id);
+-        save.author = Some(user.display_name);
+-        save.author_email = Some(user.email);
+-        save.author_url = Some(user.url);
+-    }
+     save.content = Some(save.content.unwrap_or_default());
+     content_allowed(&save, save.note && resolves(params))?;
+     let empty = |field: &Option<Vec<u8>>| {
+@@ -466,9 +323,6 @@ fn plan_update(context: &Context, params: &Params) -> Result<Plan, RestError> {
+         let message = "Sorry, you are not allowed to change the comment type.";
+         return Err(RestError::status("rest_comment_invalid_type", message, 404));
+     }
+-    if comment.comment_type == b"note" {
+-        super::note_move(context, params, comment)?;
+-    }
+     // Re-sending the current author changes nothing: the author's details
+     // are not refreshed from their account (WordPress 7.2).
+     let mut params = params.clone();
+diff --git a/crates/hyscribe-rest/src/lib.rs b/crates/hyscribe-rest/src/lib.rs
+index d3a418933..b821f7e96 100644
+--- a/crates/hyscribe-rest/src/lib.rs
++++ b/crates/hyscribe-rest/src/lib.rs
+@@ -472,32 +472,6 @@ pub(crate) fn unserialized(stored: &[u8]) -> Value {
+     }
+ }
+ 
+-/// The methods `rest_send_cors_headers()` (7.2) advertises: those the
+-/// response names in its own `Access-Control-Allow-Methods` that are
+-/// method tokens (RFC 9110, section 9.1), else the default list.
+-fn cors_methods(headers: &[(String, String)]) -> String {
+-    let own = headers
+-        .iter()
+-        .rev()
+-        .find(|(name, _)| name.eq_ignore_ascii_case("Access-Control-Allow-Methods"));
+-    let token = |method: &&str| {
+-        method
+-            .bytes()
+-            .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+.^_`|~-".contains(&b))
+-    };
+-    let mut methods: Vec<&str> = Vec::new();
+-    let given = own.map_or("", |(_, value)| value.as_str());
+-    for method in given.split(|c: char| c == ',' || c.is_ascii_whitespace()) {
+-        if !method.is_empty() && token(&method) && !methods.contains(&method) {
+-            methods.push(method);
+-        }
+-    }
+-    if methods.is_empty() {
+-        return "OPTIONS, GET, POST, PUT, PATCH, DELETE".into();
+-    }
+-    methods.join(", ")
+-}
+-
+ /// `wp_check_jsonp_callback()`: letters, digits, `_` and `.` only.
+ fn valid_callback(callback: &Value) -> bool {
+     let Value::String(callback) = callback else {
+@@ -854,7 +828,7 @@ fn run(site: &dyn Site, request: &Request, resumed: Option<(Pending, Outcome)>)
+         );
+         served.send(
+             "Access-Control-Allow-Methods",
+-            cors_methods(&response.headers),
++            "OPTIONS, GET, POST, PUT, PATCH, DELETE",
+         );
+         served.send("Access-Control-Allow-Credentials", "true");
+         served.send("Vary", "Origin");
+diff --git a/crates/hyscribe-rest/src/media.rs b/crates/hyscribe-rest/src/media.rs
+index 87e0c6266..34ba9d81f 100644
+--- a/crates/hyscribe-rest/src/media.rs
++++ b/crates/hyscribe-rest/src/media.rs
+@@ -346,9 +346,6 @@ pub(crate) fn fields(
+         let parent = (post.parent != 0).then(|| int(post.parent));
+         put("post", parent.unwrap_or(Value::Null));
+     }
+-    if wants("edit_root") {
+-        put("edit_root", int(edit_root(context, post.id)));
+-    }
+     if wants("source_url") {
+         let url = attachment_url(reads, post.id);
+         put("source_url", url.map_or(Value::Bool(false), text));
+@@ -404,41 +401,6 @@ pub(crate) fn fields(
+     Ok(data)
+ }
+ 
+-/// `wp_get_edit_root_attachment_id()` (7.2): the attachment the chain of
+-/// edits ending at `id` started from, or 0.
+-fn edit_root(context: &Context, id: u64) -> u64 {
+-    let stored = context.site.post_meta(id, "_wp_attachment_edit_root_id");
+-    let root = stored.map_or(0, |stored| Value::String(stored).to_int());
+-    // A record of the attachment as its own root is broken, not a chain.
+-    u64::try_from(root)
+-        .ok()
+-        .filter(|root| *root != id)
+-        .unwrap_or(0)
+-}
+-
+-/// The `edit-root` link of an attachment's edit context, which like
+-/// `featured_media` is left out when the root is gone or unreadable.
+-pub(crate) fn edit_root_link(
+-    context: &Context,
+-    post: &Post,
+-    response: &mut crate::response::Response,
+-) {
+-    let root = edit_root(context, post.id);
+-    let Some(root) = context.site.post(root).filter(|_| root != 0) else {
+-        return;
+-    };
+-    if post_status(context, &root) != "publish" && !context.can_for("read_post", root.id) {
+-        return;
+-    }
+-    let route = crate::types::items_route(&root.post_type)
+-        .map_or_else(|| "/".to_string(), |route| format!("{route}/{}", root.id));
+-    response.add_link_with(
+-        "https://api.w.org/edit-root",
+-        context.rest_url(&route),
+-        vec![("embeddable", Value::Bool(true))],
+-    );
+-}
+-
+ /// The `attached-to` link `prepare_links()` adds for a parent.
+ pub(crate) fn attached_to(
+     context: &Context,
+diff --git a/crates/hyscribe-rest/src/posts/prepare.rs b/crates/hyscribe-rest/src/posts/prepare.rs
+index 626048148..83a375744 100644
+--- a/crates/hyscribe-rest/src/posts/prepare.rs
++++ b/crates/hyscribe-rest/src/posts/prepare.rs
+@@ -148,7 +148,6 @@ const ATTACHMENT: &Properties = &[
+     ("mime_type", &["view", "edit", "embed"]),
+     ("media_details", &["view", "edit", "embed"]),
+     ("post", &["view", "edit"]),
+-    ("edit_root", &["edit"]),
+     ("source_url", &["view", "edit", "embed"]),
+     ("missing_image_sizes", &["edit"]),
+     ("filename", &["view", "edit"]),
+@@ -567,9 +566,6 @@ fn prepared(
+     if links_wanted(&fields) {
+         links(context, kind, post, &mut response);
+         actions(context, params, kind, post, &mut response);
+-        if kind == Kind::Attachment && params.context() == b"edit" {
+-            crate::media::edit_root_link(context, post, &mut response);
+-        }
+     }
+     Ok(response)
+ }
+@@ -755,28 +751,6 @@ pub(super) fn actions(
+     if kind.supports("author") && others {
+         action("assign-author");
+     }
+-    // WordPress 7.2: the trash and the front page actions.
+-    if kind != Kind::MenuItem && post.status != "trash" && context.can_for("delete_post", post.id) {
+-        let trashes = if kind == Kind::Attachment {
+-            context.site.uses_media_trash()
+-        } else {
+-            context.site.uses_trash()
+-        };
+-        if trashes {
+-            action("trash");
+-        }
+-    }
+-    if kind == Kind::Page && post.status == "publish" && context.can("manage_options") {
+-        let is_set = |option: &str| {
+-            context.site.option(option).is_some_and(|stored| {
+-                i64::try_from(post.id) == Ok(crate::unserialized(&stored).to_int())
+-            })
+-        };
+-        if !is_set("page_on_front") && !is_set("page_for_posts") {
+-            action("set-homepage");
+-            action("set-posts-page");
+-        }
+-    }
+     for (taxonomy, base) in kind.taxonomies() {
+         let fields = crate::taxonomies::shown(taxonomy).unwrap_or(&Value::Null);
+         let hierarchical = fields.get_str("hierarchical") == Some(&Value::Bool(true));
+diff --git a/crates/hyscribe-rest/src/posts/write.rs b/crates/hyscribe-rest/src/posts/write.rs
+index 57b6a5d0c..7adbc8c7a 100644
+--- a/crates/hyscribe-rest/src/posts/write.rs
++++ b/crates/hyscribe-rest/src/posts/write.rs
+@@ -298,11 +298,6 @@ pub(crate) fn writing(regex: &str, index: usize) -> Option<Writing> {
+ /// `create_item()` of the media collection up to its upload: the parent
+ /// checked, and the fields `prepare_item_for_database()` takes.
+ fn plan_upload(context: &Context, params: &Params) -> Result<Plan, RestError> {
+-    // A `url` (7.2) names a file to sideload, or clashes with an upload
+-    // (400): neither is ported, the outbound fetch included.
+-    if params.get("url").is_some_and(|url| !url.is_empty()) {
+-        return Err(RestError::not_ported());
+-    }
+     let post = checked_parent(context, params)?;
+     let upload = Upload {
+         title: raw(params, "title")?,
+diff --git a/crates/hyscribe-rest/src/request.rs b/crates/hyscribe-rest/src/request.rs
+index 1f0cfb992..b02cbb3f5 100644
+--- a/crates/hyscribe-rest/src/request.rs
++++ b/crates/hyscribe-rest/src/request.rs
+@@ -392,8 +392,7 @@ pub(crate) fn force_arg() -> Arg {
+ }
+ 
+ /// `absint( ( $page - 1 ) * $per_page )`: the product of PHP's integers,
+-/// which becomes a float past the largest integer, and `absint()` of 7.2
+-/// caps it at the largest integer.
++/// which becomes a float past the largest integer and wraps when cast back.
+ pub(crate) fn page_offset(page: u64, per_page: u64) -> u64 {
+     let before = page.saturating_sub(1);
+     match before
+@@ -407,29 +406,13 @@ pub(crate) fn page_offset(page: u64, per_page: u64) -> u64 {
+     }
+ }
+ 
+-/// `(int) ( ( $page - 1 ) * $per_page )`: the offset as the controllers read
+-/// it back for the page it falls on, which wraps where the product
+-/// overflowed.
+-pub(crate) fn page_offset_cast(page: u64, per_page: u64) -> i64 {
+-    let before = page.saturating_sub(1);
+-    match before
+-        .checked_mul(per_page)
+-        .and_then(|offset| i64::try_from(offset).ok())
+-    {
+-        Some(offset) => offset,
+-        None => Value::Float(hyscribe_phpser::Float::from_f64(
+-            before as f64 * per_page as f64,
+-        ))
+-        .to_int(),
+-    }
+-}
+-
+ /// `(int) ceil( ( $offset / $per_page ) + 1 )`, the page an offset falls on:
+ /// PHP's `/` gives an integer for an even division and a float otherwise,
+ /// the sum is a float where it overflows, and `ceil()` takes it as one, so
+ /// the page loses digits past 2^53 and wraps to a negative number past the
+ /// largest integer.
+-pub(crate) fn page_of_offset(offset: i64, per_page: u64) -> i64 {
++pub(crate) fn page_of_offset(offset: u64, per_page: u64) -> i64 {
++    let offset = i64::try_from(offset).unwrap_or(i64::MAX);
+     let per_page = i64::try_from(per_page).unwrap_or(i64::MAX);
+     let sum = if offset % per_page == 0 {
+         let whole = offset / per_page;
+diff --git a/crates/hyscribe-rest/src/revisions.rs b/crates/hyscribe-rest/src/revisions.rs
+index 6128dcd48..5ab0bb971 100644
+--- a/crates/hyscribe-rest/src/revisions.rs
++++ b/crates/hyscribe-rest/src/revisions.rs
+@@ -544,15 +544,20 @@ fn revision_properties(kind: Kind) -> Vec<(&'static str, &'static [&'static str]
+     REVISION.iter().filter_map(take).collect()
+ }
+ 
+-/// `WP_REST_Revision_Meta_Fields::get_value()` (7.2): the meta keys
+-/// `wp_post_revision_meta_keys()` names, which core registers for the
+-/// `footnotes` of posts, pages and synced patterns alone.
++/// `WP_REST_Post_Meta_Fields::get_value()` of a revision with the meta
++/// its parent's type registers.
+ fn meta(context: &Context, kind: Kind, id: u64) -> Value {
++    let value = |key| text(context.site.post_meta(id, key).unwrap_or_default());
+     match kind {
+-        Kind::Post | Kind::Page | Kind::Block => object([(
+-            "footnotes",
+-            text(context.site.post_meta(id, "footnotes").unwrap_or_default()),
+-        )]),
++        Kind::Block => {
++            // A status its enum does not take is null.
++            let status = crate::posts::prepare::sync_status(context, id);
++            object([
++                ("wp_pattern_sync_status", status.map_or(Value::Null, text)),
++                ("footnotes", value("footnotes")),
++            ])
++        }
++        Kind::Post | Kind::Page => object([("footnotes", value("footnotes"))]),
+         _ => Value::Array(Vec::new()),
+     }
+ }
+diff --git a/crates/hyscribe-rest/src/settings.rs b/crates/hyscribe-rest/src/settings.rs
+index 05708f8c2..0e3dec20f 100644
+--- a/crates/hyscribe-rest/src/settings.rs
++++ b/crates/hyscribe-rest/src/settings.rs
+@@ -115,11 +115,6 @@ fn plan(context: &Context, params: &Params) -> Result<Plan, RestError> {
+         if !params.has(&name) {
+             continue;
+         }
+-        // `rest_restrict_privacy_policy_page_setting_update()` (7.2): the
+-        // update is taken as handled for a user who may not manage privacy.
+-        if name == "page_for_privacy_policy" && !context.can("manage_privacy_options") {
+-            continue;
+-        }
+         let (option, schema) = option_and_schema(setting);
+         let value = params.get(&name).cloned();
+         if value.is_none() {
+diff --git a/crates/hyscribe-rest/src/terms.rs b/crates/hyscribe-rest/src/terms.rs
+index 42a75fdfe..10277b009 100644
+--- a/crates/hyscribe-rest/src/terms.rs
++++ b/crates/hyscribe-rest/src/terms.rs
+@@ -348,14 +348,9 @@ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
+     let query = prepared(params);
+     let hierarchical = hierarchical(&query.taxonomy);
+     // Only a flat taxonomy's collection registers `offset`.
+-    let (offset, cast) = match int("offset") {
+-        offset if offset > 0 && !hierarchical => {
+-            (offset, i64::try_from(offset).unwrap_or(i64::MAX))
+-        }
+-        _ => (
+-            crate::request::page_offset(int("page"), per_page),
+-            crate::request::page_offset_cast(int("page"), per_page),
+-        ),
++    let offset = match int("offset") {
++        offset if offset > 0 && !hierarchical => offset,
++        _ => crate::request::page_offset(int("page"), per_page),
+     };
+     let tree = hierarchical && (query.nonempty || query.parent.is_some_and(|parent| parent > 0));
+     // `_get_term_hierarchy()` writes the hierarchy when it is not stored.
+@@ -410,7 +405,7 @@ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
+         Response::new(list(data), 200)
+     };
+     let pages = total.div_ceil(per_page);
+-    let page = crate::request::page_of_offset(cast, per_page);
++    let page = crate::request::page_of_offset(offset, per_page);
+     let route = items_route_of(&query.taxonomy);
+     paginate_at(
+         &mut response,
+diff --git a/crates/hyscribe-rest/src/users.rs b/crates/hyscribe-rest/src/users.rs
+index 420d1d34b..243fe9422 100644
+--- a/crates/hyscribe-rest/src/users.rs
++++ b/crates/hyscribe-rest/src/users.rs
+@@ -380,15 +380,9 @@ fn prepared(context: &Context, params: &Params) -> UserQuery {
+ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
+     let int = |name| params.get(name).map_or(0, Value::to_int);
+     let per_page = int("per_page").unsigned_abs().max(1);
+-    let asked = int("page").unsigned_abs();
+-    // The query reads the offset with `%d`, which casts a float that overflowed
+-    // as `(int)` does, not as `absint()` of 7.2 caps it.
+-    let (offset, cast) = match params.get("offset") {
+-        Some(offset) if !offset.is_empty() => (offset.to_int().unsigned_abs(), offset.to_int()),
+-        _ => {
+-            let cast = crate::request::page_offset_cast(asked, per_page);
+-            (cast.unsigned_abs(), cast)
+-        }
++    let offset = match params.get("offset") {
++        Some(offset) if !offset.is_empty() => offset.to_int().unsigned_abs(),
++        _ => crate::request::page_offset(int("page").unsigned_abs(), per_page),
+     };
+     let query = prepared(context, params);
+     let hidden = query.published.is_some() && authors_hidden(context);
+@@ -417,7 +411,7 @@ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
+             .collect();
+         Response::new(list(data), 200)
+     };
+-    let page = crate::request::page_of_offset(cast, per_page);
++    let page = crate::request::page_of_offset(offset, per_page);
+     paginate_at(
+         &mut response,
+         (total, total.div_ceil(per_page), page),
