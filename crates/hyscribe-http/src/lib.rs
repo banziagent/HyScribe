@@ -164,6 +164,8 @@ pub struct Site {
     /// `AUTHOR_ARCHIVES`: author archives are served, as WordPress serves
     /// them; off, they answer 404 (docs/SECURITY_MODEL.md).
     author_archives: bool,
+    /// The pools of post IDs random content redirects choose from.
+    random_pools: random::Pools,
     /// `BEHIND_PROXY` with `TRUSTED_PROXIES`: the peers whose
     /// `X-Forwarded-For` names the client; none when not behind a
     /// proxy.
@@ -273,6 +275,7 @@ impl Site {
             urls: Vec::new(),
             public_users: true,
             author_archives: false,
+            random_pools: random::Pools::default(),
             proxies: None,
             time_limit: DEFAULT_TIME_LIMIT,
             constants: hyscribe_config::Constants::default(),
@@ -333,6 +336,7 @@ impl Site {
             urls: self.urls.clone(),
             public_users: self.public_users,
             author_archives: self.author_archives,
+            random_pools: self.random_pools.clone(),
             proxies: self.proxies.clone(),
             time_limit: self.time_limit,
             constants: self.constants,
@@ -642,16 +646,22 @@ impl Site {
         let added = running.map(|running| rewrite::added(&running.request.rules()));
         let added = added.unwrap_or_default();
         let base = hyscribe_render::rewrite_rules::random_base(self.raw_option("wp_random_base"));
+        let types = running.map(|running| random::rule_types(running.request.post_types()));
+        let types = types.unwrap_or_default();
+        // `get_option()` runs `_wp_filter_taxonomy_base()` on both bases.
+        let taxonomy = |name| hyscribe_render::rewrite_rules::taxonomy_base(self.raw_option(name));
+        let (category_base, tag_base) = (taxonomy("category_base"), taxonomy("tag_base"));
         let build = || {
             let enabled = random_enabled();
             self.compiled.rewriter(&rewrite::Settings {
                 structure: &self.option("permalink_structure"),
-                category_base: &self.option("category_base"),
-                tag_base: &self.option("tag_base"),
+                category_base: &category_base,
+                tag_base: &tag_base,
                 page_on_front: &self.option("page_on_front"),
                 home_path: home_path(&self.home),
                 added: &added,
                 random_base: enabled.then_some(base.as_str()),
+                random_types: &types,
             })
         };
         // The extensions' filters on the random rules run in the request's scope.
