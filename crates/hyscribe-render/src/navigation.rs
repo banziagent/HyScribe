@@ -7,8 +7,9 @@
 //! fallback (the latest published `wp_navigation` post, else the post made
 //! of a classic menu, else the post of a page list: `classic`), the page
 //! list block and submenus with their directives, the responsive overlay,
-//! the custom overlay template part and unique `aria-label`s. Not yet: the
-//! viewport layout classes and block hooks in an overlay's template part.
+//! the custom overlay template part and unique `aria-label`s, and the render
+//! filter that gives the inner lists the block's state and viewport layout
+//! classes. Not yet: block hooks in an overlay's template part.
 
 use hyscribe_html::TagProcessor;
 use hyscribe_kses::{esc_attr, esc_url, safecss_filter_attr, wp_strip_all_tags};
@@ -22,12 +23,14 @@ use crate::core_blocks::{merged, prepared};
 use crate::formatting::find;
 use crate::kses::wp_kses_post;
 use crate::pages::add_child;
+use crate::style::get_styles;
 use crate::site::{Archive, Request, Site};
 use crate::supports::forced_colors;
 use crate::supports::get_block_wrapper_attributes;
 use crate::template::Renderer;
 
 mod classic;
+mod containers;
 
 use classic::Conversion;
 pub(crate) use classic::has_location;
@@ -69,7 +72,7 @@ pub fn navigation_fallback(site: &dyn Site, request: &Request) -> Fallback {
         Conversion::Made(classic) => Fallback::Create(classic),
         // `create_default_fallback()`.
         Conversion::Error => Fallback::Create(Classic {
-            title: b"Navigation".to_vec(),
+            title: b"Main".to_vec(),
             name: b"navigation".to_vec(),
             content: b"<!-- wp:page-list /-->".to_vec(),
         }),
@@ -124,6 +127,9 @@ impl Renderer<'_> {
                 .filter(|(k, _)| *k != key);
             attributes = Value::Array(kept.cloned().collect());
         }
+        // Submenu detection is memoized while a navigation block renders: a
+        // previous block's answer is not reused.
+        self.has_submenus = false;
         // `navigationMenuId`, the older name, wins over `ref`.
         let menu = ["navigationMenuId", "ref"]
             .into_iter()
@@ -250,6 +256,11 @@ impl Renderer<'_> {
         let mut list_open = false;
         for inner in inner_blocks {
             let mut markup = self.block(inner);
+            // A block hidden from this view renders nothing: it is not a
+            // break in the list.
+            if markup.is_empty() {
+                continue;
+            }
             if !is_empty_string(&markup)
                 && LISTABLE.contains(&inner.name.as_deref().unwrap_or_default())
             {
@@ -705,7 +716,16 @@ impl Renderer<'_> {
                     wp_array_set(&mut attributes, path, color.clone());
                 }
             }
-            let (class, style) = forced_colors(&attributes);
+            let (class, mut style) = forced_colors(&attributes);
+            // The block skips its shadow's serialization: it belongs to the
+            // dropdown panel, not to the menu item.
+            if let Some(shadow) = attributes
+                .get_path(&["style", "shadow"])
+                .filter(|v| !v.is_empty())
+            {
+                let shadow = Value::Array(vec![(Key::String(b"shadow".to_vec()), shadow.clone())]);
+                style.extend(get_styles(&shadow, false).css);
+            }
             let mut container = b"wp-block-navigation__submenu-container".to_vec();
             if !class.is_empty() {
                 container.push(b' ');

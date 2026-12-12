@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use hyscribe_config::{Database, Mode};
 use hyscribe_db::Writer;
-use hyscribe_testkit::writes::{check_writes, load_install};
+use hyscribe_testkit::writes::{check_writes, load_install, run_sql};
 use hyscribe_testkit::{fixture_database, hs_admin_page, unhex};
 
 use super::{needed, upgraded};
@@ -27,6 +27,17 @@ async fn saves(version: &str) -> Database {
     };
     load_install(&db, version).await.unwrap();
     db
+}
+
+/// The default install again, as the tests that follow expect to find it.
+async fn restore() {
+    let db = Database {
+        name: "wordpress_saves".into(),
+        ..fixture_database()
+    };
+    hyscribe_testkit::writes::load_default_install(&db)
+        .await
+        .unwrap();
 }
 
 /// A site over `db`, with a writer in primary mode or without one.
@@ -83,6 +94,7 @@ async fn the_screens_answer_as_php() {
         assert_eq!(ours, php, "{name}");
     }
     assert!(!needed(&site.reloaded().await.unwrap()));
+    restore().await;
 }
 
 /// Whether `response` redirects to the upgrade screen.
@@ -111,6 +123,7 @@ async fn only_a_request_posting_nothing_is_redirected() {
     // Nothing is written without a writer: the screen is not ported.
     let screen = send(&site, "GET", "/hs-admin/upgrade", "", None).await;
     assert_eq!(screen.status().as_u16(), 501);
+    restore().await;
 }
 
 /// A site at 7.2's version is not redirected, and one at another is.
@@ -124,6 +137,7 @@ async fn the_version_decides() {
     let db = saves("7.1.3").await;
     let site = site_over(&db, false).await;
     assert!(needed(&site));
+    restore().await;
 }
 
 /// A `Referer` stands in for `_wp_http_referer`, unless it is the request.
@@ -148,6 +162,7 @@ async fn the_referer_header_is_the_way_back() {
     assert!(page.contains("backto=\""));
     let page = ask("http://evil.test/x").await;
     assert!(page.contains("backto=\""));
+    restore().await;
 }
 
 /// The first admin page after the upgrade does what PHP's `admin.php` does:
@@ -185,6 +200,7 @@ async fn the_next_admin_page_follows_up() {
     );
     let again = super::next_load(now).await;
     assert!(!upgraded(&again));
+    restore().await;
 }
 
 /// Without a writer the site stays as it is.
@@ -199,4 +215,64 @@ async fn a_site_without_a_writer_waits() {
     let site = Arc::try_unwrap(site_over(&db, false).await).ok().unwrap();
     assert!(upgraded(&site));
     assert!(upgraded(&super::next_load(site).await));
+    restore().await;
+}
+
+/// A database the writer refuses is answered with an error page by the
+/// screen, and left as it is by the next admin page's follow-up.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_database_that_refuses_writes_changes_nothing() {
+    let _saves = SAVES.lock().await;
+    let db = saves("7.1.3").await;
+    let site = site_over(&db, true).await;
+    let version = |value: &str| {
+        format!("UPDATE wp_options SET option_value = '{value}' WHERE option_name = 'db_version'")
+    };
+    run_sql(&db, version("1")).await.unwrap();
+    let broken = send(&site, "GET", "/hs-admin/upgrade?step=1", "", None).await;
+    assert_eq!(broken.status().as_u16(), 500);
+    // A statement of the view that fails answers with the error page too.
+    let check = "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('_site_transient_update_core', 'x', 'off')";
+    let trigger = "CREATE TRIGGER hs_refuse BEFORE DELETE ON wp_options FOR EACH ROW \
+                   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'";
+    run_sql(&db, version("64486")).await.unwrap();
+    run_sql(&db, check.into()).await.unwrap();
+    run_sql(&db, trigger.into()).await.unwrap();
+    let refused = send(&site, "GET", "/hs-admin/upgrade", "", None).await;
+    assert_eq!(refused.status().as_u16(), 500);
+    run_sql(&db, "DROP TRIGGER hs_refuse".into()).await.unwrap();
+    let marked = "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('db_upgraded', '1', 'on')";
+    run_sql(&db, format!("{}; {marked}", version("64486")))
+        .await
+        .unwrap();
+    let waiting = site.reloaded().await.unwrap();
+    assert!(upgraded(&waiting));
+    run_sql(&db, version("1")).await.unwrap();
+    let after = super::next_load(waiting).await;
+    assert!(upgraded(&after));
+    restore().await;
+}
+
+/// An error at any statement of a view or of the follow-up is returned, and
+/// the action is rolled back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failure_at_each_statement_stops_the_action() {
+    let _saves = SAVES.lock().await;
+    let db = saves("7.1.3").await;
+    let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
+    for budget in 0.. {
+        let mut write = writer.begin().await.unwrap();
+        write.fail_after(budget);
+        if super::view(&mut write, true).await.is_ok() {
+            break;
+        }
+    }
+    for budget in 0.. {
+        let mut write = writer.begin().await.unwrap();
+        write.fail_after(budget);
+        if super::flushed(&mut write).await.is_ok() {
+            break;
+        }
+    }
+    restore().await;
 }

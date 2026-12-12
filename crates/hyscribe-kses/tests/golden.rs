@@ -53,14 +53,14 @@ fn check(golden: &str, expected_count: usize, ours: impl Fn(&[u8]) -> Vec<u8>) {
 
 #[test]
 fn esc_html_matches() {
-    check(include_str!("golden/esc-html.tsv"), 1815, |t| {
+    check(include_str!("golden/esc-html.tsv"), 1828, |t| {
         esc_html(t).into_bytes()
     });
 }
 
 #[test]
 fn esc_attr_matches() {
-    check(include_str!("golden/esc-attr.tsv"), 1815, |t| {
+    check(include_str!("golden/esc-attr.tsv"), 1828, |t| {
         esc_attr(t).into_bytes()
     });
 }
@@ -177,7 +177,7 @@ fn sanitize_key_matches() {
 fn safecss_filter_attr_matches() {
     check(
         include_str!("golden/safecss-filter-attr.tsv"),
-        1601,
+        1614,
         safecss_filter_attr,
     );
 }

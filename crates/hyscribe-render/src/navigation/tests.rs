@@ -119,12 +119,13 @@ fn matches_php() {
     let mut failures = Vec::new();
     for line in golden.lines() {
         let fields: Vec<_> = line.split('\t').collect();
-        let (markup, counter, queried, pages, php) = (
+        let (markup, counter, queried, pages, php, php_css) = (
             unhex(fields[0]),
             fields[1],
             fields[2],
             fields[3],
             unhex(fields[4]),
+            unhex(fields[5]),
         );
         let mut request = Request::default();
         if let Some((kind, id)) = queried.split_once(':') {
@@ -159,12 +160,14 @@ fn matches_php() {
         let mut renderer = Renderer::new(&theme, site, &request);
         renderer.unique_id = counter.parse().unwrap();
         let ours = renderer.render(&markup);
-        if ours != php {
+        let css = crate::layout::stylesheet(&renderer.assets.rules);
+        if ours != php || css.as_bytes() != php_css {
             failures.push(format!(
-                "{}\n  php:  {}\n  ours: {}",
+                "{}\n  php:  {}\n  ours: {}\n  php css:  {}\n  ours css: {css}",
                 String::from_utf8_lossy(&markup),
                 String::from_utf8_lossy(&php),
-                String::from_utf8_lossy(&ours)
+                String::from_utf8_lossy(&ours),
+                String::from_utf8_lossy(&php_css)
             ));
         }
     }
@@ -286,6 +289,27 @@ impl crate::site::Site for PostsPage {
     fn query(&self, query: &hyscribe_model::PostQuery) -> Vec<hyscribe_model::Post> {
         self.site.query(query)
     }
+}
+
+/// A submenu's shadow style is printed on its menu item and only then.
+#[test]
+fn a_submenu_shadow_styles_its_menu_item() {
+    let theme = twentytwentyfive();
+    let base = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let request = Request::default();
+    let render = |attrs: &str| {
+        let markup = format!(
+            "<!-- wp:navigation {{\"overlayMenu\":\"never\"}} --><!-- wp:navigation-submenu {{\"label\":\"More\",\"url\":\"/m\"{attrs}}} --><!-- wp:navigation-link {{\"label\":\"A\",\"url\":\"/a\"}} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->"
+        );
+        let html = Renderer::new(&theme, &base, &request).render(markup.as_bytes());
+        String::from_utf8(html).unwrap()
+    };
+    let shadowed = render(r#","style":{"shadow":"1px 2px 3px red"}"#);
+    assert!(shadowed.contains("box-shadow:1px 2px 3px red"), "{shadowed}");
+    assert!(!render("").contains("box-shadow"));
+    assert!(!render(r#","style":{"shadow":""}"#).contains("box-shadow"));
 }
 
 /// A navigation block's `overlay` names a template part of the active theme

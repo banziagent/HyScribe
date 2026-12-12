@@ -9,10 +9,12 @@ use std::sync::Arc;
 
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::Response;
+use hyscribe_admin::about::{Tab, about};
 use hyscribe_admin::actions::{ActionSite, Asked, Body, Refusal, admin_ajax};
 use hyscribe_admin::admin_bar::{BarSite, Browser};
 use hyscribe_admin::appearance::{Notice as ThemesNotice, themes};
 use hyscribe_admin::assets::Urls;
+use hyscribe_admin::boot::Boot;
 use hyscribe_admin::comments::{
     CommentArgs, CommentEditSite, CommentQuery, CommentsSite, MODERATED, comment_edit,
     comment_order, edit_comments,
@@ -174,12 +176,21 @@ fn not_ported() -> Response {
 
 /// A `302` to `location`, as `wp_redirect()` sends it, naming hs-admin's
 /// screens without `.php` (ADR 0008).
-fn redirect(mut headers: Vec<(header::HeaderName, String)>, location: &[u8]) -> Response {
+fn redirect(headers: Vec<(header::HeaderName, String)>, location: &[u8]) -> Response {
+    redirect_with(StatusCode::FOUND, headers, location)
+}
+
+/// [`redirect`] with the `status` `wp_redirect( $location, $status )` is given.
+fn redirect_with(
+    status: StatusCode,
+    mut headers: Vec<(header::HeaderName, String)>,
+    location: &[u8],
+) -> Response {
     let location = wp_sanitize_redirect(location);
     let location = hyscribe_admin::menu::clean_links(&String::from_utf8_lossy(&location));
     headers.push(crate::redirect_by());
     headers.push((header::LOCATION, location));
-    response(StatusCode::FOUND, headers, Vec::new())
+    response(status, headers, Vec::new())
 }
 
 /// A logged in user's answer: over HTTPS if their `use_ssl` asks for it.
@@ -586,6 +597,13 @@ impl Urls for Admin<'_> {
 }
 
 impl PageSite for Admin<'_> {
+    fn plugin_files(&self) -> Vec<String> {
+        let (installed, _) = self.site.installed_plugins(self.reads.now);
+        installed.into_iter().map(|plugin| plugin.file).collect()
+    }
+    fn entity_modules(&self) -> Vec<String> {
+        crate::rest::entity_modules(self.reads, self.user.id)
+    }
     fn extension_assets(&self, assets: &mut hyscribe_admin::assets::Assets, styles: bool) {
         if let Some(running) = &self.site.running {
             running.theme.admin_assets(assets, styles);
@@ -1618,6 +1636,24 @@ fn block_editor_with(admin: &Admin, request: &Request, preloads: &Preloads) -> O
     Some(Answer::from_page(page))
 }
 
+/// The pairs of a query string, as `parse_str()` reads them.
+fn query_pairs(query: &str) -> Vec<(hyscribe_phpser::Key, Value)> {
+    parse_str(query.as_bytes())
+        .as_array()
+        .unwrap_or_default()
+        .to_vec()
+}
+
+/// The page of the boot screen `boot` once its preloads, which `preloads`
+/// answers, are; `None` before. The plugins route is not ported, so the
+/// Connectors screen goes without the preloads of its plugin records.
+fn boot_with(admin: &Admin, boot: Boot, request: &Request, preloads: &Preloads) -> Option<Answer> {
+    let paths = |plugins| hyscribe_admin::boot::preload_paths(boot, plugins);
+    let preloads = preloads(&paths(true)).or_else(|| preloads(&paths(false)))?;
+    let page = hyscribe_admin::boot::boot_page(admin, boot, &preloads, request);
+    Some(Answer::from_page(page))
+}
+
 /// The site editor's page `query` asks for, once its view found or wrote
 /// the theme's global styles post and every preload is answered; `None`
 /// before.
@@ -1697,6 +1733,31 @@ fn screen(
             };
             screen(admin, &request)
         }
+        "/hs-admin/about" => Answer::from_page(about(admin, Tab::About, &request)),
+        "/hs-admin/credits" => Answer::from_page(about(admin, Tab::Credits, &request)),
+        "/hs-admin/freedoms" => {
+            // `freedoms.php` sends the old privacy notice link to its screen.
+            if lookup(&query_pairs(query), "privacy-notice").is_some() {
+                let to = BarSite::admin_url(admin, "privacy.php");
+                let status = StatusCode::MOVED_PERMANENTLY;
+                return Some(redirect_with(status, screen_headers(), to.as_bytes()));
+            }
+            Answer::from_page(about(admin, Tab::Freedoms, &request))
+        }
+        "/hs-admin/privacy" => Answer::from_page(about(admin, Tab::Privacy, &request)),
+        "/hs-admin/contribute" => Answer::from_page(about(admin, Tab::Contribute, &request)),
+        "/hs-admin/font-library" => boot_with(
+            admin,
+            Boot::FontLibrary,
+            &request,
+            &rest_preloads(admin, &request),
+        )?,
+        "/hs-admin/options-connectors" => boot_with(
+            admin,
+            Boot::Connectors,
+            &request,
+            &rest_preloads(admin, &request),
+        )?,
         "/hs-admin/tools" => Answer::from_page(tools::tools(admin, &request)),
         // Their actions are not ported.
         "/hs-admin/export-personal-data" | "/hs-admin/erase-personal-data" => {

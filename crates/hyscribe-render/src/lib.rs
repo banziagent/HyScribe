@@ -35,6 +35,7 @@ pub use navigation::{
 };
 mod custom_css;
 pub mod feed;
+mod figure;
 mod file_block;
 #[cfg(test)]
 #[path = "tests/fixture.rs"]
@@ -46,6 +47,7 @@ mod interactivity;
 pub mod kses;
 mod latest_posts;
 mod layout;
+mod lightbox;
 pub mod link;
 mod media;
 mod media_text;

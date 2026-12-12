@@ -969,6 +969,85 @@ async fn the_site_editor_s_redirects_and_refusals() {
     assert_eq!(golden.lines().count(), 44);
 }
 
+/// `php` and `page` are the same but for their preloads, of which `page`
+/// has those it serves: the REST API has no plugins route.
+fn only_served_preloads(php: &str, page: &str) {
+    let split = |html: &'_ str| {
+        let (head, rest) = html.split_once("createPreloadingMiddleware( ").unwrap();
+        let (json, tail) = rest.split_once(" ) );\n").unwrap();
+        (
+            head.to_string(),
+            hyscribe_phpser::json_decode(json.as_bytes()).unwrap(),
+            tail.to_string(),
+        )
+    };
+    let (php_head, php_json, php_tail) = split(php);
+    let (head, json, tail) = split(page);
+    assert_eq!((head, tail), (php_head, php_tail));
+    let kept = |key: &str, ours: &hyscribe_phpser::Value, php: &hyscribe_phpser::Value| {
+        assert_eq!(Some(ours), php.get_str(key), "{key}");
+    };
+    let served: Vec<_> = json.as_array().unwrap().iter().collect();
+    // The root, the OPTIONS of the settings and the settings.
+    assert_eq!(served.len(), 3);
+    for (key, value) in served {
+        let name = String::from_utf8_lossy(&key.to_php_string()).into_owned();
+        if name == "OPTIONS" {
+            let (_, options) = value.as_array().unwrap().first().unwrap();
+            let settings = php_json
+                .get_str("OPTIONS")
+                .unwrap()
+                .get_str("/wp/v2/settings");
+            assert_eq!(Some(options), settings);
+        } else {
+            kept(&name, value, &php_json);
+        }
+    }
+}
+
+/// The About screens, the Font Library and Connectors as the administrator
+/// gets them over HTTP, and the refusals and the redirect of `freedoms.php`.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_about_and_boot_screens_are_php_s() {
+    let dir = tempfile::tempdir().unwrap();
+    let (site, cookies) = logged_in("wordpress", dir.path()).await;
+    let golden = include_str!("../../../hyscribe-admin/tests/golden/about.tsv");
+    let mut checked = 0;
+    for line in golden.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if f[0] != "administrator" || f[1] == "update-core.php" {
+            continue;
+        }
+        let path = hyscribe_testkit::hs_admin_page(&format!("/wp-admin/{}", f[1]));
+        let response = get(&site, &path, "127.0.0.1:8081", &cookies).await;
+        assert_eq!(response.status().as_str(), f[2], "{path}");
+        let php = String::from_utf8(hyscribe_testkit::unhex(f[4])).unwrap();
+        if f[2] == "301" {
+            assert_eq!(location(&response), hs(f[3]), "{path}");
+            continue;
+        }
+        let page = page_of(response).await;
+        // The oracle's plugins folder has Akismet, which no extension stands in for here.
+        let php = hyscribe_testkit::hs_admin_page(&php).replace(
+            "akismet.php\",\"isInstalled\":true",
+            "akismet.php\",\"isInstalled\":false",
+        );
+        let php = with_values(&php, &page);
+        if f[1] == "options-connectors.php" {
+            only_served_preloads(&php, &page);
+        } else {
+            assert_eq!(php, page, "{path}");
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 8);
+    // Core's refusal of the update screen, which file changes are off for.
+    let response = get(&site, "/hs-admin/update-core", "127.0.0.1:8081", &cookies).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let page = page_of(response).await;
+    assert!(page.contains("Sorry, you are not allowed to access this page."));
+}
+
 /// A user without the screen's capability gets `wp_die()`'s refusal.
 /// Who may not view Site Health is refused as PHP refuses, whatever the
 /// theme: the refusal comes before the theme the screens need.

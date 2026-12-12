@@ -218,12 +218,9 @@ fn editor_pages_are_php_s() {
         let paths = page::preload_paths(&post, styles.unwrap(), edit_theme, site.theme_slug());
         let paths: Vec<String> = paths.iter().map(|(m, p)| format!("{m} {p}")).collect();
         // PHP leaves out what it refuses: the settings for all but administrators.
-        // The goldens predate 7.2's view config and entity paths, which
-        // `entity_paths_follow_php_7_2` checks.
         let kept: Vec<&String> = paths
             .iter()
             .filter(|p| edit_theme || p.as_str() != "GET /wp/v2/settings")
-            .filter(|p| !is_entity_path(p))
             .collect();
         let tokens = part("preloads");
         let tokens: Vec<&str> = tokens.split(' ').collect();

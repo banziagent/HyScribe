@@ -59,6 +59,7 @@ fn matches_php() {
             attributes: &attributes,
             parent_layout: parent.as_ref(),
             first_chunk: (!first.is_empty()).then_some(first.as_slice()),
+            disable_styles: false,
         };
         let (html, rules) = render_layout(&block, &global, content.clone());
         let css = stylesheet(&rules);

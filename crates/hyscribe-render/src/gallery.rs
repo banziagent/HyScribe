@@ -2,10 +2,13 @@
 
 //! The gallery block, `block_core_gallery_render()` for saved images: a
 //! unique class whose column gap goes to the block supports stylesheet,
-//! and the `data-id` its images get from `render_block_data`. Not ported:
-//! images from `dynamicContent`, `randomOrder`'s shuffle, the lightbox,
-//! breakpoints a theme sets in `viewport` (the defaults are used) and the
-//! `disable-layout-styles` theme support (no theme here has it).
+//! and the `data-id` its images get from `render_block_data`, the context
+//! its images' lightboxes read and the lightbox navigation labels, and the
+//! `disable-layout-styles` theme support, and the breakpoints the theme's
+//! `viewport` setting names. The images of `dynamicContent` and the
+//! `randomOrder` shuffle are in `dynamic`.
+
+mod dynamic;
 
 use hyscribe_html::TagProcessor;
 use hyscribe_kses::esc_attr;
@@ -16,14 +19,8 @@ use crate::blocks::{Block, is_pcre_space};
 use crate::core_blocks::prepared;
 use crate::formatting::contains;
 use crate::layout::Rule;
+use crate::lightbox::GalleryContext;
 use crate::template::Renderer;
-
-/// `WP_Theme_JSON::get_viewport_media_queries()` with the default
-/// breakpoints.
-const VIEWPORTS: [(&str, &str); 2] = [
-    ("@mobile", "@media (width <= 480px)"),
-    ("@tablet", "@media (480px < width <= 782px)"),
-];
 
 const FALLBACK_GAP: &str = "var( --wp--style--gallery-gap-default, var( --gallery-block--gutter-size, var( --wp--style--block-gap, 0.5em ) ) )";
 
@@ -32,29 +29,66 @@ impl Renderer<'_> {
     pub(crate) fn gallery(&mut self, block: &Block) -> Vec<u8> {
         let mut block = block.clone();
         block.inner_blocks.iter_mut().for_each(data_id);
-        let content = self.saved_markup(&block);
         let parsed = block.attrs.as_deref().unwrap_or_default();
         let attributes = prepared("core/gallery", parsed);
-        // Galleries from before layout variations have no layout, and missing
-        // or malformed layout data keeps them flex.
-        let is_flex = match attributes.get_path(&["layout", "type"]) {
-            Some(Value::String(kind)) => kind.is_empty() || kind == b"flex",
-            _ => true,
+        // `block_core_gallery_render_context()`, and what the gallery
+        // provides: its images' lightboxes read both.
+        let id = crate::lightbox::uniqid();
+        let context = GalleryContext {
+            id: id.clone(),
+            button_type: attributes.get_str("navigationButtonType").cloned(),
         };
+        let outer = self.gallery.replace(context);
+        let saved = self.saved_markup(&block);
+        // In dynamic mode the images are found at render time and the saved
+        // markup is at most the caption.
+        let dynamic = attributes
+            .get_str("dynamicContent")
+            .filter(|source| !source.is_empty());
+        let content = match dynamic {
+            Some(source) => {
+                self.dynamic_gallery(&block, &attributes, source, is_flex(&attributes), &saved)
+            }
+            None => Some(saved),
+        };
+        self.gallery = outer;
+        // With no image there is nothing to show, not even a caption.
+        let Some(content) = content else {
+            return Vec::new();
+        };
+        let updated = self.gallery_styles(&attributes, content);
+        // `randomOrder` shuffles the image figures, after the styles.
+        let updated = if attributes
+            .get_str("randomOrder")
+            .is_some_and(|random| !random.is_empty())
+        {
+            dynamic::shuffle_images(&updated, dynamic::random_below)
+        } else {
+            updated
+        };
+        self.gallery_lightbox(updated, &id)
+    }
+
+    /// The gallery's unique class and the gap, columns and aspect ratio
+    /// rules it scopes to it.
+    fn gallery_styles(&mut self, attributes: &Value, content: Vec<u8>) -> Vec<u8> {
+        let is_flex = is_flex(attributes);
         let mut tags = TagProcessor::new(&content);
         tags.next_tag(None, None);
         let style = attributes
             .get_str("style")
             .filter(|s| s.as_array().is_some());
-        // The default breakpoints, as no theme here sets `viewport`.
+        // The breakpoints the theme's `viewport` setting names.
+        let queries = self.context.theme.global.viewport_media_queries();
         let viewport = |breakpoint: &str| style.and_then(|style| style.get_str(breakpoint));
-        // The gap, columns and cropping are flex only, but the aspect ratio
-        // applies in every layout. No theme here supports
-        // `disable-layout-styles`.
-        let has_ratio = VIEWPORTS
+        // The gap, columns and cropping are flex only and left out by a theme
+        // that supports `disable-layout-styles`, but the aspect ratio
+        // applies in every layout.
+        let gap = is_flex && !self.context.site.theme_supports("disable-layout-styles");
+        let has_ratio = queries
             .iter()
             .any(|(breakpoint, _)| ratio_of(viewport(breakpoint)).is_some());
-        if !is_flex && !has_ratio {
+        if !gap && !has_ratio {
             return tags.get_updated_html().to_vec();
         }
         let class = String::from_utf8_lossy(&self.unique_id("wp-block-gallery-")).into_owned();
@@ -70,7 +104,7 @@ impl Renderer<'_> {
         let gap_rule =
             |gap: &Value, group: Option<&str>| rule(&selector, group, &[(GAP, column_gap(gap))]);
         let mut rules = Vec::new();
-        if is_flex {
+        if gap {
             // The gallery's flex layout recalculates the images' widths from
             // the gap, so it can keep the selected number of columns.
             let gap = own
@@ -79,15 +113,15 @@ impl Renderer<'_> {
                 .unwrap_or(Value::Null);
             rules.push(gap_rule(&gap, None));
         }
-        for (breakpoint, query) in VIEWPORTS {
+        for (breakpoint, query) in &queries {
             let viewport = viewport(breakpoint);
-            if is_flex {
+            if gap {
                 let global_viewport = block_gap(global.and_then(|g| g.get_str(breakpoint)));
                 if let (Some(gap), _, _) | (None, None, Some(gap)) =
                     (block_gap(viewport), own, global_viewport)
                     && *gap != Value::Null
                 {
-                    rules.push(gap_rule(gap, Some(query)));
+                    rules.push(gap_rule(gap, Some(query.as_str())));
                 }
                 rules.extend(flex_rules(&format!(".{class}"), viewport, query));
             }
@@ -95,6 +129,16 @@ impl Renderer<'_> {
         }
         self.assets.rules.extend(rules);
         tags.get_updated_html().to_vec()
+    }
+}
+
+/// Whether the gallery has a flex layout: galleries from before layout
+/// variations have no layout, and missing or malformed layout data keeps
+/// them flex.
+fn is_flex(attributes: &Value) -> bool {
+    match attributes.get_path(&["layout", "type"]) {
+        Some(Value::String(kind)) => kind.is_empty() || kind == b"flex",
+        _ => true,
     }
 }
 

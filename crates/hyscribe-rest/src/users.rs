@@ -380,9 +380,15 @@ fn prepared(context: &Context, params: &Params) -> UserQuery {
 fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
     let int = |name| params.get(name).map_or(0, Value::to_int);
     let per_page = int("per_page").unsigned_abs().max(1);
-    let offset = match params.get("offset") {
-        Some(offset) if !offset.is_empty() => offset.to_int().unsigned_abs(),
-        _ => crate::request::page_offset(int("page").unsigned_abs(), per_page),
+    let asked = int("page").unsigned_abs();
+    // The query reads the offset with `%d`, which casts a float that overflowed
+    // as `(int)` does, not as `absint()` of 7.2 caps it.
+    let (offset, cast) = match params.get("offset") {
+        Some(offset) if !offset.is_empty() => (offset.to_int().unsigned_abs(), offset.to_int()),
+        _ => {
+            let cast = crate::request::page_offset_cast(asked, per_page);
+            (cast.unsigned_abs(), cast)
+        }
     };
     let query = prepared(context, params);
     let hidden = query.published.is_some() && authors_hidden(context);
@@ -411,7 +417,7 @@ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
             .collect();
         Response::new(list(data), 200)
     };
-    let page = crate::request::page_of_offset(offset, per_page);
+    let page = crate::request::page_of_offset(cast, per_page);
     paginate_at(
         &mut response,
         (total, total.div_ceil(per_page), page),

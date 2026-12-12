@@ -2,6 +2,33 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: Core block renders of WordPress 7.2, part two
+
+- The image lightbox renders as 7.2 does: the directives, the per-image state (`core/image` metadata keyed by a `uniqid()` id), the `image/view` module and the dialog printed once in the footer, ahead of the router markup when no router region came first; a gallery adds its own context and labels. The Interactivity API's config is printed with its state
+- A gallery of a theme supporting `disable-layout-styles` has no gap or flex styles, and the layout support leaves its container styles out for such a theme; the site answers `theme_supports()` from the running theme
+- The cover block's embedded video background asks `wp_oembed_get()`, which only reaches hosts the embed block may and only when outbound requests are on, adds the provider's background parameters and replaces the embed figure; a failed fetch or a private address leaves the saved content
+- Goldens: `image-lightbox.tsv`, `gallery-disabled.tsv`, `cover-embed.tsv`, with test site pages for the embeds in `reference/url-details`
+
+## 2026-12-12: Gallery dynamic content and random order, a linear embed scan
+
+- A gallery with `dynamicContent` builds its images at render time as 7.2 does: the attachments of the post (images only, at most 100, newest first or by title, either way), each rendered as an image block with the gallery's size, aspect ratio, link target, lightbox and raw caption, in the gallery wrapper the block supports give. With nothing to show it renders nothing. `randomOrder` shuffles the image figures after the styles are made, and the gallery's responsive rules follow the breakpoints of the theme's `viewport` setting
+- The figure scan of the cover's embedded background and of the shuffle is one scanner whose cost grows with the text, not its square: the class is looked for inside the opening tag, and an opener with no class or no closing tag rules out the openers that follow
+- The embeds a block fetches are kept in memory by the site, by the md5 of the home, URL and size, for an hour and at most 256 at a time, a failed fetch too, so a render no longer fetches each time; nothing is written to the database
+- Golden: `gallery-dynamic.tsv` (190 cases over the Theme Test Data; the order of a shuffled gallery is random, so both sides sort the figures)
+
+## 2026-12-11: REST API follows WordPress 7.2
+
+- Comments: the `reaction` type (a note's reaction, stored as the emoji's hex key, approved, pinned to the current user, never edited, removed by its author unless the thread is resolved), `reaction_summary` on notes, the `status` parameter as a list, `minimum` 0 on `parent` and `post`, a note's replies checked to be notes of the same post, the trash action link, and reactions left out of comment queries and counts unless asked for; trashing a note trashes its reactions and deleting one deletes them
+- Posts, pages and attachments: the `action-trash`, `action-set-homepage` and `action-set-posts-page` links, attachments' `edit_root` and `edit-root` link, and deleting an attachment clears the edit root it was
+- Settings: `page_for_privacy_policy`, set only by a user who manages privacy options; revisions' `meta` holds the revisioned keys, which core registers for the `footnotes` of posts, pages and synced patterns, and synced patterns now carry `author`; CORS honours the methods a response names; a media upload naming a `url` answers 501; `absint()` caps what overflows at the largest integer, so a page past it reads as the empty page of terms, comments and search while users keep the offset PHP casts, and a note's move is checked on the update, not in the `Allow` header
+- The REST route data (`rest-routes.json`, `rest-descriptions.json`, `rest-settings.json`, `rest-post-types.json`) is exported from WordPress 7.2
+## 2026-12-12: Comment reactions and the 7.2 test fixture
+
+- Every read of comments leaves out reactions as well as notes, as PHP 7.2 does: the comment template, the held comments of a commenter, the comment feeds, the latest comments, the counts and pending counts, the comments list and a comment's replies. The last modified date of the comments leaves both out too (a 7.2 change)
+- `reference/comment-types/golden.sh` records the reads over comments of every type and status; the writer's test replays it
+- The tests that read the default install without caring about an upgrade run over the fresh 7.2 install with Twenty Twenty-Five (`TEST_INSTALL`); only the database upgrade tests start from `7.1.3-upgraded-7.2`
+- The cron test's lock follows the 7.2 fixture's
+
 ## 2026-12-11: Ipsum, WordPress 7.2's default theme
 
 - A site without a theme of its own is served with Ipsum (`theme::default_theme()`, `DEFAULT`); Twenty Twenty-Five stays embedded for the sites upgraded from 7.0 and 7.1, which keep it
@@ -12,6 +39,13 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Admin variants over Ipsum (`ip7`) join the Themes screen, Dashboard, site editor and Site Health goldens
 - Recorded from PHP 7.2 with Ipsum active: its pages over the default install and the Theme Test Data, its theme, template, template part and block type routes, its files, the theme supports, the Search block, the comments source, and its variant of the Themes screen, the Dashboard, the site editor and Site Health
 
+## 2026-12-11: The kses HTML API sanitizer
+
+- `wp_kses()` runs WordPress 7.2's HTML API sanitizer, `wp_sanitize_html_kses()`, unless the `wp_kses_force_legacy_parser` filter returns true, as PHP 7.2 does; the legacy parser stays beside it; the filter reaches extensions through `apply_filters()`, after core's `__return_false` at priority 10
+- A new oracle, `reference/kses-modes/golden.sh`, records `wp_kses()` in both modes over the post, data, comment, biography and empty lists and two lists of its own; a new fuzz target, `kses_html_api`, checks that the sanitizer's output holds only the tags its list allows and no event handler
+- Block attribute strings inside block delimiters are sanitized again one level deeper; past eight levels a string becomes empty, where PHP would run out of stack first
+- `safecss_filter_attr()` allows 7.2's new properties: `background-clip` with its WebKit companions, `text-shadow` and the anchor positioning properties
+- The legacy parser's block attribute filtering differs from PHP 7.2 only where 7.2's rewritten block parser does
 ## 2026-12-11: The extension host on WordPress 7.2
 
 - `wp_kses_force_legacy_parser`, the 7.2 filter that picks the sanitizer, is a sensitive hook (ADR 0022 amended): an extension needs the sensitive grant to attach to it; `wp_upgrade`, `after_db_upgrade` and `wp_inline_script_attributes` reach extensions under their WordPress names
@@ -24,6 +58,13 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The post excerpt block puts no space before an empty or absent more link, and none before the more link of an empty excerpt
 - The stylesheets of the comments pagination next and previous blocks and of the query no results block are printed with their blocks; `jquery-migrate` is 3.6.0
 - The bundled themes' pattern exports name the oracle's address as the other exports do
+## 2026-12-12: The About, Fonts and Connectors screens
+
+- hs-admin answers `about`, `credits`, `freedoms`, `privacy` and `contribute` for every signed in user as PHP 7.2 prints them, `freedoms?privacy-notice` redirects to `privacy` with a 301, and `font-library` and `options-connectors` print the boot package's mount point, start script, route modules and preloads for who may edit theme options or manage options. Credits show the page PHP prints without the wordpress.org lists, as for a site with no outbound HTTP, since this server asks nobody for them. Update WordPress stays the refusal PHP gives where file changes are off.
+- Connectors lists Akismet and the three AI providers with the stored key's presence and the extension standing in for each provider's plugin file; the environment and constant key sources are not read.
+- The import map lists the entity action and field modules whenever the editor script is loaded, in the order the classic scripts are traversed, and the screen reader module with its live regions prints on every admin screen that loads it; each boot screen preloads the modules its routes import.
+- The screen options of the dashboard and the attachment screen show the 7.2 reordering checkbox from the user's `meta_box_reordering` option, every admin body gets `meta-box-reordering-disabled` when it is off, and the `meta-box-reordering` Ajax action saves it (write golden `admin-ajax-meta-box-reordering`). Goldens: `reference/about/golden.sh`, `reference/writes/golden.sh`.
+
 ## 2026-12-12: The admin screens' 7.2 markup
 
 - The dashboard, comments and media screens print `list_args` as 7.2 does, the media frame and its templates (title id, "Close", aria-disabled paging), the uploader script, the profile (heading, described-by ids, the pending email notices, the application passwords hint and row headers), General and Reading settings (blank line, RSS and visibility fieldsets, the pending admin email notices) and Media settings' full-width cell
@@ -33,7 +74,6 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 
 - The gallery, cover, video, icon, button, avatar and search blocks render as 7.2 does, matched against goldens recorded on the 7.2 oracle (`reference/gallery`, `cover`, `video`, `icon`, `button`, `search`, `core-blocks`, `attachment-image`), each with new cases for what 7.2 changed
 - Cover and video enqueue their new view modules where PHP does, from the render path
-- The image lightbox and an embedded video background stay unported, as before; a gallery assumes no `disable-layout-styles` theme support, as no bundled theme sets it
 
 ## 2026-12-11: WordPress 7.2 subsystems
 
@@ -105,6 +145,14 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The admin menu prints inline SVG icons as `menu-header.php` does and the collapse button's chevron, with Add Theme in the Appearance submenu at position 6 and Customize before Fonts
 - The admin bar prints each node's icon (`_wp_admin_bar_icon()`), drops the greeting from the account item (the display name, the login for an empty name, the people icon without an avatar) and keeps HyScribe's own mark where WordPress's logo was
 - The dashboard's At a Glance shows icons and `comments-count-text`, an empty Quick Draft says "There are no recent drafts.", the Events and News widget and Site Health drop their no-script notice and `hide-if-no-js`, and Screen Options offers meta box reordering; the colour scheme picker carries a `menu_icon_styles` field (empty for every scheme HyScribe offers, as for core's own)
+## 2026-12-11: WordPress 7.2, core block renders
+
+- Tabs take a `wp_unique_prefixed_id( 'tabs_' )` id, number their tabs from one and print the hash and `beforematch` directives of 7.2
+- Navigation skips an inner block that renders nothing (a hidden link), resets its submenu flag per render, and gives its lists the block's state class, a viewport layout class with its media query rules and drops the custom CSS class, as `block_core_navigation_add_support_classes_to_container()` does; a submenu adds its shadow style
+- The post navigation link prints its support styles (border, background, dimensions, shadow, spacing) only when a link exists; the post excerpt leaves no space before an empty more link
+- The term name and description blocks go through the term display filters, the playlist renders only tracks that have a source, the categories block of an unregistered taxonomy renders nothing, the calendar starts its week at `absint( start_of_week ) % 7`, and the navigation fallback post is titled `Main`
+- Matched against the goldens of the tabs, navigation, term, breadcrumbs, calendar, playlist, categories, small blocks, core blocks and script module data oracles recorded on 7.2
+
 ## 2026-12-11: WordPress 7.2, the HTML API, interactivity and the block parser
 
 - The tag processor skips the contents of special atomic elements in a column group only while the current node is `COLGROUP`, as 7.2's HTML processor does (`get_inserted_special_atomic_elements`)

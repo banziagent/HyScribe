@@ -4,7 +4,9 @@
 # Records cover blocks from the PHP WordPress oracle
 # (HYSCRIBE_PHP_DB=wordpress_ttd reference/default-install/php.sh up, on the
 # Theme Test Data fixture) into
-# crates/hyscribe-render/tests/golden/cover.tsv. Writes nothing.
+# crates/hyscribe-render/tests/golden/cover.tsv, then the embedded video
+# backgrounds (embed-golden.php, fetching from the test site
+# reference/url-details/serve.sh serves) into cover-embed.tsv. Writes nothing.
 set -euo pipefail
 
 DOCKER="${DOCKER:-docker}"
@@ -17,3 +19,10 @@ OUT="$ROOT/crates/hyscribe-render/tests/golden/cover.tsv"
 
 "$DOCKER" exec -i -e RAW="${RAW:-}" "$NAME" php < "$ROOT/reference/cover/golden.php" > "$OUT"
 [ -n "${RAW:-}" ] || wc -l "$OUT"
+
+. "$ROOT/reference/url-details/serve.sh"
+EMBED="$ROOT/crates/hyscribe-render/tests/golden/cover-embed.tsv"
+[ -n "${RAW:-}" ] || {
+	"$DOCKER" exec -i "$NAME" php < "$ROOT/reference/cover/embed-golden.php" > "$EMBED"
+	wc -l "$EMBED"
+}

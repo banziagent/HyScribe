@@ -290,14 +290,35 @@ fn page_offsets_follow_php_integer_overflow() {
         (92_233_720_368_547_758, 100, 9_223_372_036_854_775_700),
         (92_233_720_368_547_759, 100, 9_223_372_036_854_775_800),
         (9_223_372_036_854_775_807, 1, 9_223_372_036_854_775_806),
-        (9_223_372_036_854_775_807, 100, 0),
-        (9_223_372_036_854_775_807, 2, 0),
-        (4_294_967_297, 4_294_967_296, 0),
-        (3_037_000_501, 3_037_000_500, 9_223_372_036_709_302_272),
+        // WordPress 7.2's `absint()` caps what overflowed.
+        (9_223_372_036_854_775_807, 100, i64::MAX as u64),
+        (9_223_372_036_854_775_807, 2, i64::MAX as u64),
+        (4_294_967_297, 4_294_967_296, i64::MAX as u64),
+        (3_037_000_501, 3_037_000_500, i64::MAX as u64),
     ];
     for (page, per_page, offset) in cases {
         assert_eq!(
             crate::request::page_offset(page, per_page),
+            offset,
+            "{page} {per_page}"
+        );
+    }
+}
+
+#[test]
+fn page_offsets_cast_as_php_wraps_them() {
+    let cases = [
+        (1, 100, 0),
+        (3, 10, 20),
+        (92_233_720_368_547_759, 100, 9_223_372_036_854_775_800),
+        (9_223_372_036_854_775_807, 1, 9_223_372_036_854_775_806),
+        (9_223_372_036_854_775_807, 100, 0),
+        (4_294_967_297, 4_294_967_296, 0),
+        (3_037_000_501, 3_037_000_500, -9_223_372_036_709_302_272),
+    ];
+    for (page, per_page, offset) in cases {
+        assert_eq!(
+            crate::request::page_offset_cast(page, per_page),
             offset,
             "{page} {per_page}"
         );
@@ -554,6 +575,7 @@ fn actions_follow_capabilities() {
         "edit_categories",
         "assign_categories",
         "assign_post_tags",
+        "delete_post",
     ];
     let target = "/wp/v2/posts/1&context=edit&_fields=_links";
     let body = String::from_utf8(served("administrator", target, false, DENY).body).unwrap();

@@ -148,6 +148,7 @@ const ATTACHMENT: &Properties = &[
     ("mime_type", &["view", "edit", "embed"]),
     ("media_details", &["view", "edit", "embed"]),
     ("post", &["view", "edit"]),
+    ("edit_root", &["edit"]),
     ("source_url", &["view", "edit", "embed"]),
     ("missing_image_sizes", &["edit"]),
     ("filename", &["view", "edit"]),
@@ -566,6 +567,9 @@ fn prepared(
     if links_wanted(&fields) {
         links(context, kind, post, &mut response);
         actions(context, params, kind, post, &mut response);
+        if kind == Kind::Attachment && params.context() == b"edit" {
+            crate::media::edit_root_link(context, post, &mut response);
+        }
     }
     Ok(response)
 }
@@ -750,6 +754,28 @@ pub(super) fn actions(
     }
     if kind.supports("author") && others {
         action("assign-author");
+    }
+    // WordPress 7.2: the trash and the front page actions.
+    if kind != Kind::MenuItem && post.status != "trash" && context.can_for("delete_post", post.id) {
+        let trashes = if kind == Kind::Attachment {
+            context.site.uses_media_trash()
+        } else {
+            context.site.uses_trash()
+        };
+        if trashes {
+            action("trash");
+        }
+    }
+    if kind == Kind::Page && post.status == "publish" && context.can("manage_options") {
+        let is_set = |option: &str| {
+            context.site.option(option).is_some_and(|stored| {
+                i64::try_from(post.id) == Ok(crate::unserialized(&stored).to_int())
+            })
+        };
+        if !is_set("page_on_front") && !is_set("page_for_posts") {
+            action("set-homepage");
+            action("set-posts-page");
+        }
     }
     for (taxonomy, base) in kind.taxonomies() {
         let fields = crate::taxonomies::shown(taxonomy).unwrap_or(&Value::Null);

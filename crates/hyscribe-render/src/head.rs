@@ -27,7 +27,8 @@ use classic::Link;
 mod block_styles;
 pub mod classic;
 mod embed;
-mod footer;
+pub(crate) mod footer;
+pub use footer::A11Y_REGIONS;
 mod title;
 
 use block_styles::{BLOCK_STYLES, THEME_STYLES};
@@ -99,6 +100,13 @@ pub struct Assets {
     pub(crate) scripts: Vec<String>,
     /// The Interactivity API's server state, by store namespace.
     pub(crate) state: Vec<(Key, Value)>,
+    /// The Interactivity API's configuration, by store namespace.
+    pub(crate) config: Vec<(Key, Value)>,
+    /// What the image block's lightbox prints in the footer, once: the
+    /// overlay, put in the footer by the first lightbox of the request.
+    pub(crate) overlay: Option<Vec<u8>>,
+    /// The overlay was added to the footer before the router's markup.
+    pub(crate) overlay_first: bool,
     /// A `data-wp-router-region` was processed, which adds the router's
     /// markup to the footer: `has_processed_router_region`.
     pub(crate) router_region: bool,
@@ -136,6 +144,25 @@ impl Assets {
             Value::Array(state),
         );
         self.state = array_replace_recursive(std::mem::take(&mut self.state), vec![entry]);
+    }
+
+    /// `wp_interactivity_config( $namespace, $config )`: merged into what
+    /// the namespace holds.
+    pub(crate) fn interactivity_config(&mut self, namespace: &str, config: Vec<(Key, Value)>) {
+        let entry = (
+            Key::String(namespace.as_bytes().to_vec()),
+            Value::Array(config),
+        );
+        self.config = array_replace_recursive(std::mem::take(&mut self.config), vec![entry]);
+    }
+
+    /// `add_action( 'wp_footer', 'block_core_image_print_lightbox_overlay' )`:
+    /// the overlay's markup, kept from the first image with a lightbox.
+    pub(crate) fn add_overlay(&mut self, markup: impl FnOnce() -> Vec<u8>) {
+        if self.overlay.is_none() {
+            self.overlay_first = !self.router_region;
+            self.overlay = Some(markup());
+        }
     }
 }
 
@@ -1474,6 +1501,14 @@ impl Modules<'_> {
                 out.extend(self.script(module));
             }
         }
+        out.extend(self.preloads());
+        out
+    }
+
+    /// `print_script_module_preloads()`: a link for each module the queued
+    /// ones import statically and that is not queued itself.
+    fn preloads(&self) -> Vec<u8> {
+        let mut out = Vec::new();
         for id in self.sorted(self.queue, true) {
             if self.queue.contains(&id) {
                 continue;
@@ -1522,19 +1557,30 @@ impl Modules<'_> {
     /// for a page that loads it; namespaces with an empty state are left
     /// out. The router, which a query block with enhanced pagination loads
     /// on a client side navigation, brings its translated messages.
-    fn data(&self, state: &[(Key, Value)]) -> Vec<u8> {
+    fn data(&self, config: &[(Key, Value)], state: &[(Key, Value)]) -> Vec<u8> {
         let id = "@wordpress/interactivity";
         let loaded_ids = self.dependencies(self.queue, false);
         let loaded = self.queue.iter().any(|q| q == id) || loaded_ids.iter().any(|d| d == id);
-        let state: Vec<(Key, Value)> = state
-            .iter()
-            .filter(|(_, value)| !value.is_empty())
-            .cloned()
-            .collect();
-        if !loaded || state.is_empty() {
+        let kept = |entries: &[(Key, Value)]| -> Vec<(Key, Value)> {
+            entries
+                .iter()
+                .filter(|(_, value)| !value.is_empty())
+                .cloned()
+                .collect()
+        };
+        let (config, state) = (kept(config), kept(state));
+        if !loaded || (state.is_empty() && config.is_empty()) {
             return Vec::new();
         }
-        let data = Value::Array(vec![(Key::String(b"state".to_vec()), Value::Array(state))]);
+        let data = Value::Array(
+            [("config", config), ("state", state)]
+                .into_iter()
+                .filter(|(_, entries)| !entries.is_empty())
+                .map(|(name, entries)| {
+                    (Key::String(name.as_bytes().to_vec()), Value::Array(entries))
+                })
+                .collect(),
+        );
         let mut out = Self::data_tag(id, &data);
         if loaded_ids.iter().any(|d| d == ROUTER_MODULE) {
             let messages = Value::Array(vec![
@@ -1665,9 +1711,31 @@ pub fn tag(name: &[u8], attributes: &[(&[u8], Option<&[u8]>)], text: Option<&[u8
 
 /// The admin's `print_import_map()`: the registered modules classic scripts
 /// import, those `queue` enqueues need, and what they import; then the
-/// script modules of `queue`, as the admin's footer prints them.
-pub fn admin_script_modules(siteurl: &str, imports: &[String], queue: &[String]) -> Vec<u8> {
-    let registry = registered_modules(siteurl);
+/// script modules of `queue`, as the admin's footer prints them; and
+/// whether `@wordpress/a11y` is among the modules the page loads, which
+/// decides whether `print_a11y_script_module_html()` prints its regions.
+pub fn admin_script_modules(
+    siteurl: &str,
+    imports: &[String],
+    queue: &[String],
+    own: &[PageModule],
+) -> (Vec<u8>, bool) {
+    let mut registry = registered_modules(siteurl);
+    registry.extend(own.iter().map(|module| {
+        Module {
+            id: module.id.clone(),
+            src: format!("{siteurl}{}", module.src),
+            version: module
+                .version
+                .as_ref()
+                .map_or(Value::Bool(false), |version| {
+                    Value::String(version.clone().into_bytes())
+                }),
+            dependencies: module.dependencies.clone(),
+            in_footer: false,
+            fetchpriority: "auto".into(),
+        }
+    }));
     let modules = Modules {
         registry: &registry,
         queue,
@@ -1684,14 +1752,42 @@ pub fn admin_script_modules(siteurl: &str, imports: &[String], queue: &[String])
         }
     }
     let mut out = modules.import_map(&ids);
+    let a11y = [queue, &ids]
+        .iter()
+        .any(|list| list.iter().any(|id| id == A11Y));
     // The admin prints every enqueued module in its footer.
     for id in modules.sorted(queue, false) {
         if let Some(module) = modules.module(&id).filter(|_| queue.contains(&id)) {
             out.extend(modules.script(module));
         }
     }
-    out
+    out.extend(modules.preloads());
+    for module in own.iter().filter(|module| queue.contains(&module.id)) {
+        if let Some(data) = &module.data {
+            out.extend(Modules::data_tag(&module.id, data));
+        }
+    }
+    (out, a11y)
 }
+
+/// A script module a screen registers for itself with
+/// `wp_register_script_module()`, as the screens of WordPress's boot package
+/// do for each route.
+pub struct PageModule {
+    /// The module's ID.
+    pub id: String,
+    /// Its source below the site URL, `/wp-includes/build/...`.
+    pub src: String,
+    /// Its version, none for the WordPress version.
+    pub version: Option<String>,
+    /// Each dependency's ID and import type, `static` or `dynamic`.
+    pub dependencies: Vec<(String, String)>,
+    /// What `wp_script_module_data()` gives the module, printed with it.
+    pub data: Option<Value>,
+}
+
+/// The module the screen reader regions belong to.
+const A11Y: &str = "@wordpress/a11y";
 
 /// `wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )`:
 /// PHP's default encoding with slashes left alone and `<` and `>` as

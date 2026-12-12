@@ -196,6 +196,8 @@ pub struct Site {
     feed_hosts: Arc<Vec<Vec<u8>>>,
     /// Where embeds may fetch from (`EMBED_ALLOWED_HOSTS`).
     embed_hosts: Arc<hyscribe_render::site::EmbedHosts>,
+    /// The embeds blocks fetched lately, kept in memory.
+    oembeds: Arc<hyscribe_render::site::OembedCache>,
     /// The mail transport (ADR 0016), off until [`Site::with_mail`].
     mailer: Arc<hyscribe_mail::Mailer>,
     /// The filters rendering runs, under WordPress's names: none attached
@@ -287,6 +289,7 @@ impl Site {
             fetch: None,
             feed_hosts: Arc::default(),
             embed_hosts: Arc::default(),
+            oembeds: Arc::default(),
             mailer: Arc::new(mail_off()),
             hooks: Arc::new(()),
             page_cache: None,
@@ -347,6 +350,7 @@ impl Site {
             fetch: self.fetch.clone(),
             feed_hosts: Arc::clone(&self.feed_hosts),
             embed_hosts: Arc::clone(&self.embed_hosts),
+            oembeds: Arc::clone(&self.oembeds),
             mailer: Arc::clone(&self.mailer),
             hooks: Arc::clone(&self.hooks),
             page_cache: self.page_cache.clone(),

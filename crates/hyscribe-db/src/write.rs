@@ -885,7 +885,7 @@ impl<'w> Write<'w> {
     }
 
     /// `get_comment_count( $post )`'s approved, held, spam, trashed and
-    /// post-trashed comments, notes left out, of every post for 0, counted
+    /// post-trashed comments, notes and reactions left out, of every post for 0, counted
     /// a status at a time as PHP counts them.
     pub async fn comment_counts(&mut self, post: u64) -> Result<[u64; 5], DbError> {
         let mut counts = [0; 5];
@@ -893,7 +893,7 @@ impl<'w> Write<'w> {
         for (count, status) in counts.iter_mut().zip(statuses) {
             let query = self.sql(
                 "SELECT COUNT(*) FROM {prefix}comments WHERE comment_approved = ? \
-                 AND comment_type != 'note' AND ( ? = 0 OR comment_post_ID = ? )",
+                 AND comment_type NOT IN ('note', 'reaction') AND ( ? = 0 OR comment_post_ID = ? )",
             );
             *count = self.count(query.bind(status).bind(post).bind(post)).await?;
         }
@@ -901,11 +901,11 @@ impl<'w> Write<'w> {
     }
 
     /// `edit_comment()`'s replies of `parents`, which are not empty, of any
-    /// status, notes left out: one level of the subtree that moves with a
+    /// status, notes and reactions left out: one level of the subtree that moves with a
     /// comment.
     pub async fn comment_child_ids(&mut self, parents: &[u64]) -> Result<Vec<u64>, DbError> {
         let mut sql = Sql::new(
-            "SELECT comment_ID FROM {prefix}comments WHERE comment_type != 'note' \
+            "SELECT comment_ID FROM {prefix}comments WHERE comment_type NOT IN ('note', 'reaction') \
              AND comment_parent IN (",
         );
         list(&mut sql, parents.iter().copied().map(Bind::Int));

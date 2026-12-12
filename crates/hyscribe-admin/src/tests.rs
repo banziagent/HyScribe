@@ -487,6 +487,8 @@ impl Role {
             ("h9iconpdf", "site_icon") => b"953",
             ("h9iconnone", "site_icon") => b"954",
             ("h9iconbig", "site_icon") => b"955",
+            ("c1on", "active_plugins") => b"a:1:{i:0;s:19:\"akismet/akismet.php\";}",
+            ("c1on", "wordpress_api_key") => b"abc123",
             ("o36bad", "active_plugins") => b"s:3:\"abc\";",
             ("x13active" | "x24active", "active_plugins") => {
                 b"a:1:{i:0;s:31:\"hyscribe-test/hyscribe-test.php\";}"
@@ -1057,6 +1059,39 @@ impl Urls for Role {
 }
 
 impl PageSite for Role {
+    /// The oracle's install has Akismet in its plugins folder.
+    fn plugin_files(&self) -> Vec<String> {
+        vec!["akismet/akismet.php".into()]
+    }
+    /// What 7.2's registries give an administrator (an editor lacks the
+    /// pages' and the template parts' actions: it may neither set the front
+    /// page nor create template parts).
+    fn entity_modules(&self) -> Vec<String> {
+        let admin = self.role() == "administrator";
+        let actions = [
+            ("post_type_supports", true),
+            ("page", admin),
+            ("wp_block", true),
+            ("wp_template_part", admin),
+        ];
+        let fields = [
+            "post_type_supports",
+            "page",
+            "wp_block",
+            "wp_template",
+            "wp_template_part",
+            "attachment",
+            "root_site",
+        ];
+        let actions = actions
+            .into_iter()
+            .filter(|(_, on)| *on)
+            .map(|(name, _)| format!("@wordpress/core-actions/{name}"));
+        let fields = fields
+            .into_iter()
+            .map(|name| format!("@wordpress/core-fields/{name}"));
+        actions.chain(fields).collect()
+    }
     fn user_option(&self, name: &str) -> Option<Vec<u8>> {
         let edit: &[u8] = match (self.variant(), name) {
             ("a8locklayout" | "a8ttdlocklayout", "screen_layout_attachment") => b"1",
@@ -1082,6 +1117,7 @@ impl PageSite for Role {
         }
         match (self.variant(), name) {
             ("o35zone", "locale") => return Some(b"fr_FR".to_vec()),
+            ("noreorder", "meta_box_reordering") => return Some(b"disabled".to_vec()),
             ("m4list" | "m4ttdlist", "media_library_mode") => return Some(b"list".to_vec()),
             ("m4ttdpaged", "upload_per_page") => return Some(b"5".to_vec()),
             ("psslhidden", "manageapplication-passwords-usercolumnshidden") => {

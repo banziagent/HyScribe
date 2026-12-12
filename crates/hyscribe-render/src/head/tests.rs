@@ -714,7 +714,7 @@ fn script_module_data_matches_php() {
             queue: &renderer.assets.modules,
         };
         assert_eq!(
-            String::from_utf8_lossy(&modules.data(&renderer.assets.state)),
+            String::from_utf8_lossy(&modules.data(&renderer.assets.config, &renderer.assets.state)),
             String::from_utf8_lossy(&unhex(fields[2])),
             "{}",
             String::from_utf8_lossy(&markup)
@@ -738,7 +738,7 @@ fn script_module_data_needs_the_interactivity_api() {
             registry: &registry,
             queue: &queue,
         }
-        .data(&state)
+        .data(&[], &state)
     };
     assert_eq!(data(&["@wordpress/a11y"]), [] as [u8; 0]);
     assert_ne!(data(&["@wordpress/interactivity"]), [] as [u8; 0]);
@@ -763,7 +763,7 @@ fn the_router_brings_its_messages_and_the_a11y_regions() {
         registry: &registry,
         queue: &queue,
     }
-    .data(&state);
+    .data(&[], &state);
     let data = String::from_utf8(data).unwrap();
     assert!(data.contains(r#"id="wp-script-module-data-@wordpress/interactivity""#));
     assert!(
@@ -776,7 +776,7 @@ fn the_router_brings_its_messages_and_the_a11y_regions() {
         registry: &registry,
         queue: &plain,
     }
-    .data(&state);
+    .data(&[], &state);
     assert!(!String::from_utf8(data).unwrap().contains("i18n"));
     let assets = |modules: Vec<String>| Assets {
         modules,
@@ -832,12 +832,14 @@ fn the_router_region_adds_the_loading_bar_to_the_footer() {
 #[test]
 fn the_admin_import_map() {
     let worker = "@wordpress/vips/worker".to_string();
-    let map = admin_script_modules("http://h", &[worker.clone(), "x".into(), worker], &[]);
+    let (map, a11y) =
+        admin_script_modules("http://h", &[worker.clone(), "x".into(), worker], &[], &[]);
+    assert!(!a11y);
     let map = String::from_utf8(map).unwrap();
     assert_eq!(map.matches("vips/worker").count(), 2, "{map}");
     assert_eq!(
-        admin_script_modules("http://h", &["x".into()], &[]),
-        [] as [u8; 0]
+        admin_script_modules("http://h", &["x".into()], &[], &[]),
+        (Vec::new(), false)
     );
 }
 
@@ -848,8 +850,8 @@ fn the_admin_import_map_follows_imports() {
         "@wordpress/block-editor/utils/fit-text-frontend".to_string(),
         "@wordpress/interactivity".into(),
     ];
-    let one = String::from_utf8(admin_script_modules("http://h", &ids[..1], &[])).unwrap();
-    let both = String::from_utf8(admin_script_modules("http://h", &ids, &[])).unwrap();
+    let one = String::from_utf8(admin_script_modules("http://h", &ids[..1], &[], &[]).0).unwrap();
+    let both = String::from_utf8(admin_script_modules("http://h", &ids, &[], &[]).0).unwrap();
     assert_eq!(one, both);
     assert_eq!(
         one.matches("@wordpress/interactivity\"").count(),
@@ -867,7 +869,7 @@ fn the_admin_prints_enqueued_modules() {
         "@wordpress/latex-to-mathml/loader".to_string(),
         "nope".to_string(),
     ];
-    let printed = String::from_utf8(admin_script_modules("http://h", &[], &queue)).unwrap();
+    let printed = String::from_utf8(admin_script_modules("http://h", &[], &queue, &[]).0).unwrap();
     let id = "id=\"@wordpress/latex-to-mathml/loader-js-module\"";
     assert_eq!(printed.matches(id).count(), 1, "{printed}");
     assert!(!printed.contains("nope"), "{printed}");
@@ -1141,4 +1143,81 @@ fn script_text_escapes_only_whole_tags() {
     assert_eq!(script_text(b"<scripts x"), b"<scripts x");
     assert_eq!(script_text(b"<abcdef>"), b"<abcdef>");
     assert_eq!(script_text(b"1 < 2 <"), b"1 < 2 <");
+}
+
+/// The lightbox overlay is kept from the first image, and goes ahead of the
+/// router's markup only when no router region came first.
+#[test]
+fn the_overlay_is_added_once() {
+    let mut assets = Assets::default();
+    assets.add_overlay(|| b"first".to_vec());
+    assets.add_overlay(|| unreachable!());
+    assert_eq!(assets.overlay.as_deref(), Some(&b"first"[..]));
+    assert!(assets.overlay_first);
+    let mut after_router = Assets {
+        router_region: true,
+        ..Assets::default()
+    };
+    after_router.add_overlay(Vec::new);
+    assert!(!after_router.overlay_first);
+}
+
+/// The admin prints the screen reader regions for a page that loads the
+/// `@wordpress/a11y` module: as an enqueued module, or in its import map
+/// because a script's module dependency imports it.
+#[test]
+fn the_admin_knows_when_the_a11y_module_loads() {
+    let a11y = "@wordpress/a11y".to_string();
+    assert!(admin_script_modules("http://h", &[], std::slice::from_ref(&a11y), &[]).1);
+    assert!(admin_script_modules("http://h", std::slice::from_ref(&a11y), &[], &[]).1);
+    let fields = "@wordpress/core-fields/page".to_string();
+    let (map, loaded) = admin_script_modules("http://h", &[fields], &[], &[]);
+    assert!(loaded, "{}", String::from_utf8_lossy(&map));
+    assert!(A11Y_REGIONS.contains("a11y-speak-polite"));
+}
+
+/// A screen's own modules join the registry; the one it enqueues prints after
+/// the import map with a link to preload each module it imports statically.
+#[test]
+fn the_admin_registers_a_screen_s_own_modules() {
+    let own = [
+        PageModule {
+            id: "page".into(),
+            src: "/build/page.js".into(),
+            version: None,
+            dependencies: vec![
+                ("@wordpress/route".into(), "static".into()),
+                ("later".into(), "dynamic".into()),
+            ],
+            data: Some(Value::Array(vec![(
+                Key::String(b"a".to_vec()),
+                Value::Bool(true),
+            )])),
+        },
+        PageModule {
+            id: "later".into(),
+            src: "/build/later.js".into(),
+            version: Some("v1".into()),
+            dependencies: Vec::new(),
+            data: None,
+        },
+    ];
+    let (printed, a11y) = admin_script_modules("http://h", &[], &["page".to_string()], &own);
+    let printed = String::from_utf8(printed).unwrap();
+    assert!(!a11y);
+    assert!(
+        printed.contains("\"later\":\"http://h/build/later.js?ver=v1\""),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("id=\"page-js-module\" src=\"http://h/build/page.js?ver=7.2\""),
+        "{printed}"
+    );
+    assert!(printed.contains("<link rel=\"modulepreload\" href=\"http://h/wp-includes/js/dist/script-modules/route/index.min.js"), "{printed}");
+    assert_eq!(
+        printed.matches("<link rel=\"modulepreload\"").count(),
+        1,
+        "{printed}"
+    );
+    assert!(printed.contains("<script id=\"wp-script-module-data-page\" type=\"application/json\">\n{\"a\":true}\n</script>"), "{printed}");
 }
