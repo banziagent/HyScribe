@@ -134,6 +134,11 @@ foreach ( array( '12', 'abc', '10rem10rem' ) as $width ) {
 // Gap sides that are not scalars.
 layout_case( parse_blocks( '<!-- wp:group {"style":{"spacing":{"blockGap":{"top":["x"],"left":"1em"}}},"layout":{"type":"flex"}} --><div class="wp-block-group"></div><!-- /wp:group -->' )[0], null );
 
+// Gaps of a number, and custom properties, as the JSON text of the markup.
+foreach ( array( '0', '5', '1.5', 'true', '"var(--wp--preset--spacing--40)"', '"var(--a b)"', '"var(--)"', '"var(--x)y"', '"   "', '{"top":0,"left":"var(--wp--x)"}', '{"top":false}' ) as $gap ) {
+	layout_case( parse_blocks( '<!-- wp:group {"style":{"spacing":{"blockGap":' . $gap . '}},"layout":{"type":"flex"}} --><div class="wp-block-group"></div><!-- /wp:group -->' )[0], null );
+}
+
 // wp_get_layout_style() with fallback gaps no core block gives.
 $styles = array(
 	array( 'flex', array( 'left' => '3px' ), array( 'top' => '1px', 'left' => '2px' ) ),

@@ -25,15 +25,6 @@ fn assoc<'k>(entries: impl IntoIterator<Item = (&'k str, Value)>) -> Value {
     Value::Array(entries.into_iter().map(|(k, v)| (key(k), v)).collect())
 }
 
-/// `$array[ $key ] = $value`: an existing key keeps its place.
-fn set(entries: &mut Vec<(Key, Value)>, name: &str, value: Value) {
-    let name = key(name);
-    match entries.iter_mut().find(|(k, _)| *k == name) {
-        Some(entry) => entry.1 = value,
-        None => entries.push((name, value)),
-    }
-}
-
 /// `array_replace_recursive( $target, $source )`.
 fn replace_recursive(target: Vec<(Key, Value)>, source: &[(Key, Value)]) -> Vec<(Key, Value)> {
     let mut merged = target;
@@ -58,10 +49,7 @@ fn merge_objects(target: Option<&Value>, source: Option<&Value>) -> Value {
         .unwrap_or_default()
         .to_vec();
     for (name, value) in source.and_then(Value::as_array).unwrap_or_default() {
-        let existing = merged
-            .iter()
-            .find(|(k, v)| k == name && *v != Value::Null)
-            .map(|(_, v)| v);
+        let existing = merged.iter().find(|(k, _)| k == name).map(|(_, v)| v);
         let new = match (value, existing) {
             (Value::Array(_), Some(Value::Array(_))) => merge_objects(existing, Some(value)),
             _ => value.clone(),
@@ -71,6 +59,7 @@ fn merge_objects(target: Option<&Value>, source: Option<&Value>) -> Value {
     Value::Array(merged)
 }
 
+/// `$array[ $key ] = $value`: an existing key keeps its place.
 fn set_key(entries: &mut Vec<(Key, Value)>, name: &Key, value: Value) {
     match entries.iter_mut().find(|(k, _)| k == name) {
         Some(entry) => entry.1 = value,
@@ -142,7 +131,7 @@ fn with_fallback_dimensions(style: &Value) -> Value {
         .map(|(_, v)| v.as_array().unwrap_or_default().to_vec())
         .unwrap_or_default();
     let updated = replace_recursive(current, own.as_array().unwrap_or_default());
-    set(&mut merged, "dimensions", Value::Array(updated));
+    set_key(&mut merged, &key("dimensions"), Value::Array(updated));
     Value::Array(merged)
 }
 
@@ -169,11 +158,10 @@ fn add_rule(
     let style = with_fallback_dimensions(style);
     let compiled = without(&style, &["layout"]);
     let mut declarations = parse_block_styles(&normalize_vars(&compiled), false).declarations;
-    let mut put = |name: &str, value: Value| match declarations.iter_mut().find(|(p, _)| p == name)
-    {
-        Some(entry) => entry.1 = value,
-        None => declarations.push((name.to_owned(), value)),
-    };
+    // The style parser emits neither `text-align` nor, for a state that
+    // paints no background of its own, `background-image`, so these never
+    // replace a declaration.
+    let mut put = |name: &str, value: Value| declarations.push((name.to_owned(), value));
     if let Some(Value::String(align)) = style.get_path(&["typography", "textAlign"])
         && !php_trim(align).is_empty()
     {
@@ -424,7 +412,7 @@ fn leading_compound(selector: &str) -> Option<usize> {
     let bytes = selector.as_bytes();
     let word = |b: &u8| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_';
     let start = usize::from(matches!(bytes.first(), Some(b'.' | b'#')));
-    let run = bytes.get(start..)?.iter().take_while(|b| word(b)).count();
+    let run = bytes.iter().skip(start).take_while(|b| word(b)).count();
     if run > 0 {
         return Some(start + run);
     }
@@ -456,9 +444,6 @@ fn state_rules(
     };
     let mut rules = Vec::new();
     for (state, style) in states {
-        if !matches!(style, Value::Array(entries) if !entries.is_empty()) {
-            continue;
-        }
         for (selector, group_style) in style_groups(style, selectors) {
             add_rule(
                 &mut rules,
@@ -678,10 +663,8 @@ fn with_background_reset(declarations: &[(String, Value)]) -> Vec<(String, Value
     };
     let mut out = declarations.to_vec();
     if has("background-color") && !has("background") && !has("background-image") {
-        match out.iter_mut().find(|(p, _)| p == "background-image") {
-            Some(entry) => entry.1 = string("unset"),
-            None => out.push(("background-image".to_owned(), string("unset"))),
-        }
+        // A background image of any value would have made `has` true.
+        out.push(("background-image".to_owned(), string("unset")));
     }
     out
 }
