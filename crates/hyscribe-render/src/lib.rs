@@ -35,6 +35,7 @@ pub use navigation::{
 };
 mod custom_css;
 pub mod feed;
+mod figure;
 mod file_block;
 #[cfg(test)]
 #[path = "tests/fixture.rs"]

@@ -238,3 +238,40 @@ fn a_source_without_a_host_is_left_alone() {
         (b"/embed/relative".to_vec(), None)
     );
 }
+
+/// With a cache on the site an embed is fetched once and, when it failed,
+/// is not asked for again; with none every render fetches.
+#[test]
+fn a_fetched_embed_is_kept() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let render = |site: &Embeds, url: &str| {
+        let mut renderer = Renderer::new(&theme, site, &request);
+        String::from_utf8(renderer.render(&embed_cover(url))).unwrap()
+    };
+    let url = "http://pages.test:8080/oembed/cover-yt.html";
+    let mut site = Embeds::new();
+    site.cached = true;
+    let first = render(&site, url);
+    let asked = site.asked.borrow().len();
+    assert!(first.contains("embed-background") && asked > 0);
+    assert_eq!(render(&site, url), first);
+    assert_eq!(site.asked.borrow().len(), asked);
+    // Not the same embed once the site or the address is another.
+    let other = render(&site, "http://pages.test:8080/oembed/cover-vimeo.html");
+    assert_ne!(other, first);
+    assert!(site.asked.borrow().len() > asked);
+    // A failure is kept too.
+    let missing = "http://pages.test:8080/oembed/no-such-page.html";
+    render(&site, missing);
+    let asked = site.asked.borrow().len();
+    assert!(asked > 0);
+    render(&site, missing);
+    assert_eq!(site.asked.borrow().len(), asked);
+    // With no cache every render fetches.
+    let site = Embeds::new();
+    render(&site, url);
+    let once = site.asked.borrow().len();
+    render(&site, url);
+    assert_eq!(site.asked.borrow().len(), 2 * once);
+}
