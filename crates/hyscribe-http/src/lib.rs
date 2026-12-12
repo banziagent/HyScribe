@@ -2454,14 +2454,21 @@ async fn route(
         if let Some(location) = date_redirect(site, raw_query, query) {
             return Ok(Outcome::Redirect(location));
         }
-        return Ok(
-            match redirect_to(site, target, raw_query, error_404(site, false)).await? {
-                Outcome::Redirect(location) if location == current => {
-                    Outcome::Page(Box::new(error_404(site, false)))
-                }
-                outcome => outcome,
-            },
-        );
+        let outcome = match redirect_to(site, target, raw_query, error_404(site, false)).await? {
+            Outcome::Redirect(location) if location == current => {
+                Outcome::Page(Box::new(error_404(site, false)))
+            }
+            outcome => outcome,
+        };
+        // `get_search_query()` reads `s` on the 404 page too.
+        return Ok(match outcome {
+            Outcome::Page(mut page) => {
+                page.request.search_query =
+                    shown_search(query).map_or_else(Vec::new, String::into_bytes);
+                Outcome::Page(page)
+            }
+            outcome => outcome,
+        });
     }
     // `attachment_id`, or `subpost_id` over it, is get_posts()'s `p`: a post
     // or page redirects to its link; attachment pages are not served yet.

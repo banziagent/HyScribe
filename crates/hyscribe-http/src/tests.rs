@@ -3751,7 +3751,7 @@ async fn the_stylesheet_option_picks_the_theme() {
         ("twentytwentyfour", "twentytwentyfour"),
         ("twentytwentythree", "twentytwentythree"),
         ("twentytwentytwo", "twentytwentytwo"),
-        ("missing", "twentytwentyfive"),
+        ("missing", "ipsum"),
         ("twentytwentyfour", "twentytwentyfour"),
     ] {
         sqlx::query(update)
@@ -3810,7 +3810,7 @@ async fn a_page_view_writes_the_default_fallback() {
             .await
             .unwrap();
         // The first view wrote the one post; the second found it.
-        let expected = "0|publish|Navigation|navigation|<!-- wp:page-list /-->";
+        let expected = "0|publish|Main|navigation|<!-- wp:page-list /-->";
         assert_eq!(written, [expected], "view {visit}");
     }
 }
