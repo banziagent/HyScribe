@@ -11,6 +11,8 @@ rest::tests::golden::posts_match_php
 tests::child_default_pages_match_php
 tests::child_theme_test_data_pages_match_php
 tests::feeds_match_php
+tests::ipsum_default_pages_match_php
+tests::ipsum_theme_test_data_pages_match_php
 tests::listed_pages_match_php
 tests::loader_vars_match_php
 tests::pages_match_php
