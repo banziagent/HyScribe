@@ -25,7 +25,13 @@ if ( isset( $_SERVER['HTTP_X_HYSCRIBE_PERMALINKS'] ) ) {
 		$options['wp_random_base'] = $random;
 	}
 	foreach ( $options as $name => $value ) {
-		add_filter( "pre_option_$name", fn() => $value );
+		// The taxonomy bases come in as the database holds them, so get_option()
+		// runs its own filter over them (_wp_filter_taxonomy_base()).
+		if ( in_array( $name, array( 'category_base', 'tag_base' ), true ) ) {
+			add_filter( "option_$name", fn() => $value, 5 );
+		} else {
+			add_filter( "pre_option_$name", fn() => $value );
+		}
 	}
 	if ( 'off' === $off ) {
 		add_filter( 'wp_enable_random_content_redirect', '__return_false' );
