@@ -348,9 +348,14 @@ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
     let query = prepared(params);
     let hierarchical = hierarchical(&query.taxonomy);
     // Only a flat taxonomy's collection registers `offset`.
-    let offset = match int("offset") {
-        offset if offset > 0 && !hierarchical => offset,
-        _ => crate::request::page_offset(int("page"), per_page),
+    let (offset, cast) = match int("offset") {
+        offset if offset > 0 && !hierarchical => {
+            (offset, i64::try_from(offset).unwrap_or(i64::MAX))
+        }
+        _ => (
+            crate::request::page_offset(int("page"), per_page),
+            crate::request::page_offset_cast(int("page"), per_page),
+        ),
     };
     let tree = hierarchical && (query.nonempty || query.parent.is_some_and(|parent| parent > 0));
     // `_get_term_hierarchy()` writes the hierarchy when it is not stored.
@@ -405,7 +410,7 @@ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
         Response::new(list(data), 200)
     };
     let pages = total.div_ceil(per_page);
-    let page = crate::request::page_of_offset(offset, per_page);
+    let page = crate::request::page_of_offset(cast, per_page);
     let route = items_route_of(&query.taxonomy);
     paginate_at(
         &mut response,

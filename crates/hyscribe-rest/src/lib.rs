@@ -472,6 +472,32 @@ pub(crate) fn unserialized(stored: &[u8]) -> Value {
     }
 }
 
+/// The methods `rest_send_cors_headers()` (7.2) advertises: those the
+/// response names in its own `Access-Control-Allow-Methods` that are
+/// method tokens (RFC 9110, section 9.1), else the default list.
+fn cors_methods(headers: &[(String, String)]) -> String {
+    let own = headers
+        .iter()
+        .rev()
+        .find(|(name, _)| name.eq_ignore_ascii_case("Access-Control-Allow-Methods"));
+    let token = |method: &&str| {
+        method
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+.^_`|~-".contains(&b))
+    };
+    let mut methods: Vec<&str> = Vec::new();
+    let given = own.map_or("", |(_, value)| value.as_str());
+    for method in given.split(|c: char| c == ',' || c.is_ascii_whitespace()) {
+        if !method.is_empty() && token(&method) && !methods.contains(&method) {
+            methods.push(method);
+        }
+    }
+    if methods.is_empty() {
+        return "OPTIONS, GET, POST, PUT, PATCH, DELETE".into();
+    }
+    methods.join(", ")
+}
+
 /// `wp_check_jsonp_callback()`: letters, digits, `_` and `.` only.
 fn valid_callback(callback: &Value) -> bool {
     let Value::String(callback) = callback else {
@@ -828,7 +854,7 @@ fn run(site: &dyn Site, request: &Request, resumed: Option<(Pending, Outcome)>) 
         );
         served.send(
             "Access-Control-Allow-Methods",
-            "OPTIONS, GET, POST, PUT, PATCH, DELETE",
+            cors_methods(&response.headers),
         );
         served.send("Access-Control-Allow-Credentials", "true");
         served.send("Vary", "Origin");

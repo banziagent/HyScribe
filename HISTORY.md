@@ -9,6 +9,12 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The cover block's embedded video background asks `wp_oembed_get()`, which only reaches hosts the embed block may and only when outbound requests are on, adds the provider's background parameters and replaces the embed figure; a failed fetch or a private address leaves the saved content
 - Goldens: `image-lightbox.tsv`, `gallery-disabled.tsv`, `cover-embed.tsv`, with test site pages for the embeds in `reference/url-details`
 
+## 2026-12-11: REST API follows WordPress 7.2
+
+- Comments: the `reaction` type (a note's reaction, stored as the emoji's hex key, approved, pinned to the current user, never edited, removed by its author unless the thread is resolved), `reaction_summary` on notes, the `status` parameter as a list, `minimum` 0 on `parent` and `post`, a note's replies checked to be notes of the same post, the trash action link, and reactions left out of comment queries and counts unless asked for; trashing a note trashes its reactions and deleting one deletes them
+- Posts, pages and attachments: the `action-trash`, `action-set-homepage` and `action-set-posts-page` links, attachments' `edit_root` and `edit-root` link, and deleting an attachment clears the edit root it was
+- Settings: `page_for_privacy_policy`, set only by a user who manages privacy options; revisions' `meta` holds the revisioned keys, which core registers for the `footnotes` of posts, pages and synced patterns, and synced patterns now carry `author`; CORS honours the methods a response names; a media upload naming a `url` answers 501; `absint()` caps what overflows at the largest integer, so a page past it reads as the empty page of terms, comments and search while users keep the offset PHP casts, and a note's move is checked on the update, not in the `Allow` header
+- The REST route data (`rest-routes.json`, `rest-descriptions.json`, `rest-settings.json`, `rest-post-types.json`) is exported from WordPress 7.2
 ## 2026-12-12: Comment reactions and the 7.2 test fixture
 
 - Every read of comments leaves out reactions as well as notes, as PHP 7.2 does: the comment template, the held comments of a commenter, the comment feeds, the latest comments, the counts and pending counts, the comments list and a comment's replies. The last modified date of the comments leaves both out too (a 7.2 change)
