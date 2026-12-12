@@ -277,3 +277,17 @@ fn isolated_screens_load_the_upload_pipeline() {
         ["a", "b"]
     );
 }
+
+/// Only a crop centred on both axes is `true`.
+#[test]
+fn crops_are_true_only_when_centred_both_ways() {
+    let at = |x: &str, y: &str| crop_value(Crop::At(x.into(), y.into()));
+    assert!(matches!(crop_value(Crop::No), Value::Bool(false)));
+    assert!(matches!(at("center", "center"), Value::Bool(true)));
+    for (x, y) in [("left", "top"), ("center", "top"), ("left", "center")] {
+        let Value::Array(pair) = at(x, y) else {
+            panic!("{x} {y}")
+        };
+        assert_eq!(pair.len(), 2);
+    }
+}

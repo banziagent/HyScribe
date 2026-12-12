@@ -245,17 +245,23 @@ fn media_views(site: &dyn PostsSite, post: Option<(u64, Value)>) -> String {
     )
 }
 
+/// A size's `crop` as `wp_get_registered_image_subsizes()` holds it: `true`
+/// for a centred crop, else the two positions.
+fn crop_value(crop: Crop) -> Value {
+    match crop {
+        Crop::No => Value::Bool(false),
+        Crop::At(x, y) if x == "center" && y == "center" => Value::Bool(true),
+        Crop::At(x, y) => Value::Array(vec![(Key::Int(0), text(&x)), (Key::Int(1), text(&y))]),
+    }
+}
+
 /// The script `_wp_enqueue_media_upload_pipeline_script()` adds before
 /// `media-upload-pipeline`: `wp_get_media_library_upload_settings()` and
 /// whether the screen is a block editor.
 pub(crate) fn upload_pipeline_script(site: &dyn PostsSite, block_editor: bool) -> String {
     let sizes = wp_get_registered_image_subsizes(&|name| site.option(name).unwrap_or_default());
     let sizes = sizes.into_iter().map(|size| {
-        let crop = match size.crop {
-            Crop::No => Value::Bool(false),
-            Crop::At(x, y) if x == "center" && y == "center" => Value::Bool(true),
-            Crop::At(x, y) => Value::Array(vec![(Key::Int(0), text(&x)), (Key::Int(1), text(&y))]),
-        };
+        let crop = crop_value(size.crop);
         let entry = object(vec![
             ("width", Value::Int(size.width.into())),
             ("height", Value::Int(size.height.into())),
