@@ -248,7 +248,8 @@ fn isolated_screens_load_the_upload_pipeline() {
     assert!(upload_pipeline_script(&site, true).ends_with("\"isBlockEditor\":true} );"));
     let page = |path: &str, isolated| {
         let canonical = format!("{SITE}{path}");
-        let request = crate::tests::request(&canonical, path, &isolated_browser(isolated));
+        let browser = isolated_browser(isolated);
+        let request = crate::tests::request(&canonical, path, &browser);
         let args = path.split_once('?').map_or("", |(_, query)| query);
         let answer = if path.starts_with("/hs-admin/upload") {
             upload(&site, &LibraryArgs::parse(args).unwrap(), &request).unwrap()
