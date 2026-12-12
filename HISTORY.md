@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: Goldens re-recorded from WordPress 7.2, getID3 1.9.28, random bases
+
+- The classic theme goldens (`classic-head-*`, `theme-tags-*`), the extension content reads over Theme Test Data and the extension REST routes are recorded again from PHP 7.2; the getID3 golden is recorded from the 1.9.28 that 7.2 ships
+- getID3 1.9.28 no longer stops on a file too small for the tags it looks for: MIDI, AAC, MPEG video and WAVE files of any size read as the larger ones do, so the 512 byte floor of the audio and video readers is gone and 63 more golden files are read as PHP reads them; the ID3 and MP3 sanitising of titles follows the kses of 7.2
+- The random content rules take `category_base` and `tag_base` as `get_option()` answers them (`_wp_filter_taxonomy_base()`: no leading or trailing slash), so a base saved as `/topics` gives `random/topics/` and not `random//topics/`
+
 ## 2026-12-12: REST goldens re-recorded on 7.2, synced patterns take an author
 
 - Synced patterns (`wp_block`) support `author` in 7.2, so their create and update accept it as posts do (`POST /wp/v2/blocks` with an `author`, as a user who may assign authors)

@@ -61,17 +61,9 @@ fn file_entries(entries: &mut Vec<Entry>, size: usize, mime: &str, seconds: f64)
     entries.push((key("length_formatted"), text(&playtime_string(seconds))));
 }
 
-/// The size below which getID3 stops on a file too small to hold the tags
-/// it looks for (it does at 160 bytes, and not at 170), leaving the size
-/// alone: not read here.
-const SMALL: usize = 512;
-
 /// Whether the file ends in a tag getID3 reads (ID3v1, APE, Lyrics3),
-/// which would add titles and the like to the metadata, or is too small.
+/// which would add titles and the like to the metadata.
 fn untrusted(bytes: &[u8]) -> bool {
-    if bytes.len() < SMALL {
-        return true;
-    }
     let tail = bytes
         .get(bytes.len().saturating_sub(512)..)
         .unwrap_or_default();

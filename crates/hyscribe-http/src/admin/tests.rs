@@ -266,7 +266,9 @@ async fn logged_in_users_are_let_in() {
     let sessions = site.sessions.as_ref().unwrap();
     sessions.create(1, now() + 3600, &origin).unwrap();
     let page = page_of(get(&site, "/hs-admin/profile", "127.0.0.1:8081", &cookies).await).await;
-    assert!(page.contains("id=\"destroy-sessions\">Log Out Everywhere Else"));
+    assert!(page.contains(
+        "id=\"destroy-sessions\" aria-describedby=\"sessions-description\">Log Out Everywhere Else"
+    ));
     // After a save; a profile's referer is not ported.
     let page = page_of(
         get(
@@ -281,13 +283,15 @@ async fn logged_in_users_are_let_in() {
     assert!(page.contains("<p><strong>Profile updated.</strong></p></div><div class=\"notice notice-error\"><p></p></div>"));
     let path = "/hs-admin/user-new?update=add&user_id=1";
     let page = page_of(get(&site, path, "127.0.0.1:8081", &cookies).await).await;
-    assert!(page.contains("class=\"notice is-dismissible updated\"><p>User added.</p></div>"));
+    assert!(page.contains(
+        "class=\"notice is-dismissible updated\" id=\"message\"><p>User added.</p></div>"
+    ));
     assert!(page.contains("var userProfileL10n = {\"user_id\":\"1\""));
     // The profile of the user asked for, with the referer kept.
     let path = "/hs-admin/profile?user_id=1&wp_http_referer=%2Fhs-admin%2Fusers";
     let page = page_of(get(&site, path, "127.0.0.1:8081", &cookies).await).await;
     assert!(page.contains("name=\"wp_http_referer\" value=\"/hs-admin/users\""));
-    assert!(page.contains("\t\t\t\t\tProfile\t\t\t</h1>"));
+    assert!(page.contains("\t\t\t\tProfile\t\t\t</h1>"));
     // The Discussion, Media, Permalinks and Privacy settings, without
     // their arguments and actions.
     let list = include_str!("../../../hyscribe-admin/tests/golden/settings-more.tsv");
@@ -376,11 +380,11 @@ async fn logged_in_users_are_let_in() {
         assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED, "{path}");
     }
     // A link to a screen not ported shows a page saying so, which a browser
-    // does not save as a file: the menu's Fonts and Connectors, About.
+    // does not save as a file: the editors and the Customizer.
     for path in [
-        "/hs-admin/font-library",
-        "/hs-admin/options-connectors",
-        "/hs-admin/about",
+        "/hs-admin/customize",
+        "/hs-admin/theme-editor",
+        "/hs-admin/plugin-editor",
     ] {
         let response = get(&site, path, "127.0.0.1:8081", &cookies).await;
         assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED, "{path}");

@@ -648,6 +648,28 @@ mod tests {
     }
 
     #[test]
+    fn the_random_base_takes_the_taxonomy_bases_as_get_option_answers() {
+        // `_wp_filter_taxonomy_base()` trims the slashes and `/index.php/`.
+        let made = rules(&Settings {
+            structure: "/%postname%/",
+            category_base: "/topics/",
+            tag_base: "/index.php/labels",
+            random_base: Some("random"),
+            ..Settings::default()
+        });
+        assert!(query(&made, "random/topics/(.+?)/?$").is_some());
+        assert!(query(&made, "random/labels/([^/]+)/?$").is_some());
+        // Slashes alone are no base.
+        let made = rules(&Settings {
+            structure: "/%postname%/",
+            category_base: "/",
+            random_base: Some("random"),
+            ..Settings::default()
+        });
+        assert!(query(&made, "random/category/(.+?)/?$").is_some());
+    }
+
+    #[test]
     fn a_randomable_post_type_has_a_rule_under_the_base() {
         let types = [("rnd_note".to_string(), "notes".to_string())];
         let made = rules(&Settings {
