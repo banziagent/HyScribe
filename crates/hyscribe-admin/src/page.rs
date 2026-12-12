@@ -22,10 +22,11 @@ use crate::look::{bar_style, editor_icon_style, mark_icon, porting_mailto, welco
 use crate::menu::{Look, Screen, admin_menu, clean_links, commands};
 
 /// `wp_removable_query_args()`: what the canonical admin URL leaves out.
-pub const REMOVABLE: [&[u8]; 28] = [
+pub const REMOVABLE: [&[u8]; 29] = [
     b"activate",
     b"activated",
     b"admin_email_remind_later",
+    b"admin_email_updated",
     b"approved",
     b"core-major-auto-updates-saved",
     b"deactivate",

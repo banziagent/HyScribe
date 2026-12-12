@@ -402,7 +402,7 @@ async fn saves_answer_as_php() {
         assert_eq!(to, hs(php_location), "{case}");
         answered += 1;
     }
-    assert_eq!(answered, 14);
+    assert_eq!(answered, 18);
 }
 
 /// What a save of `post` (and `get`) on `screen` answers after `setup`, in
