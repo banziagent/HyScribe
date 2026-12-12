@@ -506,6 +506,7 @@ async fn a_failed_read_is_the_database_error_page() {
         urls: Vec::new(),
         public_users: true,
         author_archives: false,
+        random_pools: crate::random::Pools::default(),
         proxies: None,
         time_limit: crate::DEFAULT_TIME_LIMIT,
         constants: hyscribe_config::Constants::default(),

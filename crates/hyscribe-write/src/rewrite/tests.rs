@@ -205,3 +205,44 @@ async fn a_turned_off_redirect_has_no_rules_and_no_flush() {
     });
     within(Some(off), run).await.unwrap();
 }
+
+/// Each statement of a flush that fails fails the action, whichever it is.
+#[tokio::test]
+async fn a_failing_statement_fails_the_flush() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    // A page at the base, flushed on the structure that shares it with
+    // posts and on one that does not, and a post flushed on the first.
+    let cases = [
+        ("/%postname%/", "page"),
+        ("/%year%/%postname%/", "page"),
+        ("/%postname%/", "post"),
+    ];
+    for (structure, kind) in cases {
+        let mut budget = 0;
+        loop {
+            let result = rolled_back(async |w, ctx| {
+                set(w, "permalink_structure", structure).await;
+                let args = PostArgs {
+                    post_type: kind.into(),
+                    ..page("random")
+                };
+                let id = wp_insert_post(w, ctx, args).await?;
+                let post = w.post(id).await?;
+                w.fail_after(budget);
+                random_content_flush(w, id, post.as_ref(), None).await?;
+                // A deletion has the post's fields at hand, not its row.
+                random_content_flush(w, id, None, post.as_ref()).await?;
+                flush_rewrite_rules(w).await
+            })
+            .await;
+            match result {
+                Err(Error::Db(_)) => budget += 1,
+                done => {
+                    done.unwrap();
+                    break;
+                }
+            }
+        }
+        assert!(budget > 3, "{structure} {kind}");
+    }
+}

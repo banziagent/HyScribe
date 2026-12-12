@@ -1,16 +1,16 @@
 # The rows PHP WordPress writes for the action rest-media-update-slug (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-11 16:49:36 to 2026-12-11 16:49:36 UTC.
+# %now% and %unix% stand for times from 2026-12-12 02:35:07 to 2026-12-12 02:35:07 UTC.
 # %wp_posts:1% is 9300.
 # %wp_posts:2% is 9301.
-# %wp_postmeta:1% is 9751.
-# %wp_postmeta:2% is 9752.
-# %wp_postmeta:3% is 9753.
-# %wp_postmeta:4% is 9754.
-# %wp_postmeta:5% is 9755.
-# %wp_postmeta:6% is 9756.
-# %wp_postmeta:7% is 9757.
-# %wp_postmeta:8% is 9758.
-# %wp_postmeta:9% is 9759.
+# %wp_postmeta:1% is 904.
+# %wp_postmeta:2% is 905.
+# %wp_postmeta:3% is 906.
+# %wp_postmeta:4% is 907.
+# %wp_postmeta:5% is 908.
+# %wp_postmeta:6% is 909.
+# %wp_postmeta:7% is 910.
+# %wp_postmeta:8% is 911.
+# %wp_postmeta:9% is 912.
 wp_postmeta	%wp_postmeta:9%	+	meta_id	%wp_postmeta:9%
 wp_postmeta	%wp_postmeta:9%	+	meta_key	_wp_old_slug
 wp_postmeta	%wp_postmeta:9%	+	meta_value	a-write-oracle-picture

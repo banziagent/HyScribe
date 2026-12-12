@@ -1,12 +1,12 @@
 # The rows PHP WordPress writes for the action rest-media-delete (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-11 16:49:36 to 2026-12-11 16:49:36 UTC.
+# %now% and %unix% stand for times from 2026-12-12 02:35:06 to 2026-12-12 02:35:06 UTC.
 # %wp_posts:1% is 9301.
-# %wp_postmeta:1% is 9769.
-# %wp_postmeta:2% is 9770.
-# %wp_postmeta:3% is 9771.
-# %wp_postmeta:4% is 9772.
-# %wp_postmeta:5% is 9773.
-# %wp_comments:1% is 979.
+# %wp_postmeta:1% is 869.
+# %wp_postmeta:2% is 870.
+# %wp_postmeta:3% is 871.
+# %wp_postmeta:4% is 872.
+# %wp_postmeta:5% is 873.
+# %wp_comments:1% is 16.
 wp_comments	%wp_comments:1%	-	comment_ID	%wp_comments:1%
 wp_comments	%wp_comments:1%	-	comment_agent	
 wp_comments	%wp_comments:1%	-	comment_approved	1

@@ -8,6 +8,11 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - getID3 1.9.28 no longer stops on a file too small for the tags it looks for: MIDI, AAC, MPEG video and WAVE files of any size read as the larger ones do, so the 512 byte floor of the audio and video readers is gone and 63 more golden files are read as PHP reads them; the ID3 and MP3 sanitising of titles follows the kses of 7.2
 - The random content rules take `category_base` and `tag_base` as `get_option()` answers them (`_wp_filter_taxonomy_base()`: no leading or trailing slash), so a base saved as `/topics` gives `random/topics/` and not `random//topics/`
 
+## 2026-12-12: REST goldens re-recorded on 7.2, synced patterns take an author
+
+- Synced patterns (`wp_block`) support `author` in 7.2, so their create and update accept it as posts do (`POST /wp/v2/blocks` with an `author`, as a user who may assign authors)
+- Re-recorded from fresh 7.2 databases: the themes list (six themes with Twenty Twenty-Two pinned), `theme-writes`, the REST write oracle (`rest-*`), the Theme Test Data posts, the uploads routes and url-details (`WP-URLDetails/7.2`); a footnote's `<script>` content is dropped by the 7.2 sanitizer
+
 ## 2026-12-12: Core block renders of WordPress 7.2, part two
 
 - The image lightbox renders as 7.2 does: the directives, the per-image state (`core/image` metadata keyed by a `uniqid()` id), the `image/view` module and the dialog printed once in the footer, ahead of the router markup when no router region came first; a gallery adds its own context and labels. The Interactivity API's config is printed with its state
@@ -145,7 +150,9 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The redirect cannot leave the site: its target is a post's permalink, and the search's goes through `wp_validate_redirect()` and `wp_sanitize_redirect()`; a test sends hostile searches and paths and checks every `Location`
 - The rewrite rule generator moved from `hyscribe-http` to `hyscribe-render` so the write crate flushes the stored rules when a page or post at the base is saved or deleted, as `wp_random_content_flush_rewrite_rules_for_post()` does
 - The sitemap stylesheet rules `wp-sitemap.xsl` and `wp-sitemap-index.xsl` are no longer in the rewrite rules, as in 7.2's `rewrite_rules()`
-- The ID sample's pool cache of 7.2 is not ported; with ID gaps the lookup falls back to reading all eligible posts in random order
+- The ID sample and its pool cache are ported as `wp_random_content_posts_pre_query()` has them: 3 samples of 50 IDs, then a pool of up to 1000 IDs from `ORDER BY RAND()` kept in memory per query (fresh 10 minutes, used up to an hour while another request holds the 60 second lock, an empty pool a 404)
+- `random[]` and other array values of the query var count as a request for random content, and the post types follow the registration: `post`, and any type registered `randomable` (by default `publicly_queryable` with a `has_archive`), each extension type with the rule `{base}/{slug}/?$`; pages and attachments are refused, and only published posts with no password are chosen
+- The category and tag bases of the stored rules go through `_wp_filter_taxonomy_base()` as `get_option()` does
 
 ## 2026-12-11: WordPress 7.2 admin chrome, part two
 

@@ -184,7 +184,8 @@ pub(crate) fn save(kind: Kind) -> Vec<Arg> {
     if kind != Kind::Attachment {
         args.push(given("content"));
     }
-    if content || kind == Kind::Attachment {
+    // Posts, pages, attachments and, since 7.2, synced patterns.
+    if kind.supports("author") {
         args.push(value("author", INTEGER));
     }
     if !matches!(kind, Kind::Navigation | Kind::Attachment) {
