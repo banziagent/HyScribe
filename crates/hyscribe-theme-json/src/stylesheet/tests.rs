@@ -248,17 +248,19 @@ fn a_state_base_layer_is_the_node_without_the_state_key() {
 #[test]
 fn a_box_background_clip_resets_the_text_fill() {
     let data = Value::Null;
-    let styles = json(r#"{"background": {"backgroundClip": "border-box"}}"#);
-    let names: Vec<(String, String)> = plain_tree(&data)
-        .compute(&styles, None, false)
-        .into_iter()
-        .map(|d| (d.name, php_string(&d.value)))
-        .collect();
-    assert_eq!(
-        names,
-        [
-            ("background-clip".to_string(), "border-box".to_string()),
-            ("-webkit-text-fill-color".to_string(), "currentColor".to_string())
-        ]
-    );
+    for clip in ["border-box", "padding-box", "content-box"] {
+        let styles = json(&format!(r#"{{"background": {{"backgroundClip": "{clip}"}}}}"#));
+        let names: Vec<(String, String)> = plain_tree(&data)
+            .compute(&styles, None, false)
+            .into_iter()
+            .map(|d| (d.name, php_string(&d.value)))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("background-clip".to_string(), clip.to_string()),
+                ("-webkit-text-fill-color".to_string(), "currentColor".to_string())
+            ]
+        );
+    }
 }

@@ -116,4 +116,6 @@ fn fixed_positions_and_viewport_only_positions() {
     let (html, css) = run(r#"{"sticky":true}"#, mobile);
     assert!(html.contains("is-position-sticky"), "{html}");
     assert!(css.starts_with("@media"), "{css}");
+    let (html, css) = run(r#"{"sticky":true}"#, r#"{"@mobile":"top"}"#);
+    assert_eq!((html.as_str(), css.as_str()), ("<div></div>", ""));
 }
