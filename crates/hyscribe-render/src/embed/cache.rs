@@ -53,11 +53,13 @@ impl OembedCache {
             entries.retain(|_, (at, _)| now.saturating_duration_since(*at) < TTL);
         }
         if entries.len() >= CAPACITY && !entries.contains_key(&key) {
-            let oldest = entries
+            let oldest: Vec<String> = entries
                 .iter()
                 .min_by_key(|(_, (at, _))| *at)
-                .map(|(key, _)| key.clone());
-            // At most one: a full cache has an oldest.
+                .map(|(key, _)| key.clone())
+                .into_iter()
+                .collect();
+            // One: a full cache has an oldest.
             for oldest in oldest {
                 entries.remove(&oldest);
             }
