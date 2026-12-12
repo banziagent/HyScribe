@@ -9,6 +9,10 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The cover block's embedded video background asks `wp_oembed_get()`, which only reaches hosts the embed block may and only when outbound requests are on, adds the provider's background parameters and replaces the embed figure; a failed fetch or a private address leaves the saved content
 - Goldens: `image-lightbox.tsv`, `gallery-disabled.tsv`, `cover-embed.tsv`, with test site pages for the embeds in `reference/url-details`
 
+## 2026-12-12: A render fetches ten embeds at most
+
+- The cover block's embedded video background fetches at most ten embeds in one render, where PHP fetches every one: a page of covers with distinct URLs no longer makes the site fetch without end, and no longer cycles the in-memory cache of fetched embeds. The ones past the ten keep their saved markup, as when outbound requests are off; an embed the site kept costs nothing and a fetch that was off is not counted. This differs from PHP on purpose, for the site's safety (security over parity)
+
 ## 2026-12-12: Gallery dynamic content and random order, a linear embed scan
 
 - A gallery with `dynamicContent` builds its images at render time as 7.2 does: the attachments of the post (images only, at most 100, newest first or by title, either way), each rendered as an image block with the gallery's size, aspect ratio, link target, lightbox and raw caption, in the gallery wrapper the block supports give. With nothing to show it renders nothing. `randomOrder` shuffles the image figures after the styles are made, and the gallery's responsive rules follow the breakpoints of the theme's `viewport` setting

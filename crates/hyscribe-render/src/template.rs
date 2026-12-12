@@ -290,6 +290,7 @@ impl<'a> Renderer<'a> {
                 comment_held: false,
                 terms: Default::default(),
                 loading: Loading::in_the_loop(request.singular || request.feed),
+                oembeds: Default::default(),
             },
             assets: Assets::default(),
             open_parts: Vec::new(),

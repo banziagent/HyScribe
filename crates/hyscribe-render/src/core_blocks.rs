@@ -48,6 +48,9 @@ pub(crate) struct Context<'a> {
     pub(crate) comment_held: bool,
     /// The loop and image counts images' loading attributes depend on.
     pub(crate) loading: Loading,
+    /// How many embeds this render has fetched, which `embed::MAX_FETCHES`
+    /// caps; every copy of the context counts in the same place.
+    pub(crate) oembeds: std::rc::Rc<std::cell::Cell<u32>>,
     /// The terms query block's context and the term template's.
     pub(crate) terms: TermContext,
 }

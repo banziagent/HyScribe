@@ -469,6 +469,7 @@ fn comment_pages_under_pretty_permalinks() {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     let entry = post(10, "post", "publish", "entry", "2026-01-02 03:04:05");
     assert_eq!(
