@@ -380,6 +380,22 @@ fn filters_run_core_among_the_extensions_by_priority() {
     assert_eq!(seen(&fixed), [fired]);
 }
 
+/// A filter read for its truthiness runs core's alone without an
+/// extension, and takes an extension's answer of any type.
+#[test]
+fn untyped_filters_take_an_answer_of_any_type() {
+    let core: Vec<CoreFilter<'static>> = vec![(10, Box::new(|_| Value::Bool(false)))];
+    let filtered = apply_filters_among_untyped("unattached", Value::Bool(true), core);
+    assert_eq!(filtered, Value::Bool(false));
+    let (answering, dispatch) = fixed(Value::Int(1));
+    let filtered = scoped(&dispatch, || {
+        apply_filters_among_untyped("wp_kses_force_legacy_parser", Value::Bool(true), Vec::new())
+    });
+    assert_eq!(filtered, Value::Int(1));
+    let fired = ("wp_kses_force_legacy_parser".into(), Value::Bool(true), Vec::new());
+    assert_eq!(seen(&answering), [fired]);
+}
+
 #[test]
 fn filters_among_core_keep_a_value_whose_answer_is_of_another_type() {
     let classes = texts(&["a"]);

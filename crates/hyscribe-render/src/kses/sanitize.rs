@@ -15,8 +15,9 @@
 //! Block delimiters in comments are parsed and written again, their
 //! attributes filtered by `filter_block_kses_value()`, which runs this
 //! sanitizer on every string inside them. That recursion stops at
-//! [`MAX_DEPTH`] levels, where a string becomes empty: PHP itself runs out
-//! of stack long before any input could make it unbounded.
+//! [`MAX_DEPTH`] levels of strings and [`MAX_NESTING`] arrays across them
+//! all, where a string or an array becomes empty: PHP itself runs out of
+//! stack long before any input could make it unbounded.
 
 use std::collections::BTreeSet;
 
@@ -28,7 +29,7 @@ use hyscribe_kses::{ALLOWED_PROTOCOLS, safecss_filter_attr, wp_kses_bad_protocol
 use hyscribe_phpser::{Key, Value, json_decode_substituting, php_trim};
 
 use super::{
-    AllowedHtml, MAX_DEPTH, Rules, URI_ATTRIBUTES, binds_restricted_value, check_attr_val,
+    AllowedHtml, MAX_DEPTH, MAX_NESTING, Rules, URI_ATTRIBUTES, binds_restricted_value, check_attr_val,
     filter_block_kses_array,
 };
 use crate::blocks::{Delimiter, Kind, next_delimiter, serialize_block_attributes};
@@ -109,14 +110,17 @@ const BREAKS_OUT: [&[u8]; 44] = [
 ];
 
 /// `wp_sanitize_html_kses( $content, $allowed_html )` with the default
-/// protocols; `depth` counts the block attribute strings it is inside.
+/// protocols; `depth` counts the block attribute strings it is inside, and
+/// `nesting` the arrays of block attributes around it, past either limit
+/// empty.
 pub(super) fn wp_sanitize_html_kses(
     content: &[u8],
     allowed: &AllowedHtml,
     upload_host: &[u8],
     depth: usize,
+    nesting: usize,
 ) -> Vec<u8> {
-    if depth > MAX_DEPTH {
+    if depth > MAX_DEPTH || nesting > MAX_NESTING {
         return Vec::new();
     }
     // The C0 controls but NUL, tab, line feed and carriage return; the
@@ -132,6 +136,7 @@ pub(super) fn wp_sanitize_html_kses(
         allowed,
         upload_host,
         depth,
+        nesting,
         foreign_content_stack: Vec::new(),
         math_annotation_xml_depth: 0,
         template_column_groups: Vec::new(),
@@ -146,6 +151,7 @@ struct Sanitizer<'a> {
     allowed: &'a AllowedHtml,
     upload_host: &'a [u8],
     depth: usize,
+    nesting: usize,
     /// The open foreign elements, outermost first.
     foreign_content_stack: Vec<Vec<u8>>,
     /// How many MathML `annotation-xml` elements are open.
@@ -554,9 +560,10 @@ impl Sanitizer<'_> {
         let (allowed, upload_host, depth) = (self.allowed, self.upload_host, self.depth + 1);
         filter_block_kses_array(
             attributes,
+            self.nesting + 1,
             block_type == b"core/template-part",
             allowed,
-            &mut |text| wp_sanitize_html_kses(text, allowed, upload_host, depth),
+            &mut |text, nesting| wp_sanitize_html_kses(text, allowed, upload_host, depth, nesting),
         )
     }
 

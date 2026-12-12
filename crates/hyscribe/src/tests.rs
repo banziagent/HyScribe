@@ -2528,6 +2528,30 @@ fn upgrade_brings_the_database_to_7_2() {
         "{}",
         unreachable.err
     );
+    // An upgrade whose statement fails changes nothing.
+    load("7.1.3");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let db = hyscribe_config::Database {
+        name: "wordpress_saves".into(),
+        ..hyscribe_testkit::fixture_database()
+    };
+    let trigger = "CREATE TRIGGER hs_refuse BEFORE INSERT ON wp_options FOR EACH ROW \
+                   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'";
+    runtime
+        .block_on(hyscribe_testkit::writes::run_sql(&db, trigger.into()))
+        .unwrap();
+    let failed = upgrade(&primary);
+    assert_eq!(failed.code, 1);
+    assert!(
+        failed
+            .err
+            .starts_with("error: the upgrade failed and changed nothing: "),
+        "{}",
+        failed.err
+    );
     // A database at a version this release does not write to is refused.
     saves_with(&[
         "UPDATE wp_options SET option_value = '1' WHERE option_name = 'db_version'".into(),
@@ -2540,5 +2564,5 @@ fn upgrade_brings_the_database_to_7_2() {
     );
     let root = run_as(&["upgrade"], site_env(home), home, 0, child_server());
     assert!(root.err.starts_with("error: refusing to run as root"));
-    load("7.1.3");
+    load("7.1.3-upgraded-7.2");
 }

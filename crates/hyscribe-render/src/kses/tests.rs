@@ -117,6 +117,63 @@ fn the_deepest_blocks_fit_a_worker_stack() {
     assert!(clean.starts_with(br#"<!-- wp:group {"a":{"b":"\u003ci\u003e"}} -->"#));
 }
 
+/// Block attributes nested in arrays, inside strings of block attributes
+/// nested in arrays, nine levels down: one nesting budget across both
+/// keeps them on a 2 MiB worker stack, and what lies past it is dropped.
+/// The second fills most of the budget over seven levels and decodes a
+/// deep document below them. The third is the worst case: eight levels of
+/// an object and 63 arrays put a string at depth 8 and nesting 512, the
+/// last the limits keep, and its delimiter decodes a document 511 deep
+/// (510 arrays in an object, all `json_decode()` takes) on top of them.
+/// The fourth fits both limits and is kept.
+#[test]
+fn arrays_nested_in_nested_delimiters_fit_a_worker_stack() {
+    // Each level's arrays, the innermost level first.
+    let nested = |arrays: &[usize]| {
+        let mut text = "x".to_owned();
+        for &depth in arrays {
+            let json = text
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('-', "\\u002d")
+                .replace('<', "\\u003c");
+            text = format!(
+                "<!-- wp:a {{\"a\":{}\"{json}\"{}}} /-->",
+                "[".repeat(depth),
+                "]".repeat(depth)
+            );
+        }
+        text.into_bytes()
+    };
+    let documents = [
+        (nested(&[500; 9]), false),
+        (nested(&[500, 62, 62, 62, 62, 62, 62, 62]), false),
+        (nested(&[510, 63, 63, 63, 63, 63, 63, 63, 63]), false),
+        (nested(&[60; MAX_DEPTH]), true),
+    ];
+    for ((document, kept), legacy) in documents.iter().flat_map(|d| [(d, false), (d, true)]) {
+        let (document, kept) = (document.clone(), *kept || legacy);
+        let clean = std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                let dispatch: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> =
+                    std::sync::Arc::new(LegacyParser {
+                        at: 20,
+                        answer: Value::Bool(legacy),
+                        removes_core: false,
+                    });
+                hyscribe_model::hooks::scoped(&dispatch, || wp_kses_post(&document, b""))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert!(clean.starts_with(b"<!-- wp:a {\"a\":[[["), "{legacy}");
+        // The legacy parser reads no delimiters in attribute strings, as
+        // `wp_pre_kses_block_attributes()` takes itself off meanwhile.
+        assert_eq!(clean.contains(&b'x'), kept, "{legacy}");
+    }
+}
+
 /// Block attributes with many keys filter in linear time, each key found
 /// through an index. A key the filter changes moves to the end, as PHP
 /// unsets it and sets the filtered one, so here every key but the first
@@ -241,10 +298,10 @@ fn a_json_list_names_what_is_kept() {
 
 /// An extension on `wp_kses_force_legacy_parser`: its answer at its
 /// priority, and whether it took core's `__return_false` off.
-struct LegacyParser {
-    at: i32,
-    answer: Value,
-    removes_core: bool,
+pub(super) struct LegacyParser {
+    pub(super) at: i32,
+    pub(super) answer: Value,
+    pub(super) removes_core: bool,
 }
 
 impl hyscribe_model::hooks::Dispatch for LegacyParser {
@@ -301,6 +358,11 @@ fn the_filter_picks_the_parser() {
     assert_eq!(run(5, Value::Bool(true), false), sanitized);
     assert_eq!(run(20, Value::Bool(false), true), sanitized);
     assert_eq!(run(5, Value::Bool(true), true), legacy);
-    // An answer that is not a boolean is not taken.
-    assert_eq!(run(20, Value::Int(1), false), sanitized);
+    // `if ( ! apply_filters( ... ) )`: PHP's truthiness, whatever the type.
+    for truthy in [Value::Int(1), Value::String(b"no".to_vec()), Value::Float(hyscribe_phpser::Float::from_f64(0.5))] {
+        assert_eq!(run(20, truthy.clone(), false), legacy, "{truthy:?}");
+    }
+    for falsy in [Value::Int(0), Value::String(b"0".to_vec()), Value::Null, Value::Array(Vec::new())] {
+        assert_eq!(run(20, falsy.clone(), false), sanitized, "{falsy:?}");
+    }
 }
