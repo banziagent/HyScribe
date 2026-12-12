@@ -380,11 +380,11 @@ async fn logged_in_users_are_let_in() {
         assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED, "{path}");
     }
     // A link to a screen not ported shows a page saying so, which a browser
-    // does not save as a file: the menu's Fonts and Connectors, About.
+    // does not save as a file: the editors and the Customizer.
     for path in [
-        "/hs-admin/font-library",
-        "/hs-admin/options-connectors",
-        "/hs-admin/about",
+        "/hs-admin/customize",
+        "/hs-admin/theme-editor",
+        "/hs-admin/plugin-editor",
     ] {
         let response = get(&site, path, "127.0.0.1:8081", &cookies).await;
         assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED, "{path}");
