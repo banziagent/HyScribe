@@ -126,6 +126,17 @@ pub(crate) fn random_enabled() -> bool {
     hyscribe_model::hooks::apply_filters("wp_enable_random_content_redirect", true, &[])
 }
 
+/// The random rules' `build`, run where a callback of an extension on one of
+/// their hooks may wait for the request's reads.
+fn built_where_callbacks_may_block<T>(build: impl FnOnce() -> T) -> T {
+    let hooks = ["random_rewrite_rules", "wp_enable_random_content_redirect"];
+    if hooks.into_iter().any(hyscribe_model::hooks::has_action) {
+        tokio::task::block_in_place(build)
+    } else {
+        build()
+    }
+}
+
 /// What a request needs: the database and the options WordPress loads on
 /// every request.
 #[derive(Debug)]
@@ -667,12 +678,7 @@ impl Site {
         // The extensions' filters on the random rules run in the request's scope.
         let rewriter = match running {
             Some(running) => hyscribe_model::hooks::scoped(&extensions::dispatch(running), || {
-                let hooks = ["random_rewrite_rules", "wp_enable_random_content_redirect"];
-                if hooks.into_iter().any(hyscribe_model::hooks::has_action) {
-                    tokio::task::block_in_place(build)
-                } else {
-                    build()
-                }
+                built_where_callbacks_may_block(build)
             }),
             None => build(),
         };

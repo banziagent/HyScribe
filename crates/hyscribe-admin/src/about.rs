@@ -127,9 +127,9 @@ pub fn about(site: &dyn PageSite, tab: Tab, request: &Request) -> Option<String>
         origin: request.origin,
         view: None,
     };
-    let html = admin_page(site, &page, request.browser)?;
     // `about.php` ends with a line break of its own.
-    Some(if tab == Tab::About { html + "\n" } else { html })
+    admin_page(site, &page, request.browser)
+        .map(|html| if tab == Tab::About { html + "\n" } else { html })
 }
 
 #[cfg(test)]

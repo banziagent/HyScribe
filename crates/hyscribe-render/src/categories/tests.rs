@@ -285,6 +285,16 @@ fn unregistered_taxonomy_renders_nothing() {
     }
 }
 
+/// A taxonomy core registers but this block has no labels for lists no terms.
+#[test]
+fn registered_taxonomies_without_labels_list_nothing() {
+    for taxonomy in ["nav_menu", "link_category", "wp_theme"] {
+        let html = render(&NoData, &format!(r#"{{"taxonomy":"{taxonomy}"}}"#));
+        assert!(html.starts_with("<ul ") && html.ends_with("></ul>"), "{html}");
+        assert!(!html.contains("<li"), "{html}");
+    }
+}
+
 #[test]
 fn no_term_data_lists_nothing() {
     let html = render(&NoData, r#"{"showHierarchy":true,"showPostCounts":true}"#);

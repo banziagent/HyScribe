@@ -224,3 +224,10 @@ fn other_output_is_left_alone() {
     // A class attribute with no value has no state class either.
     kept("navigation", "<nav class></nav>");
 }
+
+/// A list that has the state class already keeps just that one.
+#[test]
+fn a_list_with_the_state_class_is_not_given_another() {
+    let held = "<nav class=\"wp-block-navigation wp-states-0123abcd\"><ul class=\"wp-block-navigation__container wp-states-0123abcd\"></ul></nav>";
+    assert_eq!(filtered("navigation", "{}", held), (held.to_owned(), String::new()));
+}

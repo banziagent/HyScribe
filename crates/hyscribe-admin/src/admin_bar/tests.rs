@@ -475,3 +475,10 @@ fn classic_front_bars() {
         assert!(!editor.contains(gone), "{gone}");
     }
 }
+
+/// A well formed name nothing registered has no icon, and no span for it.
+#[test]
+fn an_unregistered_icon_has_no_span() {
+    assert_eq!(admin_bar_icon("core-admin/nothing"), "");
+    assert_eq!(admin_bar_icon("Not valid"), "");
+}

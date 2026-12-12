@@ -89,3 +89,31 @@ fn a_theme_without_sticky_support_prints_nothing() {
     });
     assert_eq!((out, rules.len()), (html, 0));
 }
+
+/// `fixed` positions need the theme's `position.fixed`, and a position set
+/// for a viewport alone is still a position.
+#[test]
+fn fixed_positions_and_viewport_only_positions() {
+    let block_type = block_type("core/group").unwrap();
+    let run = |settings: &str, style: &str| {
+        let user = format!(
+            r#"{{"version":3,"isGlobalStylesUserThemeJSON":true,"settings":{{"position":{settings}}}}}"#
+        );
+        let global = twentytwentyfive_with(user.as_bytes(), &[]).global;
+        let attributes = json_decode(format!(r#"{{"style":{style}}}"#).as_bytes()).unwrap();
+        let (html, rules) = render(b"<div></div>".to_vec(), &attributes, block_type, &global, || {
+            "wp-container-1".to_owned()
+        });
+        (String::from_utf8(html).unwrap(), stylesheet(&rules))
+    };
+    let fixed = r#"{"position":{"type":"fixed","top":"0px"}}"#;
+    let (html, css) = run(r#"{"fixed":true}"#, fixed);
+    assert!(html.contains("is-position-fixed"), "{html}");
+    assert!(css.contains("position:fixed"), "{css}");
+    let (html, css) = run(r#"{"sticky":true,"fixed":false}"#, fixed);
+    assert_eq!((html.as_str(), css.as_str()), ("<div></div>", ""));
+    let mobile = r#"{"@mobile":{"position":{"type":"sticky","top":"0px"}}}"#;
+    let (html, css) = run(r#"{"sticky":true}"#, mobile);
+    assert!(html.contains("is-position-sticky"), "{html}");
+    assert!(css.starts_with("@media"), "{css}");
+}

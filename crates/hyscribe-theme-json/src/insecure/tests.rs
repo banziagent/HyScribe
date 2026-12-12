@@ -71,3 +71,19 @@ fn global_styles_posts_are_filtered_as_in_php() {
         Value::String(slashed)
     });
 }
+
+/// A viewport state's block styles are kept when safe and dropped when not.
+#[test]
+fn a_viewport_state_s_block_styles_are_checked() {
+    let json = |value: &str| {
+        let text = format!(
+            r#"{{"version": 3, "styles": {{"@mobile": {{"blocks": {{"core/button": {{"color": {{"text": "{value}"}}}}}}}}}}}}"#
+        );
+        hyscribe_phpser::json_decode(text.as_bytes()).unwrap()
+    };
+    let path = ["styles", "@mobile", "blocks", "core/button", "color", "text"];
+    let kept = resolved().remove_insecure_properties(json("red"));
+    assert_eq!(php::get(&kept, &path), Some(&php::string("red")));
+    let dropped = resolved().remove_insecure_properties(json("red;} body{x:y}"));
+    assert_eq!(php::get(&dropped, &path), None);
+}

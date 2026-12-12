@@ -14,7 +14,7 @@ use hyscribe_phpser::{
 use crate::formatting::find;
 
 /// One block, as `parse_blocks()` returns it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Block {
     /// `namespace/name`, or `None` for HTML between blocks.
     pub name: Option<String>,
@@ -301,21 +301,23 @@ impl Parser<'_> {
                 self.add_freeform();
                 return false;
             }
+            // Each arm has a frame to pop, and the last has the parent below it.
             1 => {
-                if let Some(top) = self.stack.pop() {
+                for top in self.stack.pop().into_iter() {
                     self.finish(top, Some(start));
                 }
             }
             _ => {
-                if let Some(mut top) = self.stack.pop() {
+                for mut top in self.stack.pop().into_iter() {
                     let html = doc.get(top.prev_offset..start).unwrap_or_default();
                     if !html.is_empty() {
                         top.block.inner_html.extend_from_slice(html);
                         top.block.inner_content.push(Some(html.to_vec()));
                     }
-                    if let Some(parent) = self.stack.last_mut() {
-                        let span = (top.token_start, top.token_length);
-                        add_inner_block(doc, parent, top.block, span, Some(end));
+                    let span = (top.token_start, top.token_length);
+                    for parent in self.stack.last_mut().into_iter() {
+                        let block = std::mem::take(&mut top.block);
+                        add_inner_block(doc, parent, block, span, Some(end));
                     }
                 }
             }

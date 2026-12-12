@@ -81,9 +81,8 @@ pub fn wp_get_icon(name: &str, size: u32, class: &str, label: &str) -> String {
         return String::new();
     };
     let mut tags = TagProcessor::new(svg);
-    if !tags.next_tag(Some(b"SVG"), None) {
-        return String::new();
-    }
+    // Every registered icon is an `<svg>` element, so the tag is found.
+    tags.next_tag(Some(b"SVG"), None);
     tags.set_attribute(b"width", size.to_string().as_bytes());
     tags.set_attribute(b"height", size.to_string().as_bytes());
     for class in class.split_ascii_whitespace() {

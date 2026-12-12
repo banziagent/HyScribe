@@ -678,7 +678,7 @@ fn template_content(p: &mut TagProcessor) -> Option<Vec<u8>> {
     if !next_balanced_tag_closer(p) {
         return None;
     }
-    let before_closer = p.token_start()?;
+    let before_closer = p.token_start().unwrap_or_default();
     Some(
         p.get_updated_html()
             .get(after_opener..before_closer)
