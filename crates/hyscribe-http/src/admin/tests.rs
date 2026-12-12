@@ -3098,7 +3098,7 @@ async fn the_permalinks_screen_refreshes_the_rules() {
     assert_eq!(rules().await, "");
     let viewed = send(&site, "GET", permalinks, &cookies, None).await;
     assert_eq!(viewed.status(), StatusCode::OK);
-    assert!(rules().await.starts_with("a:92:{"));
+    assert!(rules().await.starts_with("a:94:{"));
 }
 
 /// `page` from the heading of section `id` to its table's end.

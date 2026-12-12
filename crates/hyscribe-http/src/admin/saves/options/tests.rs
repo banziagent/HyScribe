@@ -393,6 +393,9 @@ async fn saves_answer_as_php() {
         let asked = super::super::tests::asked(&screen, &get, &post);
         let handler = screen_handler(&screen, &asked);
         let mut write = writer.begin().await.unwrap();
+        if case == "options-adminhash-good" {
+            pending(&mut write).await;
+        }
         let Ok(Answer::Redirect(to)) = handler(&mut write, &asked, &Unread::default()).await else {
             panic!("{case}: no redirect");
         };

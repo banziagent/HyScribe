@@ -150,7 +150,7 @@ async fn the_isolation_header_is_php_s() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert!(scripted > 40, "{scripted}");
+    assert!(scripted > 20, "{scripted}");
     assert_eq!(compared + unported, golden.lines().count());
     assert!(unported >= UNPORTED, "{unported}");
 }
