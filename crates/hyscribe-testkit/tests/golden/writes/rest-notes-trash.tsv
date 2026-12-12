@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action rest-notes-trash (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-11 16:50:22 to 2026-12-11 16:50:22 UTC.
+# %now% and %unix% stand for times from 2026-12-12 02:35:11 to 2026-12-12 02:35:11 UTC.
 # %wp_posts:1% is 19.
 # %wp_posts:2% is 20.
 # %wp_comments:1% is 9.
@@ -9,11 +9,11 @@
 # %wp_comments:5% is 13.
 # %wp_comments:6% is 14.
 # %wp_commentmeta:1% is 10.
-# %wp_commentmeta:2% is 62.
-# %wp_commentmeta:3% is 63.
-# %wp_commentmeta:4% is 64.
-# %wp_commentmeta:5% is 65.
-# %wp_commentmeta:6% is 66.
+# %wp_commentmeta:2% is 19.
+# %wp_commentmeta:3% is 20.
+# %wp_commentmeta:4% is 21.
+# %wp_commentmeta:5% is 22.
+# %wp_commentmeta:6% is 23.
 wp_commentmeta	%wp_commentmeta:2%	+	comment_id	%wp_comments:3%
 wp_commentmeta	%wp_commentmeta:2%	+	meta_id	%wp_commentmeta:2%
 wp_commentmeta	%wp_commentmeta:2%	+	meta_key	_wp_trash_meta_status
@@ -25,7 +25,7 @@ wp_commentmeta	%wp_commentmeta:3%	+	meta_value	%unix%
 wp_commentmeta	%wp_commentmeta:4%	+	comment_id	%wp_comments:3%
 wp_commentmeta	%wp_commentmeta:4%	+	meta_id	%wp_commentmeta:4%
 wp_commentmeta	%wp_commentmeta:4%	+	meta_key	_wp_trash_meta_children
-wp_commentmeta	%wp_commentmeta:4%	+	meta_value	a:1:{i:0;i:12;}
+wp_commentmeta	%wp_commentmeta:4%	+	meta_value	a:1:{i:0;i:%wp_comments:4%;}
 wp_commentmeta	%wp_commentmeta:5%	+	comment_id	%wp_comments:4%
 wp_commentmeta	%wp_commentmeta:5%	+	meta_id	%wp_commentmeta:5%
 wp_commentmeta	%wp_commentmeta:5%	+	meta_key	_wp_trash_meta_status

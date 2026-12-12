@@ -1,6 +1,6 @@
 # The rows PHP WordPress writes for the action rest-blocks-create (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-11 16:50:13 to 2026-12-11 16:50:13 UTC.
-# %wp_posts:1% is 10033.
+# %now% and %unix% stand for times from 2026-12-12 02:35:02 to 2026-12-12 02:35:02 UTC.
+# %wp_posts:1% is 869.
 wp_posts	%wp_posts:1%	+	ID	%wp_posts:1%
 wp_posts	%wp_posts:1%	+	comment_count	0
 wp_posts	%wp_posts:1%	+	comment_status	closed

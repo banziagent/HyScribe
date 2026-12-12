@@ -593,7 +593,7 @@ fn footnotes_are_planned() {
     let meta = |footnotes: &str| format!(r#"{{"meta":{{"footnotes":{footnotes}}}}}"#);
     let notes = r#""[{\"content\":\"A <b>note</b><script>x()</script>\",\"id\":\"AB 12!\"},{\"content\":\"\",\"id\":\"e\"},\"text\",{\"id\":\"no-content\"},{\"content\":\"kept\",\"id\":7}]""#;
     let save = plan("administrator", "POST", "/wp/v2/posts/1", &meta(notes));
-    let kept = r#"[{"id":"ab12","content":"A <b>note<\/b>x()"},{"id":"7","content":"kept"}]"#;
+    let kept = r#"[{"id":"ab12","content":"A <b>note<\/b>"},{"id":"7","content":"kept"}]"#;
     assert_eq!(save.meta, vec![("footnotes", text_value(kept))]);
     let save = plan(
         "administrator",
@@ -814,6 +814,8 @@ fn navigation_and_patterns_save_their_fields() {
     let excerpted = Save {
         post_type: "wp_block".into(),
         excerpt: Some(b"Short".to_vec()),
+        // Synced patterns support an author since 7.2.
+        author: Some(1),
         ..footer
     };
     assert_eq!(pattern, excerpted);

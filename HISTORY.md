@@ -2,6 +2,11 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: REST goldens re-recorded on 7.2, synced patterns take an author
+
+- Synced patterns (`wp_block`) support `author` in 7.2, so their create and update accept it as posts do (`POST /wp/v2/blocks` with an `author`, as a user who may assign authors)
+- Re-recorded from fresh 7.2 databases: the themes list (six themes with Twenty Twenty-Two pinned), `theme-writes`, the REST write oracle (`rest-*`), the Theme Test Data posts, the uploads routes and url-details (`WP-URLDetails/7.2`); a footnote's `<script>` content is dropped by the 7.2 sanitizer
+
 ## 2026-12-12: Core block renders of WordPress 7.2, part two
 
 - The image lightbox renders as 7.2 does: the directives, the per-image state (`core/image` metadata keyed by a `uniqid()` id), the `image/view` module and the dialog printed once in the footer, ahead of the router markup when no router region came first; a gallery adds its own context and labels. The Interactivity API's config is printed with its state
