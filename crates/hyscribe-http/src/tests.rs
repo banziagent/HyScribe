@@ -3333,6 +3333,26 @@ async fn random_content_matches_php() {
     assert_eq!(golden.lines().count(), 1134);
 }
 
+/// The 404 page of a path no rule matches keeps the `s` of its query in the
+/// search form (`get_search_query()` reads the var on any page), escaped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_404_page_keeps_the_search_it_was_asked_with() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert(
+        "permalink_structure".into(),
+        b"/index.php/%postname%/".to_vec(),
+    );
+    site.build_rewriter();
+    let site = Arc::new(site);
+    let page = request(&site, "GET", "/random/?s=hello").await;
+    assert_eq!(page.status, StatusCode::NOT_FOUND);
+    assert!(page.body.contains(r#"value="hello""#));
+    let page = request(&site, "GET", "/random/?s=%22%3Cb%3E").await;
+    assert!(page.body.contains("value=\"&quot;&lt;b&gt;\""));
+    let page = request(&site, "GET", "/random/").await;
+    assert!(page.body.contains(r#"value="""#));
+}
+
 /// A random content request never leaves the site: whatever the search or
 /// the path holds, the redirect goes to a URL of the site's own.
 #[tokio::test]
@@ -4002,26 +4022,26 @@ theme_pages!(
     twenty_twenty_four_default_pages_match_php,
     twenty_twenty_four_theme_test_data_pages_match_php,
     "tt4",
-    101
+    141
 );
 theme_pages!(
     twenty_twenty_three_default_pages_match_php,
     twenty_twenty_three_theme_test_data_pages_match_php,
     "tt3",
-    101
+    141
 );
 theme_pages!(
     twenty_twenty_two_default_pages_match_php,
     twenty_twenty_two_theme_test_data_pages_match_php,
     "tt2",
-    101
+    141
 );
 // The fixture child of Twenty Twenty-Five (10.3), built into the tests only.
 theme_pages!(
     child_default_pages_match_php,
     child_theme_test_data_pages_match_php,
     "child",
-    101
+    141
 );
 
 /// A visitor's page view over the Theme Test Data, which has classic menus
@@ -4106,7 +4126,7 @@ async fn the_stylesheet_option_picks_the_theme() {
         ("twentytwentyfour", "twentytwentyfour"),
         ("twentytwentythree", "twentytwentythree"),
         ("twentytwentytwo", "twentytwentytwo"),
-        ("missing", "twentytwentyfive"),
+        ("missing", "ipsum"),
         ("twentytwentyfour", "twentytwentyfour"),
     ] {
         sqlx::query(update)
@@ -4165,7 +4185,7 @@ async fn a_page_view_writes_the_default_fallback() {
             .await
             .unwrap();
         // The first view wrote the one post; the second found it.
-        let expected = "0|publish|Navigation|navigation|<!-- wp:page-list /-->";
+        let expected = "0|publish|Main|navigation|<!-- wp:page-list /-->";
         assert_eq!(written, [expected], "view {visit}");
     }
 }
