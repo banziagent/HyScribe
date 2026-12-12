@@ -5,13 +5,18 @@
 // block supports stylesheet each case leaves. Lines are
 //   counter<TAB>hex(markup)<TAB>hex(html)<TAB>hex(css)
 // where counter is the last number wp_unique_id() gave before the case.
-// Nothing is written.
+// With DISABLE set the theme supports disable-layout-styles, which leaves
+// out the gap and flex styles. Nothing is written.
 
 define( 'DISABLE_WP_CRON', true );
 require '/var/www/html/wp-load.php';
 
 $GLOBALS['wp'] = new WP();
 wp( '' );
+
+if ( getenv( 'DISABLE' ) ) {
+	add_theme_support( 'disable-layout-styles' );
+}
 
 $image = function ( $attrs, $class ) {
 	return '<!-- wp:image ' . $attrs . ' --><figure class="wp-block-image size-large"><img src="a.jpg" alt="" class="' . $class . '"/></figure><!-- /wp:image -->';

@@ -43,6 +43,17 @@ fn lived(options: &[(String, Vec<u8>)]) -> Vec<String> {
     names
 }
 
+/// The default install again, as the tests that follow expect to find it.
+async fn restore() {
+    let db = Database {
+        name: "wordpress_saves".into(),
+        ..hyscribe_testkit::fixture_database()
+    };
+    hyscribe_testkit::writes::load_default_install(&db)
+        .await
+        .unwrap();
+}
+
 /// The golden `name`: `setup`, then the upgrade at the oracle's time, each
 /// as one action over `db`.
 async fn check_case(db: &Database, name: &str, setup: impl AsyncFnOnce(&mut Write<'_>), run: bool) {
@@ -141,6 +152,7 @@ async fn the_upgrade_writes_what_php_writes() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
     check_case(&db, "admin-upgrade", async |_| {}, true).await;
+    restore().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -148,6 +160,7 @@ async fn an_old_site_is_cleaned_as_php_cleans_it() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
     check_case(&db, "admin-upgrade-legacy", legacy, true).await;
+    restore().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -163,6 +176,7 @@ async fn a_site_at_7_2_is_left_alone() {
     assert_eq!(upgrade(&mut write, now()).await.unwrap(), Upgraded::Current);
     write.commit().await.unwrap();
     check_case(&db, "admin-upgrade-current", async |_| {}, true).await;
+    restore().await;
 }
 
 /// `upgrade.php` deletes the cached update check on each view.
@@ -180,6 +194,7 @@ async fn the_page_deletes_the_update_check() {
             .unwrap();
     };
     check_case(&db, "admin-upgrade-page", set, false).await;
+    restore().await;
 }
 
 /// Each 7.0 and 7.1 install is upgraded to the same options as the
@@ -231,6 +246,7 @@ async fn every_install_upgrades_to_the_fixture() {
             "{version}"
         );
     }
+    restore().await;
 }
 
 /// An error at any step leaves the database as it was.
@@ -238,6 +254,11 @@ async fn every_install_upgrades_to_the_fixture() {
 async fn a_failure_at_each_step_stops_the_upgrade() {
     let _saves = SAVES.lock().await;
     let db = saves("7.1.3").await;
+    // A blank address makes the upgrade write `home` too.
+    let blank = "UPDATE wp_options SET option_value = '' WHERE option_name IN ('home', 'siteurl')";
+    hyscribe_testkit::writes::run_sql(&db, blank.to_string())
+        .await
+        .unwrap();
     let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
     for budget in 0.. {
         let mut write = writer.begin().await.unwrap();
@@ -247,6 +268,7 @@ async fn a_failure_at_each_step_stops_the_upgrade() {
             break;
         }
     }
+    restore().await;
 }
 
 async fn options_of(version: &str) -> Vec<(String, Vec<u8>)> {
@@ -269,4 +291,61 @@ async fn options_of_db(db: &Database) -> Vec<(String, Vec<u8>)> {
         }
     }
     all
+}
+
+/// An initial version is the old one, or this release's when there is none.
+#[test]
+fn the_initial_version_is_the_old_one_or_this() {
+    let site = Site {
+        url: "http://example.org",
+        theme: "t",
+        now: 0,
+    };
+    let initial = |old| {
+        let found = defaults(&site, old).into_iter();
+        match found
+            .into_iter()
+            .find(|(name, _)| *name == "initial_db_version")
+        {
+            Some((_, Int(version))) => version,
+            _ => panic!("no initial version"),
+        }
+    };
+    assert_eq!(initial(61833), 61833);
+    assert_eq!(initial(0), DB_VERSION as i64);
+    assert_eq!(initial(DB_VERSION as i64), DB_VERSION as i64);
+}
+
+/// Defaults the options lack are made as PHP makes them, a blank home is updated
+/// to the site's address, here blank too, and active plugins that are no list are left alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_defaults_are_made_as_php_makes_them() {
+    let _saves = SAVES.lock().await;
+    let db = saves("7.1.3").await;
+    let sql = "DELETE FROM wp_options WHERE option_name IN ('wp_force_deactivated_plugins', 'moderation_keys'); \
+               UPDATE wp_options SET option_value = '' WHERE option_name IN ('home', 'siteurl'); \
+               UPDATE wp_options SET option_value = 'x' WHERE option_name = 'active_plugins'";
+    hyscribe_testkit::writes::run_sql(&db, sql.to_string())
+        .await
+        .unwrap();
+    let writer = Writer::open(&db, Mode::Primary).await.unwrap().unwrap();
+    let mut write = writer.begin().await.unwrap();
+    upgrade(&mut write, now()).await.unwrap();
+    let home = get_option(&mut write, "home").await.unwrap();
+    assert!(home.is_empty());
+    let plugins = get_option(&mut write, "active_plugins").await.unwrap();
+    assert_eq!(plugins, Value::String(b"x".to_vec()));
+    write.commit().await.unwrap();
+    let reads = hyscribe_db::Db::connect(&db).await.unwrap();
+    let autoloaded = reads.autoload_options().await.unwrap();
+    assert_eq!(
+        autoloaded
+            .get("wp_force_deactivated_plugins")
+            .map(Vec::as_slice),
+        Some(&b"a:0:{}"[..])
+    );
+    assert!(!autoloaded.contains_key("moderation_keys"));
+    let all = options_of_db(&db).await;
+    assert!(all.iter().any(|(name, _)| name == "moderation_keys"));
+    restore().await;
 }

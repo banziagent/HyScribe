@@ -3,6 +3,7 @@
 use hyscribe_testkit::unhex;
 use sha2::{Digest, Sha256};
 
+use crate::embed::tests::Embeds;
 use crate::fixture::ThemeTestData;
 use crate::site::Request;
 use crate::template::Renderer;
@@ -46,6 +47,92 @@ fn matches_php() {
         failures[..failures.len().min(8)].join("\n")
     );
     assert_eq!(golden.lines().count(), 184);
+}
+
+/// Every case of `reference/cover/golden.sh`'s embedded video backgrounds,
+/// fetched from the test site.
+#[test]
+fn embedded_backgrounds_match_php() {
+    let theme = twentytwentyfive();
+    let golden = include_str!("../../../tests/golden/cover-embed.tsv");
+    let mut failures = Vec::new();
+    for line in golden.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [name, markup, html] = fields.as_slice() else {
+            panic!("{line}");
+        };
+        let (markup, html) = (unhex(markup), unhex(html));
+        let site = Embeds::new();
+        let request = Request::default();
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        let ours = renderer.render(&markup);
+        if ours != html {
+            failures.push(format!(
+                "{name}\n  php:  {}\n  ours: {}",
+                String::from_utf8_lossy(&html),
+                String::from_utf8_lossy(&ours)
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differ:\n{}",
+        failures.len(),
+        failures[..failures.len().min(3)].join("\n")
+    );
+    assert_eq!(golden.lines().count(), 43);
+}
+
+/// A cover with an embedded video at `url`, its figure as the editor saves it.
+fn embed_cover(url: &str) -> Vec<u8> {
+    format!(
+        "<!-- wp:cover {{\"backgroundType\":\"embed-video\",\"url\":\"{url}\"}} --><div class=\"wp-block-cover\"><figure class=\"wp-block-embed\"><div class=\"wp-block-embed__wrapper\">\n{url}\n</div></figure></div><!-- /wp:cover -->"
+    )
+    .into_bytes()
+}
+
+/// The embedded background goes through the oEmbed fetch only, so a URL
+/// to a private or unlisted address is never requested, and the saved
+/// content stays as it is.
+#[test]
+fn private_addresses_are_never_fetched() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    for url in [
+        "http://127.0.0.1/v",
+        "http://192.168.1.10/oembed/cover-yt.html",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://localhost:8080/x",
+        "http://[::1]/x",
+        "http://10.0.0.1/x",
+    ] {
+        let site = Embeds::new();
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        let markup = embed_cover(url);
+        let ours = String::from_utf8(renderer.render(&markup)).unwrap();
+        assert!(ours.contains("wp-block-embed"), "{url}");
+        assert!(!ours.contains("embed-background"), "{url}");
+        assert!(site.asked.borrow().is_empty(), "{url} was fetched");
+    }
+}
+
+/// A host the site allows is fetched, and with outbound requests off the
+/// content stays as saved, as PHP leaves it when the fetch fails.
+#[test]
+fn outbound_off_keeps_the_saved_content() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let markup = embed_cover("http://pages.test:8080/oembed/cover-yt.html");
+    let site = Embeds::new();
+    let mut renderer = Renderer::new(&theme, &site, &request);
+    let on = renderer.render(&markup);
+    assert!(String::from_utf8_lossy(&on).contains("embed-background"));
+    assert!(!site.asked.borrow().is_empty());
+    let mut site = Embeds::new();
+    site.fetches = false;
+    let mut renderer = Renderer::new(&theme, &site, &request);
+    let off = String::from_utf8(renderer.render(&markup)).unwrap();
+    assert!(off.contains("wp-block-embed") && !off.contains("embed-background"));
 }
 
 /// The inner container search is linear: a megabyte of `<div ` takes no time.
@@ -93,4 +180,61 @@ fn video_backgrounds_enqueue_the_view() {
         renderer.render(markup.as_bytes());
         assert_eq!(renderer.assets.modules, modules, "{attributes}");
     }
+}
+
+/// `http_build_query()` drops nulls and empty arrays, nests the rest.
+#[test]
+fn query_building_skips_empty_values() {
+    use hyscribe_phpser::{Key, Value};
+    let key = |name: &str| Key::String(name.as_bytes().to_vec());
+    let data = vec![
+        (key("a"), Value::Null),
+        (key("b"), Value::Array(Vec::new())),
+        (
+            key("c"),
+            Value::Array(vec![(Key::Int(0), Value::String(b"x y".to_vec()))]),
+        ),
+        (key("d"), Value::String(b"1".to_vec())),
+    ];
+    assert_eq!(super::http_build_query(&data, b""), b"c%5B0%5D=x+y&d=1");
+}
+
+/// The figure the background replaces: the first with the class, whole.
+#[test]
+fn the_embed_figure_is_found_as_the_pattern_finds_it() {
+    let at = |text: &str| super::embed_figure(text.as_bytes());
+    assert_eq!(
+        at("<figure class=\"wp-block-embed\">a</figure>b"),
+        Some((0, 41))
+    );
+    assert_eq!(at("<figure>x</figure>"), None);
+    // The opening tag ends at the first `>`, here the closing tag's.
+    assert_eq!(at("<figure class=\"wp-block-embed\" a</figure>"), None);
+    assert_eq!(at("<figure class=\"wp-block-embed"), None);
+    assert_eq!(at("<figure class=\"wp-block-embeds\">a</figure>"), None);
+    assert_eq!(at("<figure class=\"xwp-block-embed\">a</figure>"), None);
+    assert_eq!(
+        at("<figure class=\"wp-block-embeds wp-block-embed\">a</figure>"),
+        Some((0, 57))
+    );
+    assert_eq!(at("<figure class=\"wp-block-embed\">no close"), None);
+    // The class has to be in the opening tag, not after it.
+    assert_eq!(at("<figure x>wp-block-embed</figure>"), None);
+    assert_eq!(
+        at("<figure x>a</figure><figure class=\"wp-block-embed\">b</figure>"),
+        Some((20, 61))
+    );
+    assert_eq!(
+        at("<figure class=\"a\">x</figure><FIGURE\tCLASS=wp-block-embed>y</FIGURE>"),
+        Some((28, 67))
+    );
+}
+
+/// A source with no host keeps its own and has no reduced motion source.
+#[test]
+fn a_source_without_a_host_is_left_alone() {
+    assert_eq!(
+        super::background_sources(b"/embed/relative"),
+        (b"/embed/relative".to_vec(), None)
+    );
 }

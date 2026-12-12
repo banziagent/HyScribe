@@ -65,9 +65,16 @@ pub(crate) fn footer_actions(site: &dyn Site, siteurl: &str, assets: &Assets) ->
         queue: &assets.modules,
     };
     out.extend(modules.footer());
-    out.extend(modules.data(&assets.state));
+    out.extend(modules.data(&assets.config, &assets.state));
+    let overlay = assets.overlay.as_deref().unwrap_or_default();
+    if assets.overlay_first {
+        out.extend_from_slice(overlay);
+    }
     if assets.router_region {
         out.extend_from_slice(ROUTER_MARKUP.as_bytes());
+    }
+    if !assets.overlay_first {
+        out.extend_from_slice(overlay);
     }
     out
 }

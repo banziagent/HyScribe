@@ -2,6 +2,13 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: Core block renders of WordPress 7.2, part two
+
+- The image lightbox renders as 7.2 does: the directives, the per-image state (`core/image` metadata keyed by a `uniqid()` id), the `image/view` module and the dialog printed once in the footer, ahead of the router markup when no router region came first; a gallery adds its own context and labels. The Interactivity API's config is printed with its state
+- A gallery of a theme supporting `disable-layout-styles` has no gap or flex styles, and the layout support leaves its container styles out for such a theme; the site answers `theme_supports()` from the running theme
+- The cover block's embedded video background asks `wp_oembed_get()`, which only reaches hosts the embed block may and only when outbound requests are on, adds the provider's background parameters and replaces the embed figure; a failed fetch or a private address leaves the saved content
+- Goldens: `image-lightbox.tsv`, `gallery-disabled.tsv`, `cover-embed.tsv`, with test site pages for the embeds in `reference/url-details`
+
 ## 2026-12-12: Comment reactions and the 7.2 test fixture
 
 - Every read of comments leaves out reactions as well as notes, as PHP 7.2 does: the comment template, the held comments of a commenter, the comment feeds, the latest comments, the counts and pending counts, the comments list and a comment's replies. The last modified date of the comments leaves both out too (a 7.2 change)
@@ -54,7 +61,6 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 
 - The gallery, cover, video, icon, button, avatar and search blocks render as 7.2 does, matched against goldens recorded on the 7.2 oracle (`reference/gallery`, `cover`, `video`, `icon`, `button`, `search`, `core-blocks`, `attachment-image`), each with new cases for what 7.2 changed
 - Cover and video enqueue their new view modules where PHP does, from the render path
-- The image lightbox and an embedded video background stay unported, as before; a gallery assumes no `disable-layout-styles` theme support, as no bundled theme sets it
 
 ## 2026-12-11: WordPress 7.2 subsystems
 
