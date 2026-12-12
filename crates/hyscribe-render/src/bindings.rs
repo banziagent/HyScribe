@@ -9,9 +9,9 @@ use hyscribe_phpser::{Key, Value, is_empty_string, lookup};
 
 use crate::blocks::Block;
 use crate::core_blocks::{Context, comments_open, merged, post_data, prepared, public};
+use crate::post::the_title;
 use crate::kses::wp_kses_post;
 use crate::permalinks::term_link;
-use crate::post::the_title;
 use crate::registry::block_type;
 
 /// `get_block_bindings_supported_attributes()`.

@@ -109,7 +109,8 @@ fn template_types(theme: &Theme) -> Value {
         .filter(|slug| !core.contains(slug));
     let all: Vec<String> = core.iter().cloned().chain(added).collect();
     let types = all.into_iter().map(|slug| {
-        let (title, description) = theme_default_type(theme, slug.as_bytes()).unwrap_or_default();
+        let (title, description) =
+            theme_default_type(theme, slug.as_bytes()).unwrap_or_default();
         object(vec![
             ("title", Value::String(title)),
             ("description", Value::String(description)),
