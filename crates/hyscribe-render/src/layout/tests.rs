@@ -172,3 +172,14 @@ fn group_inner_containers_are_restored() {
         "{group}"
     );
 }
+
+/// `wp_sanitize_block_gap_value()`: a float zero is `'0'` as an integer one
+/// is, any other number is rejected.
+#[test]
+fn float_gaps_are_zero_or_rejected() {
+    use hyscribe_phpser::Float;
+    let gap = |f: f64| sanitize_gap(Some(&Value::Float(Float::from_f64(f))));
+    assert_eq!(gap(0.0), string("0"));
+    assert_eq!(gap(-0.0), string("0"));
+    assert_eq!(gap(1.5), Value::Null);
+}
