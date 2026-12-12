@@ -1,8 +1,8 @@
 # The rows PHP WordPress writes for the action rest-categories-create (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-11 16:50:13 to 2026-12-11 16:50:13 UTC.
-# %wp_terms:1% is 9637.
-# %wp_term_taxonomy:1% is 9637.
-# %wp_options:1% is 321.
+# %now% and %unix% stand for times from 2026-12-12 02:35:04 to 2026-12-12 02:35:04 UTC.
+# %wp_terms:1% is 863.
+# %wp_term_taxonomy:1% is 863.
+# %wp_options:1% is 134.
 wp_options	category_children	+	autoload	auto
 wp_options	category_children	+	option_id	%wp_options:1%
 wp_options	category_children	+	option_name	category_children

@@ -2,12 +2,28 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: REST goldens re-recorded on 7.2, synced patterns take an author
+
+- Synced patterns (`wp_block`) support `author` in 7.2, so their create and update accept it as posts do (`POST /wp/v2/blocks` with an `author`, as a user who may assign authors)
+- Re-recorded from fresh 7.2 databases: the themes list (six themes with Twenty Twenty-Two pinned), `theme-writes`, the REST write oracle (`rest-*`), the Theme Test Data posts, the uploads routes and url-details (`WP-URLDetails/7.2`); a footnote's `<script>` content is dropped by the 7.2 sanitizer
+
 ## 2026-12-12: Core block renders of WordPress 7.2, part two
 
 - The image lightbox renders as 7.2 does: the directives, the per-image state (`core/image` metadata keyed by a `uniqid()` id), the `image/view` module and the dialog printed once in the footer, ahead of the router markup when no router region came first; a gallery adds its own context and labels. The Interactivity API's config is printed with its state
 - A gallery of a theme supporting `disable-layout-styles` has no gap or flex styles, and the layout support leaves its container styles out for such a theme; the site answers `theme_supports()` from the running theme
 - The cover block's embedded video background asks `wp_oembed_get()`, which only reaches hosts the embed block may and only when outbound requests are on, adds the provider's background parameters and replaces the embed figure; a failed fetch or a private address leaves the saved content
 - Goldens: `image-lightbox.tsv`, `gallery-disabled.tsv`, `cover-embed.tsv`, with test site pages for the embeds in `reference/url-details`
+
+## 2026-12-12: A render fetches ten embeds at most
+
+- The cover block's embedded video background fetches at most ten embeds in one render, where PHP fetches every one: a page of covers with distinct URLs no longer makes the site fetch without end, and no longer cycles the in-memory cache of fetched embeds. The ones past the ten keep their saved markup, as when outbound requests are off; an embed the site kept costs nothing and a fetch that was off is not counted. This differs from PHP on purpose, for the site's safety (security over parity)
+
+## 2026-12-12: Gallery dynamic content and random order, a linear embed scan
+
+- A gallery with `dynamicContent` builds its images at render time as 7.2 does: the attachments of the post (images only, at most 100, newest first or by title, either way), each rendered as an image block with the gallery's size, aspect ratio, link target, lightbox and raw caption, in the gallery wrapper the block supports give. With nothing to show it renders nothing. `randomOrder` shuffles the image figures after the styles are made, and the gallery's responsive rules follow the breakpoints of the theme's `viewport` setting
+- The figure scan of the cover's embedded background and of the shuffle is one scanner whose cost grows with the text, not its square: the class is looked for inside the opening tag, and an opener with no class or no closing tag rules out the openers that follow
+- The embeds a block fetches are kept in memory by the site, by the md5 of the home, URL and size, for an hour and at most 256 at a time, a failed fetch too, so a render no longer fetches each time; nothing is written to the database
+- Golden: `gallery-dynamic.tsv` (190 cases over the Theme Test Data; the order of a shuffled gallery is random, so both sides sort the figures)
 
 ## 2026-12-11: REST API follows WordPress 7.2
 
@@ -128,7 +144,9 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The redirect cannot leave the site: its target is a post's permalink, and the search's goes through `wp_validate_redirect()` and `wp_sanitize_redirect()`; a test sends hostile searches and paths and checks every `Location`
 - The rewrite rule generator moved from `hyscribe-http` to `hyscribe-render` so the write crate flushes the stored rules when a page or post at the base is saved or deleted, as `wp_random_content_flush_rewrite_rules_for_post()` does
 - The sitemap stylesheet rules `wp-sitemap.xsl` and `wp-sitemap-index.xsl` are no longer in the rewrite rules, as in 7.2's `rewrite_rules()`
-- The ID sample's pool cache of 7.2 is not ported; with ID gaps the lookup falls back to reading all eligible posts in random order
+- The ID sample and its pool cache are ported as `wp_random_content_posts_pre_query()` has them: 3 samples of 50 IDs, then a pool of up to 1000 IDs from `ORDER BY RAND()` kept in memory per query (fresh 10 minutes, used up to an hour while another request holds the 60 second lock, an empty pool a 404)
+- `random[]` and other array values of the query var count as a request for random content, and the post types follow the registration: `post`, and any type registered `randomable` (by default `publicly_queryable` with a `has_archive`), each extension type with the rule `{base}/{slug}/?$`; pages and attachments are refused, and only published posts with no password are chosen
+- The category and tag bases of the stored rules go through `_wp_filter_taxonomy_base()` as `get_option()` does
 
 ## 2026-12-11: WordPress 7.2 admin chrome, part two
 

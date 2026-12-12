@@ -238,3 +238,108 @@ fn a_source_without_a_host_is_left_alone() {
         (b"/embed/relative".to_vec(), None)
     );
 }
+
+/// With a cache on the site an embed is fetched once and, when it failed,
+/// is not asked for again; with none every render fetches.
+#[test]
+fn a_fetched_embed_is_kept() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let render = |site: &Embeds, url: &str| {
+        let mut renderer = Renderer::new(&theme, site, &request);
+        String::from_utf8(renderer.render(&embed_cover(url))).unwrap()
+    };
+    let url = "http://pages.test:8080/oembed/cover-yt.html";
+    let mut site = Embeds::new();
+    site.cached = true;
+    let first = render(&site, url);
+    let asked = site.asked.borrow().len();
+    assert!(first.contains("embed-background") && asked > 0);
+    assert_eq!(render(&site, url), first);
+    assert_eq!(site.asked.borrow().len(), asked);
+    // Not the same embed once the site or the address is another.
+    let other = render(&site, "http://pages.test:8080/oembed/cover-vimeo.html");
+    assert_ne!(other, first);
+    assert!(site.asked.borrow().len() > asked);
+    // A failure is kept too.
+    let missing = "http://pages.test:8080/oembed/no-such-page.html";
+    render(&site, missing);
+    let asked = site.asked.borrow().len();
+    assert!(asked > 0);
+    render(&site, missing);
+    assert_eq!(site.asked.borrow().len(), asked);
+    // With no cache every render fetches.
+    let site = Embeds::new();
+    render(&site, url);
+    let once = site.asked.borrow().len();
+    render(&site, url);
+    assert_eq!(site.asked.borrow().len(), 2 * once);
+}
+
+/// A page of covers with `count` distinct embed URLs, from the first of
+/// `first`.
+fn many_covers(first: usize, count: usize) -> Vec<u8> {
+    (first..first + count)
+        .flat_map(|n| {
+            embed_cover(&format!(
+                "http://pages.test:8080/oembed/cover-yt.html?n={n}"
+            ))
+        })
+        .collect()
+}
+
+/// One render fetches at most ten embeds, so a page of covers cannot make
+/// the site fetch without end; the rest keep their saved markup. This
+/// differs from PHP, which fetches every one, for the site's safety.
+#[test]
+fn a_render_fetches_ten_embeds_at_most() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let site = Embeds::new();
+    let html =
+        String::from_utf8(Renderer::new(&theme, &site, &request).render(&many_covers(0, 300)))
+            .unwrap();
+    assert_eq!(html.matches("embed-background").count(), 10);
+    assert_eq!(
+        html.matches("<figure class=\"wp-block-embed\">").count(),
+        290
+    );
+    // Each embed takes the page and the embed's own address at most.
+    assert!(
+        site.asked.borrow().len() <= 30,
+        "{}",
+        site.asked.borrow().len()
+    );
+}
+
+/// What the site kept does not count against the ten, and a fetch that
+/// was off does not either.
+#[test]
+fn kept_embeds_do_not_count_against_the_cap() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let mut site = Embeds::new();
+    site.cached = true;
+    let render = |site: &Embeds, markup: &[u8]| {
+        String::from_utf8(Renderer::new(&theme, site, &request).render(markup)).unwrap()
+    };
+    let first = render(&site, &many_covers(0, 10));
+    assert_eq!(first.matches("embed-background").count(), 10);
+    let asked = site.asked.borrow().len();
+    // A new render has its own ten: the kept ten and ten more.
+    let second = render(&site, &many_covers(0, 25));
+    assert_eq!(second.matches("embed-background").count(), 20);
+    assert!(site.asked.borrow().len() > asked);
+    // Addresses nothing is fetched for leave the ten whole.
+    let mut off = Embeds::new();
+    off.fetches = false;
+    let mixed: Vec<u8> = [
+        embed_cover("http://192.168.1.10/oembed/cover-yt.html").as_slice(),
+        &many_covers(100, 12),
+    ]
+    .concat();
+    // With outbound off nothing is fetched and the cap is never reached.
+    assert_eq!(render(&off, &mixed).matches("embed-background").count(), 0);
+    let on = render(&Embeds::new(), &mixed);
+    assert_eq!(on.matches("embed-background").count(), 10);
+}

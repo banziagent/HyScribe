@@ -1,7 +1,7 @@
 # The rows PHP WordPress writes for the action rest-settings-update (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-11 16:50:14 to 2026-12-11 16:50:14 UTC.
-# %wp_options:1% is 323.
-# %wp_options:2% is 324.
+# %now% and %unix% stand for times from 2026-12-12 02:35:13 to 2026-12-12 02:35:13 UTC.
+# %wp_options:1% is 138.
+# %wp_options:2% is 139.
 wp_options	WPLANG	+	autoload	auto
 wp_options	WPLANG	+	option_id	%wp_options:1%
 wp_options	WPLANG	+	option_name	WPLANG

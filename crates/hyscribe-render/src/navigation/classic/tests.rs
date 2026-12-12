@@ -623,7 +623,7 @@ fn the_navigation_block_falls_back_to_the_classic_menu() {
 }
 
 /// With no `wp_navigation` post and no classic menu that converts, the
-/// default fallback is the page list in a post titled `Navigation`, written
+/// default fallback is the page list in a post titled `Main`, written
 /// once as PHP writes it (`navigation-fallback-default` and
 /// `navigation-fallback-empty-menu`).
 #[test]

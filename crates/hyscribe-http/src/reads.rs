@@ -202,6 +202,10 @@ impl RenderSite for Reads<'_> {
         running.is_some_and(|running| running.theme.theme_support(feature) != Value::Bool(false))
     }
 
+    fn oembed_cache(&self) -> Option<&hyscribe_render::site::OembedCache> {
+        Some(&self.site.oembeds)
+    }
+
     fn embed_hosts(&self) -> &hyscribe_render::site::EmbedHosts {
         &self.site.embed_hosts
     }

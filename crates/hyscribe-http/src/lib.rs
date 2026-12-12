@@ -164,6 +164,8 @@ pub struct Site {
     /// `AUTHOR_ARCHIVES`: author archives are served, as WordPress serves
     /// them; off, they answer 404 (docs/SECURITY_MODEL.md).
     author_archives: bool,
+    /// The pools of post IDs random content redirects choose from.
+    random_pools: random::Pools,
     /// `BEHIND_PROXY` with `TRUSTED_PROXIES`: the peers whose
     /// `X-Forwarded-For` names the client; none when not behind a
     /// proxy.
@@ -194,6 +196,8 @@ pub struct Site {
     feed_hosts: Arc<Vec<Vec<u8>>>,
     /// Where embeds may fetch from (`EMBED_ALLOWED_HOSTS`).
     embed_hosts: Arc<hyscribe_render::site::EmbedHosts>,
+    /// The embeds blocks fetched lately, kept in memory.
+    oembeds: Arc<hyscribe_render::site::OembedCache>,
     /// The mail transport (ADR 0016), off until [`Site::with_mail`].
     mailer: Arc<hyscribe_mail::Mailer>,
     /// The filters rendering runs, under WordPress's names: none attached
@@ -271,6 +275,7 @@ impl Site {
             urls: Vec::new(),
             public_users: true,
             author_archives: false,
+            random_pools: random::Pools::default(),
             proxies: None,
             time_limit: DEFAULT_TIME_LIMIT,
             constants: hyscribe_config::Constants::default(),
@@ -284,6 +289,7 @@ impl Site {
             fetch: None,
             feed_hosts: Arc::default(),
             embed_hosts: Arc::default(),
+            oembeds: Arc::default(),
             mailer: Arc::new(mail_off()),
             hooks: Arc::new(()),
             page_cache: None,
@@ -330,6 +336,7 @@ impl Site {
             urls: self.urls.clone(),
             public_users: self.public_users,
             author_archives: self.author_archives,
+            random_pools: self.random_pools.clone(),
             proxies: self.proxies.clone(),
             time_limit: self.time_limit,
             constants: self.constants,
@@ -343,6 +350,7 @@ impl Site {
             fetch: self.fetch.clone(),
             feed_hosts: Arc::clone(&self.feed_hosts),
             embed_hosts: Arc::clone(&self.embed_hosts),
+            oembeds: Arc::clone(&self.oembeds),
             mailer: Arc::clone(&self.mailer),
             hooks: Arc::clone(&self.hooks),
             page_cache: self.page_cache.clone(),
@@ -638,16 +646,22 @@ impl Site {
         let added = running.map(|running| rewrite::added(&running.request.rules()));
         let added = added.unwrap_or_default();
         let base = hyscribe_render::rewrite_rules::random_base(self.raw_option("wp_random_base"));
+        let types = running.map(|running| random::rule_types(running.request.post_types()));
+        let types = types.unwrap_or_default();
+        // `get_option()` runs `_wp_filter_taxonomy_base()` on both bases.
+        let taxonomy = |name| hyscribe_render::rewrite_rules::taxonomy_base(self.raw_option(name));
+        let (category_base, tag_base) = (taxonomy("category_base"), taxonomy("tag_base"));
         let build = || {
             let enabled = random_enabled();
             self.compiled.rewriter(&rewrite::Settings {
                 structure: &self.option("permalink_structure"),
-                category_base: &self.option("category_base"),
-                tag_base: &self.option("tag_base"),
+                category_base: &category_base,
+                tag_base: &tag_base,
                 page_on_front: &self.option("page_on_front"),
                 home_path: home_path(&self.home),
                 added: &added,
                 random_base: enabled.then_some(base.as_str()),
+                random_types: &types,
             })
         };
         // The extensions' filters on the random rules run in the request's scope.
@@ -2450,14 +2464,21 @@ async fn route(
         if let Some(location) = date_redirect(site, raw_query, query) {
             return Ok(Outcome::Redirect(location));
         }
-        return Ok(
-            match redirect_to(site, target, raw_query, error_404(site, false)).await? {
-                Outcome::Redirect(location) if location == current => {
-                    Outcome::Page(Box::new(error_404(site, false)))
-                }
-                outcome => outcome,
-            },
-        );
+        let outcome = match redirect_to(site, target, raw_query, error_404(site, false)).await? {
+            Outcome::Redirect(location) if location == current => {
+                Outcome::Page(Box::new(error_404(site, false)))
+            }
+            outcome => outcome,
+        };
+        // `get_search_query()` reads `s` on the 404 page too.
+        return Ok(match outcome {
+            Outcome::Page(mut page) => {
+                page.request.search_query =
+                    shown_search(query).map_or_else(Vec::new, String::into_bytes);
+                Outcome::Page(page)
+            }
+            outcome => outcome,
+        });
     }
     // `attachment_id`, or `subpost_id` over it, is get_posts()'s `p`: a post
     // or page redirects to its link; attachment pages are not served yet.

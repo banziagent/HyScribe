@@ -387,4 +387,4 @@ fn overlay(theme: &crate::theme::Theme, has_theme_json: bool) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
