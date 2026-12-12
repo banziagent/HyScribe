@@ -430,7 +430,7 @@ fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
     // links followed; a `base` still to be made has nothing to lead out.
     let inside = |deepest: &Path| {
         let canonical = (deepest.canonicalize(), base.canonicalize());
-        matches!(canonical, (Ok(deepest), Ok(base)) if deepest.starts_with(base))
+        matches!(canonical, (Ok(deepest), Ok(base)) if deepest.starts_with(&base))
     };
     if base.is_dir() && !folder.ancestors().nth(made.len()).is_some_and(inside) {
         return None;
