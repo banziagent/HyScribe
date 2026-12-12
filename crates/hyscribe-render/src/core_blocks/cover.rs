@@ -30,10 +30,7 @@ pub(super) fn cover(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     if text("backgroundType").as_deref() == Some(b"embed-video") {
         // An empty or `0` URL is no embed to PHP; neither names a host, so
         // the fetch refuses it as well.
-        let url = attribute("url").and_then(|url| match url {
-            Value::String(url) => Some(url),
-            _ => None,
-        });
+        let url = attribute("url").and_then(Value::as_bytes);
         return match url {
             Some(url) => embed_background(context, content, url),
             None => content.to_vec(),

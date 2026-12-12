@@ -87,3 +87,20 @@ fn an_entry_as_old_as_the_ttl_has_expired() {
     cache.put("new".into(), None, start + TTL);
     assert_eq!(cache.len(), 1);
 }
+
+#[test]
+fn a_panic_while_the_cache_was_held_leaves_it_usable() {
+    let cache = std::sync::Arc::new(OembedCache::default());
+    let start = Instant::now();
+    cache.put("a".into(), None, start);
+    let held = std::sync::Arc::clone(&cache);
+    let panicked = std::thread::spawn(move || {
+        let _guard = held.entries();
+        panic!("while held");
+    })
+    .join();
+    assert!(panicked.is_err());
+    assert_eq!(cache.get("a", start), Some(None));
+    cache.put("b".into(), None, start);
+    assert_eq!(cache.len(), 2);
+}

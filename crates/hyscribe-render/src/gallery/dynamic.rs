@@ -27,10 +27,10 @@ impl Renderer<'_> {
         &mut self,
         block: &Block,
         attributes: &Value,
+        source: &Value,
         flex: bool,
         caption: &[u8],
     ) -> Option<Vec<u8>> {
-        let source = attributes.get_str("dynamicContent")?;
         let ids = self.dynamic_source(source);
         if ids.is_empty() {
             return None;
@@ -114,14 +114,15 @@ impl Renderer<'_> {
     /// attachment, empty when it has no image.
     fn dynamic_image(&mut self, id: u64, attributes: &Value) -> Vec<u8> {
         let site = self.context.site;
-        let text = |name: &str, default: &str| {
+        // The attributes are prepared: the size and ratio have their defaults.
+        let text = |name: &str| {
             attributes
                 .get_str(name)
-                .filter(|value| **value != Value::Null)
-                .map_or_else(|| default.as_bytes().to_vec(), Value::to_php_string)
+                .map(Value::to_php_string)
+                .unwrap_or_default()
         };
-        let size = String::from_utf8_lossy(&text("sizeSlug", "large")).into_owned();
-        let ratio = text("aspectRatio", "auto");
+        let size = String::from_utf8_lossy(&text("sizeSlug")).into_owned();
+        let ratio = text("aspectRatio");
         let ratioed = !is_empty_string(&ratio) && ratio != b"auto";
         let mut attr = vec![("class", format!("wp-image-{id}").into_bytes())];
         if ratioed {

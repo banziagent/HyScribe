@@ -7,7 +7,7 @@
 //! it failed; the cache holds a bounded number and drops the oldest.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use hyscribe_phpser::md5;
@@ -33,17 +33,22 @@ impl OembedCache {
         md5(&[home, b"\0", url, format!("\0{width}x{height}").as_bytes()].concat())
     }
 
+    /// The entries; a panic while they were held leaves them as they were.
+    fn entries(&self) -> MutexGuard<'_, HashMap<String, Entry>> {
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// What `key` holds at `now`: the HTML or its failure, `None` for an
     /// embed that was not fetched lately.
     pub(crate) fn get(&self, key: &str, now: Instant) -> Option<Option<Vec<u8>>> {
-        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let entries = self.entries();
         let (at, html) = entries.get(key)?;
         (now.saturating_duration_since(*at) < TTL).then(|| html.clone())
     }
 
     /// Keeps `html` under `key` from `now`, making room first.
     pub(crate) fn put(&self, key: String, html: Option<Vec<u8>>, now: Instant) {
-        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries = self.entries();
         if entries.len() >= CAPACITY && !entries.contains_key(&key) {
             entries.retain(|_, (at, _)| now.saturating_duration_since(*at) < TTL);
         }
@@ -52,7 +57,8 @@ impl OembedCache {
                 .iter()
                 .min_by_key(|(_, (at, _))| *at)
                 .map(|(key, _)| key.clone());
-            if let Some(oldest) = oldest {
+            // At most one: a full cache has an oldest.
+            for oldest in oldest {
                 entries.remove(&oldest);
             }
         }
@@ -62,7 +68,7 @@ impl OembedCache {
     /// How many embeds are kept.
     #[cfg(test)]
     fn len(&self) -> usize {
-        self.entries.lock().map_or(0, |entries| entries.len())
+        self.entries().len()
     }
 }
 

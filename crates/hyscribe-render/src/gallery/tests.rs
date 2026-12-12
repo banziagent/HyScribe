@@ -311,7 +311,7 @@ fn dynamic_galleries_match_php() {
             .collect::<Vec<_>>()
             .join("\n")
     );
-    assert_eq!(golden.lines().count(), 182);
+    assert_eq!(golden.lines().count(), 190);
 }
 
 /// The shuffle moves the figures of images and nothing around them, and
@@ -383,5 +383,44 @@ fn a_random_gallery_is_shuffled() {
     assert_eq!(
         sorted_figures(&renders[0]).len(),
         sorted_figures(&renders[1]).len()
+    );
+}
+
+/// An attachment with no image file adds nothing to the gallery.
+#[test]
+fn an_attachment_without_an_image_is_left_out() {
+    struct NoImage(crate::fixture::Fake);
+    impl Site for NoImage {
+        fn option(&self, name: &str) -> Option<Vec<u8>> {
+            self.0.option(name)
+        }
+        fn home_url(&self) -> Vec<u8> {
+            self.0.home_url()
+        }
+        fn post(&self, id: u64) -> Option<hyscribe_model::Post> {
+            self.0.post(id)
+        }
+        fn post_terms(&self, post_id: u64, taxonomy: &str) -> Vec<hyscribe_model::Term> {
+            self.0.post_terms(post_id, taxonomy)
+        }
+        fn post_meta(&self, post_id: u64, key: &str) -> Option<Vec<u8>> {
+            self.0.post_meta(post_id, key)
+        }
+        fn query(&self, _: &hyscribe_model::PostQuery) -> Vec<hyscribe_model::Post> {
+            self.0.posts.clone()
+        }
+    }
+    let mut fake = crate::fixture::site(Vec::new());
+    fake.posts = vec![crate::fixture::attachment(7, "image/png", "")];
+    let site = NoImage(fake);
+    let theme = twentytwentyfive();
+    let request = Request {
+        post: Some(1),
+        ..Request::default()
+    };
+    let markup = br#"<!-- wp:gallery {"dynamicContent":{"source":"core/attached-media"}} --><figcaption>c</figcaption><!-- /wp:gallery -->"#;
+    let html = String::from_utf8(Renderer::new(&theme, &site, &request).render(markup)).unwrap();
+    assert!(
+        html.contains("wp-block-gallery") && html.contains("<figcaption") && !html.contains("<img")
     );
 }

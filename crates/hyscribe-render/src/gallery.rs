@@ -44,11 +44,12 @@ impl Renderer<'_> {
         // markup is at most the caption.
         let dynamic = attributes
             .get_str("dynamicContent")
-            .is_some_and(|source| !source.is_empty());
-        let content = if dynamic {
-            self.dynamic_gallery(&block, &attributes, is_flex(&attributes), &saved)
-        } else {
-            Some(saved)
+            .filter(|source| !source.is_empty());
+        let content = match dynamic {
+            Some(source) => {
+                self.dynamic_gallery(&block, &attributes, source, is_flex(&attributes), &saved)
+            }
+            None => Some(saved),
         };
         self.gallery = outer;
         // With no image there is nothing to show, not even a caption.

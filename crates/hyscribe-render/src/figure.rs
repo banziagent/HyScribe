@@ -73,7 +73,8 @@ impl Iterator for Figures<'_> {
                 continue;
             }
             // With no `>` left, no later opener has one either.
-            let end = after + self.text.get(after..)?.iter().position(|b| *b == b'>')?;
+            let rest = self.text.get(after..).unwrap_or_default();
+            let end = after + rest.iter().position(|b| *b == b'>')?;
             if !self.has_class(after, end) {
                 self.ruled_out = after..=end;
                 continue;
