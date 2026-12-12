@@ -19,3 +19,54 @@ fn view_config_answers_as_php() {
     );
     assert_eq!(not_served, 0);
 }
+
+fn view_list(content: &'static super::Content, kind: &str) -> (u16, String) {
+    let target = format!("/?rest_route=/wp/v2/view-config&kind=postType&name={kind}");
+    let served = super::get(content, "administrator", &target);
+    (
+        served.status,
+        String::from_utf8_lossy(&served.body).into_owned(),
+    )
+}
+
+/// A pattern category a user made is a view of the patterns, after the
+/// registered ones by label, and one that names a registered category takes
+/// that category's place with its own label.
+#[test]
+fn pattern_categories_of_users_are_views() {
+    let state = "INSERT INTO `wp_terms` VALUES (9701,'My banners','banner',0),(9702,'Zebras','zebras',0);\n\
+INSERT INTO `wp_term_taxonomy` VALUES (9701,9701,'wp_pattern_category','',0,0),(9702,9702,'wp_pattern_category','',0,0);\n";
+    let content = Box::leak(Box::new(super::content::default_install_with(state)));
+    let (status, text) = view_list(content, "wp_block");
+    assert_eq!(status, 200, "{text}");
+    assert!(
+        text.contains(r#"{"title":"My banners","slug":"banner"}"#),
+        "{text}"
+    );
+    assert!(!text.contains(r#""title":"Banners""#), "{text}");
+    assert!(
+        text.contains(r#"{"title":"Zebras","slug":"zebras"}"#),
+        "{text}"
+    );
+}
+
+/// The views of the templates: one for each author, those the site's own
+/// users made after the registered ones; a plugin's template is not ported.
+#[test]
+fn template_authors_are_views() {
+    let custom = include_str!("../../../../reference/rest/templates-custom.sql");
+    let state = custom.split("\n-- cleanup\n").next().unwrap();
+    let content = Box::leak(Box::new(super::content::default_install_with(state)));
+    let (status, text) = view_list(content, "wp_template");
+    assert_eq!(status, 200, "{text}");
+    assert!(
+        text.contains(r#""title":"Twenty Twenty-Five","slug":"Twenty Twenty-Five""#),
+        "{text}"
+    );
+    let authors = text.matches(r#""field":"author""#).count();
+    assert!(authors >= 2, "{text}");
+    let plugin =
+        format!("{state}\nINSERT INTO `wp_postmeta` VALUES (9999,712,'origin','plugin');\n");
+    let content = Box::leak(Box::new(super::content::default_install_with(&plugin)));
+    assert_eq!(view_list(content, "wp_template").0, 501);
+}

@@ -72,13 +72,13 @@ fn requested(input: &Value, all: &[&str], value: &dyn Fn(&str) -> Value) -> Valu
 }
 
 /// The permission callback of an ability, true without one.
-pub(super) fn permitted(context: &Context, name: &[u8], input: &Value) -> Result<bool, RestError> {
-    Ok(match name {
+pub(super) fn permitted(context: &Context, name: &[u8], input: &Value) -> bool {
+    match name {
         b"core/get-user-info" => context.user != 0,
         b"core/users-query" => users_permission(context, input),
-        b"core/content-query" => return content_permission(context, input),
+        b"core/content-query" => content_permission(context, input),
         _ => true,
-    })
+    }
 }
 
 /// The execute callback of an ability.
@@ -105,6 +105,7 @@ fn site_info(context: &Context, input: &Value) -> Value {
         "version",
     ];
     let option = |name: &str| text(context.option(name).unwrap_or_default());
+    // The input schema lets nothing but these names through.
     requested(input, &FIELDS, &|name| match name {
         "name" => option("blogname"),
         "description" => option("blogdescription"),
@@ -113,8 +114,7 @@ fn site_info(context: &Context, input: &Value) -> Value {
         "admin_email" => option("admin_email"),
         "charset" => text("UTF-8"),
         "language" => text(site_locale(context).replace('_', "-")),
-        "version" => text(VERSION.trim()),
-        _ => Value::Null,
+        _ => text(VERSION.trim()),
     })
 }
 
@@ -139,6 +139,7 @@ fn user_info(context: &Context, input: &Value) -> Value {
         "user_url",
     ];
     let user = context.site.user(context.user).unwrap_or_default();
+    // The input schema lets nothing but these names through.
     let all = requested(input, &FIELDS, &|name| match name {
         "id" => int(context.user),
         "display_name" => text(user.display_name.clone()),
@@ -150,8 +151,7 @@ fn user_info(context: &Context, input: &Value) -> Value {
         "last_name" => text(user.last_name.clone()),
         "nickname" => meta_value(context, context.user, "nickname"),
         "description" => text(user.description.clone()),
-        "user_url" => text(user.url.clone()),
-        _ => Value::Null,
+        _ => text(user.url.clone()),
     });
     // `array_intersect_key( $all, array_flip( $requested_fields ) )` keeps
     // the order of `$all`.
@@ -196,19 +196,15 @@ fn settings(context: &Context, input: &Value) -> Value {
         if boolean && value == text("") {
             value = Value::Bool(false);
         }
-        if validate_value_from_schema(&value, &schema, "").is_err() {
+        // A value its schema rejects is left out, before sanitizing (which
+        // could make it pass) and after (which could make it fail).
+        let checked = validate_value_from_schema(&value, &schema, "")
+            .and_then(|()| sanitize_value_from_schema(&value, &schema, ""))
+            .and_then(|sanitized| {
+                validate_value_from_schema(&sanitized, &schema, "").map(|()| sanitized)
+            });
+        let Ok(sanitized) = checked else {
             continue;
-        }
-        let Ok(sanitized) = sanitize_value_from_schema(&value, &schema, "") else {
-            continue;
-        };
-        if validate_value_from_schema(&sanitized, &schema, "").is_err() {
-            continue;
-        }
-        let is_object = schema.get_str("type").and_then(Value::as_bytes) == Some(b"object");
-        let sanitized = match sanitized {
-            Value::Array(properties) if is_object => object_of(properties),
-            other => other,
         };
         result.push((Key::String(name), sanitized));
     }
@@ -216,13 +212,6 @@ fn settings(context: &Context, input: &Value) -> Value {
         object_of(Vec::new())
     } else {
         Value::Array(result)
-    }
-}
-
-pub(super) fn int_of(value: &Value) -> Option<i64> {
-    match value {
-        Value::Int(number) => Some(*number),
-        _ => None,
     }
 }
 
@@ -238,11 +227,6 @@ fn users_permission(context: &Context, input: &Value) -> bool {
             .is_some_and(|v| !v.is_empty())
     };
     !(filled("roles") || filled("usernames")) || context.can("list_users")
-}
-
-/// `invalid_filter_error()` of the users ability.
-fn invalid_filter(param: &str, message: &str) -> RestError {
-    invalid_filter_of("users_invalid_filter", param, message)
 }
 
 /// `invalid_filter_error()` of an ability, by its code.
@@ -276,7 +260,7 @@ fn users_query(context: &Context, input: &Value) -> Result<Value, RestError> {
     let where_ = member(input, "where").unwrap_or(&empty);
     let pagination = member(input, "pagination").unwrap_or(&empty);
     let page = member(pagination, "page")
-        .and_then(int_of)
+        .map(Value::to_int)
         .filter(|page| *page >= 1)
         .unwrap_or(1);
     let mut query = UserQuery {
@@ -285,74 +269,38 @@ fn users_query(context: &Context, input: &Value) -> Result<Value, RestError> {
         ..UserQuery::default()
     };
     let mut listed = false;
+    // The input schema has the lists unique, not empty, of identifiers of at
+    // least 1 and strings of at least one character, which the route has
+    // checked before this runs: the checks PHP repeats for transports that
+    // skip the schema have nothing left to refuse.
     if let Some(ids) = member(where_, "ids") {
-        let mut unique: Vec<u64> = Vec::new();
-        for id in entries(ids).iter().filter_map(|(_, id)| int_of(id)) {
-            match u64::try_from(id) {
-                Ok(id) if id >= 1 && !unique.contains(&id) => unique.push(id),
-                _ => {}
-            }
-        }
-        let ids = unique;
-        if ids.is_empty() {
-            return Err(invalid_filter(
-                "where[ids]",
-                "The ids filter must list one or more valid values.",
-            ));
-        }
-        query.include = ids;
+        query.include = entries(ids)
+            .iter()
+            .map(|(_, id)| id.to_int().unsigned_abs())
+            .collect();
         listed = true;
     }
     if let Some(slugs) = member(where_, "slugs") {
-        let slugs: Vec<Vec<u8>> = strings(Some(slugs))
-            .into_iter()
-            .filter(|slug| !slug.is_empty())
-            .collect();
-        if slugs.is_empty() {
-            return Err(invalid_filter(
-                "where[slugs]",
-                "The slugs filter must list one or more valid values.",
-            ));
-        }
-        query.nicenames = slugs;
+        query.nicenames = strings(Some(slugs));
         listed = true;
     }
     if let Some(names) = member(where_, "usernames") {
-        let names: Vec<Vec<u8>> = strings(Some(names))
-            .into_iter()
-            .filter(|name| !name.is_empty())
-            .collect();
-        if names.is_empty() {
-            return Err(invalid_filter(
-                "where[usernames]",
-                "The usernames filter must list one or more valid values.",
-            ));
-        }
-        query.logins = names;
+        query.logins = strings(Some(names));
         listed = true;
     }
     let default_per_page = if listed { MAX_PER_PAGE } else { 10 };
     let per_page = member(pagination, "per_page")
-        .and_then(int_of)
+        .map(Value::to_int)
         .filter(|per_page| *per_page >= 1)
         .unwrap_or(default_per_page)
         .min(MAX_PER_PAGE);
+    // The permission callback refused the role filter to a caller who cannot
+    // list users.
     if let Some(roles) = member(where_, "roles") {
-        let roles: Vec<String> = strings(Some(roles))
+        query.roles = strings(Some(roles))
             .into_iter()
             .map(|role| String::from_utf8_lossy(&role).into_owned())
             .collect();
-        if roles.is_empty() {
-            return Err(invalid_filter(
-                "where[roles]",
-                "The roles filter must list one or more role names.",
-            ));
-        }
-        if !context.can("list_users") {
-            let message = "Sorry, you are not allowed to filter users by role.";
-            return Err(context.forbidden("users_cannot_filter_by_role", message));
-        }
-        query.roles = roles;
     }
     let can_list = context.can("list_users");
     let viewable: Vec<String> = crate::types::shown_in_rest()
@@ -371,12 +319,10 @@ fn users_query(context: &Context, input: &Value) -> Result<Value, RestError> {
         Some(_) => Some(viewable.clone()),
         None => None,
     };
+    // The input schema names post types that are viewable, so none is left
+    // to filter out; were there none, the query matches no author.
     if requested_types.is_some() || !can_list {
-        let types = requested_types.unwrap_or_else(|| viewable.clone());
-        if types.is_empty() {
-            return Ok(users_output(Vec::new(), 0, 0));
-        }
-        query.published = Some(types);
+        query.published = Some(requested_types.unwrap_or_else(|| viewable.clone()));
     }
     let total = context.site.count_users(&query);
     let per_page_count = u64::try_from(per_page).unwrap_or(10);
@@ -412,9 +358,8 @@ fn format_user(context: &Context, user: &hyscribe_model::User, fields: &[Vec<u8>
     let wanted = |path: &str| included(path, fields);
     let mut data: Vec<(Key, Value)> = Vec::new();
     let mut put = |name: &str, value: Value| data.push((key(name), value));
-    if wanted("id") {
-        put("id", int(user.id));
-    }
+    // The `id` is always asked for.
+    put("id", int(user.id));
     if wanted("name") {
         put("name", text(user.display_name.clone()));
     }
@@ -489,38 +434,22 @@ fn format_user(context: &Context, user: &hyscribe_model::User, fields: &[Vec<u8>
 }
 
 /// `check_permission()` of `core/content-query`.
-fn content_permission(context: &Context, input: &Value) -> Result<bool, RestError> {
+fn content_permission(context: &Context, input: &Value) -> bool {
     if context.user == 0 {
-        return Ok(false);
+        return false;
     }
-    let Some(where_) = member(input, "where") else {
-        return Ok(true);
-    };
-    if !matches!(where_, Value::Array(_)) {
-        return Ok(true);
-    }
-    // The post types shown to abilities: `post` and `page`.
+    // The schema has `where` an object with a `type` of `post` or `page`.
+    let where_ = member(input, "where").unwrap_or(&Value::Null);
     let kind = member(where_, "type")
         .and_then(Value::as_bytes)
         .unwrap_or_default();
-    if !matches!(kind, b"post" | b"page") {
-        return Ok(false);
-    }
     let cap = crate::types::post_type(&String::from_utf8_lossy(kind))
         .and_then(|fields| fields.get_path(&["capabilities", "edit_posts"]))
         .and_then(Value::as_bytes)
         .map(|cap| String::from_utf8_lossy(cap).into_owned())
         .unwrap_or_default();
-    let statuses = strings(member(where_, "status").filter(|v| matches!(v, Value::Array(_))));
-    let statuses = if statuses.is_empty() {
-        match member(where_, "status").and_then(Value::as_bytes) {
-            Some(status) => vec![status.to_vec()],
-            None => Vec::new(),
-        }
-    } else {
-        statuses
-    };
-    Ok(statuses
+    let statuses = strings(member(where_, "status"));
+    statuses
         .iter()
-        .all(|status| matches!(status.as_slice(), b"publish" | b"private") || context.can(&cap)))
+        .all(|status| matches!(status.as_slice(), b"publish" | b"private") || context.can(&cap))
 }

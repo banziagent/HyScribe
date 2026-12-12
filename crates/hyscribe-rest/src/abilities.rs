@@ -17,7 +17,7 @@ use crate::fields::{
 };
 use crate::request::{Arg, Params, Sanitize, arg, typed};
 use crate::response::{Response, RestError, list, pages_linked};
-use crate::schema::{Refusal, sanitize_value_from_schema, validate_value_from_schema};
+use crate::schema::{Checked, Refusal, sanitize_value_from_schema, validate_value_from_schema};
 use crate::types::context_arg;
 use crate::{Context, Endpoint};
 
@@ -291,7 +291,7 @@ fn match_meta(meta: &Value, conditions: &[(Key, Value)]) -> bool {
             return false;
         };
         match wanted {
-            Value::Array(inner) => matches!(held, Value::Array(_)) && match_meta(held, inner),
+            Value::Array(inner) => match_meta(held, inner),
             wanted => held == wanted,
         }
     })
@@ -474,11 +474,17 @@ fn prepare_input(ability: &Value, input: Value) -> Result<Value, RestError> {
     if input == Value::Null {
         return Ok(input);
     }
-    let sanitized = sanitize_value_from_schema(&input, &schema, "input").map_err(reason)?;
-    if sanitized != input {
-        validate_value_from_schema(&sanitized, &schema, "input").map_err(reason)?;
+    sanitize_value_from_schema(&input, &schema, "input")
+        .and_then(|sanitized| revalidated(sanitized, &input, &schema))
+        .map_err(reason)
+}
+
+/// The sanitized input, validated again where sanitizing changed it.
+fn revalidated(sanitized: Value, input: &Value, schema: &Value) -> Checked<Value> {
+    if sanitized == *input {
+        return Ok(sanitized);
     }
-    Ok(sanitized)
+    validate_value_from_schema(&sanitized, schema, "input").map(|()| sanitized)
 }
 
 /// The `input` the request gives: the query's for a GET or DELETE, else the
@@ -534,7 +540,7 @@ fn run_permission(context: &Context, params: &Params) -> Result<(), RestError> {
     let found = found.ok_or_else(not_found)?;
     method_permission(&params.method, &field(&field(found, "meta"), "annotations"))?;
     let input = prepare_input(found, request_input(params))?;
-    if permitted(context, found, &input)? {
+    if permitted(context, found, &input) {
         Ok(())
     } else {
         let message = "Sorry, you are not allowed to execute this ability.";
@@ -544,9 +550,9 @@ fn run_permission(context: &Context, params: &Params) -> Result<(), RestError> {
 
 /// `WP_Ability::check_permissions()`: the required capabilities, then the
 /// ability's own permission callback.
-fn permitted(context: &Context, ability: &Value, input: &Value) -> Result<bool, RestError> {
+fn permitted(context: &Context, ability: &Value, input: &Value) -> bool {
     if !required(ability).iter().all(|cap| context.can(cap)) {
-        return Ok(false);
+        return false;
     }
     core::permitted(context, &field_text(ability, "name"), input)
 }
@@ -555,7 +561,7 @@ fn permitted(context: &Context, ability: &Value, input: &Value) -> Result<bool, 
 fn run(context: &Context, params: &Params) -> Result<Response, RestError> {
     let found = ability(context, &params.text("name")).ok_or_else(not_found)?;
     let input = prepare_input(found, request_input(params))?;
-    if !permitted(context, found, &input)? {
+    if !permitted(context, found, &input) {
         let message = format!(
             "Ability \"{}\" does not have necessary permission.",
             String::from_utf8_lossy(&field_text(found, "name"))
@@ -631,3 +637,6 @@ pub(crate) fn object_of(properties: Vec<(Key, Value)>) -> Value {
         properties,
     }
 }
+
+#[cfg(test)]
+mod tests;

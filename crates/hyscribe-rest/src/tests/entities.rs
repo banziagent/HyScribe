@@ -51,3 +51,14 @@ fn entity_modules_follow_the_user() {
         assert_eq!(modules(user), editor, "{user}");
     }
 }
+
+/// The actions of a classic theme's site are not ported.
+#[test]
+fn entity_actions_follow_the_theme() {
+    let classic = super::changed(&[
+        ("stylesheet", b"twentytwentyone"),
+        ("template", b"twentytwentyone"),
+    ]);
+    let target = "/?rest_route=/wp/v2/entity-actions&kind=postType&name=post";
+    assert_eq!(super::get(classic, "administrator", target).status, 501);
+}

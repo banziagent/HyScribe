@@ -58,9 +58,9 @@ pub(crate) fn endpoints(regex: &str) -> Option<Vec<Endpoint>> {
 pub(crate) fn capability(kind: &[u8], name: &[u8]) -> Option<String> {
     let name = String::from_utf8_lossy(name);
     let cap = |fields: Option<&Value>, key: &str| {
-        let fields = fields?;
-        let cap = fields.get_path(&["capabilities", key])?.as_bytes()?;
-        Some(String::from_utf8_lossy(cap).into_owned())
+        let cap = fields.and_then(|fields| fields.get_path(&["capabilities", key]));
+        cap.and_then(Value::as_bytes)
+            .map(|cap| String::from_utf8_lossy(cap).into_owned())
     };
     match kind {
         b"postType" => cap(crate::types::post_type(&name), "edit_posts"),
@@ -153,14 +153,13 @@ const FORMATS: [(&str, &str); 10] = [
 /// `standard`, by label.
 fn format_elements(context: &Context) -> Value {
     let declared = context.site.theme().post_formats();
-    let mut formats: Vec<(&str, &str)> = Vec::new();
-    for name in std::iter::once("standard").chain(declared.iter().copied()) {
-        let known = FORMATS.iter().find(|(format, _)| *format == name);
-        if let Some(known) = known.filter(|known| !formats.contains(known)) {
-            formats.push(*known);
-        }
-    }
+    // `standard` and the declared formats are all known, each once.
+    let names = std::iter::once("standard").chain(declared.iter().copied());
+    let mut formats: Vec<(&str, &str)> = names
+        .filter_map(|name| FORMATS.iter().find(|(format, _)| *format == name).copied())
+        .collect();
     formats.sort_by_key(|(_, label)| label.to_lowercase());
+    formats.dedup();
     let element =
         |(value, label): (&str, &str)| object([("value", text(value)), ("label", text(label))]);
     crate::response::list(formats.into_iter().map(element).collect())
@@ -244,15 +243,14 @@ fn actions(context: &Context, params: &Params) -> Result<Response, RestError> {
     let mut found = Vec::new();
     let mut modules = Modules::new();
     if kind == b"postType" {
+        // The permission check has the post type registered and shown in REST.
         let name = String::from_utf8_lossy(&name).into_owned();
-        if post_type_names().contains(&name) {
-            for (key, _) in core_actions(context, &name) {
-                let (module, id) = key.split_once('/').unwrap_or_default();
-                let definition = data().get_path(&["actions", module, id]);
-                let origin = object([("registeredBy", text("core"))]);
-                found.extend(definition.map(|definition| with_origin(definition, origin)));
-                add_to_module(&mut modules, module, id);
-            }
+        for (key, _) in core_actions(context, &name) {
+            let (module, id) = key.split_once('/').unwrap_or_default();
+            let definition = data().get_path(&["actions", module, id]);
+            let origin = object([("registeredBy", text("core"))]);
+            found.extend(definition.map(|definition| with_origin(definition, origin)));
+            add_to_module(&mut modules, module, id);
         }
     }
     let modules = modules
@@ -467,9 +465,7 @@ fn post_type_registry(context: &Context, name: &str) -> Registry {
             ];
             registry.unregister(Some(&drop));
             registry.register("wp_block", "wp_block", None);
-            if supports(name, "author") {
-                registry.update("author", "enableSorting", Value::Bool(false));
-            }
+            registry.update("author", "enableSorting", Value::Bool(false));
         }
         "attachment" => {
             registry.unregister(None);
@@ -511,10 +507,7 @@ fn fields(context: &Context, params: &Params) -> Result<Response, RestError> {
     let (kind, name) = (params.text("kind"), params.text("name"));
     let mut registry = Registry::default();
     if kind == b"postType" {
-        let name = String::from_utf8_lossy(&name).into_owned();
-        if post_type_names().contains(&name) {
-            registry = post_type_registry(context, &name);
-        }
+        registry = post_type_registry(context, &String::from_utf8_lossy(&name));
     } else if kind == b"root" && name == b"site" {
         registry.register("root_site", "root_site", None);
     }

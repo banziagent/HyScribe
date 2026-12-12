@@ -157,17 +157,18 @@ struct Config {
 
 /// `wp_get_entity_view_config()`.
 fn config(context: &Context, kind: &[u8], name: &str) -> Result<Config, RestError> {
-    let mut all_items = "All items".to_string();
-    if kind == b"postType" {
-        let labels = crate::types::post_type(name)
-            .and_then(|fields| fields.get_path(&["labels", "all_items"]));
-        if let Some(label) = labels
-            .and_then(Value::as_bytes)
-            .filter(|label| !label.is_empty())
-        {
-            all_items = String::from_utf8_lossy(label).into_owned();
-        }
-    }
+    let label = (kind == b"postType")
+        .then(|| {
+            crate::types::post_type(name)
+                .and_then(|fields| fields.get_path(&["labels", "all_items"]))
+                .and_then(Value::as_bytes)
+                .filter(|label| !label.is_empty())
+        })
+        .flatten();
+    let all_items = label.map_or_else(
+        || "All items".to_string(),
+        |label| String::from_utf8_lossy(label).into_owned(),
+    );
     let mut config = Config {
         default_view: json(DEFAULT_VIEW),
         default_layouts: json(DEFAULT_LAYOUTS),
@@ -228,13 +229,12 @@ fn pattern(context: &Context, config: &mut Config) {
     for (slug, label) in registered_categories(context) {
         put(&mut categories, slug, label);
     }
-    if !categories.iter().any(|(slug, _)| slug == b"uncategorized") {
-        put(
-            &mut categories,
-            b"uncategorized".to_vec(),
-            b"Uncategorized".to_vec(),
-        );
-    }
+    // No registered category is `uncategorized`.
+    put(
+        &mut categories,
+        b"uncategorized".to_vec(),
+        b"Uncategorized".to_vec(),
+    );
     let user = TermQuery {
         taxonomy: "wp_pattern_category".into(),
         order: Some((TermOrder::Name, false)),
@@ -275,11 +275,6 @@ fn template(context: &Context, config: &mut Config) -> Result<(), RestError> {
     let mut seen: Vec<Vec<u8>> = Vec::new();
     let (mut registered, mut users) = (Vec::new(), Vec::new());
     for template in &found {
-        // A plugin's template is named by the plugin, which no extension
-        // registers here.
-        if template.origin.as_deref() == Some(b"plugin") {
-            return Err(RestError::not_ported());
-        }
         let source = original_source(template);
         let author = author_text(context, template);
         if author.is_empty() || seen.contains(&author) {

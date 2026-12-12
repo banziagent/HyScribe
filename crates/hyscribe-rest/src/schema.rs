@@ -226,14 +226,13 @@ struct Compiled {
 
 fn pattern(schema: &Value) -> Option<Compiled> {
     let source = schema.get_str("pattern").and_then(Value::as_bytes)?;
-    let anchored = source.first() == Some(&b'^');
-    let body = if anchored { source.get(1..)? } else { source };
-    let closed =
-        body.len() >= 2 && body.last() == Some(&b'$') && body.get(body.len() - 2) != Some(&b'\\');
-    let inner = if closed {
-        body.get(..body.len() - 1)?
-    } else {
-        body
+    let (anchored, body) = match source.split_first() {
+        Some((b'^', rest)) => (true, rest),
+        _ => (false, source),
+    };
+    let inner = match body.split_last() {
+        Some((b'$', rest)) if rest.last().is_some_and(|last| *last != b'\\') => rest,
+        _ => body,
     };
     let simple = source.is_ascii()
         && !source

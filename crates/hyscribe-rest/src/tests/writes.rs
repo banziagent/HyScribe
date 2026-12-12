@@ -1850,6 +1850,91 @@ fn reactions_are_checked_and_pinned() {
     }
 }
 
+/// A reaction with no content, or content that is neither text nor has a
+/// `raw`, is no emoji of the curated ones.
+#[test]
+fn a_reaction_without_text_is_no_emoji() {
+    let site = noted();
+    for body in [
+        r#"{"type":"reaction","post":2,"parent":5001}"#,
+        r#"{"type":"reaction","post":2,"parent":5001,"content":{"rendered":"1f44d"}}"#,
+        r#"{"type":"reaction","post":2,"parent":5001,"content":5}"#,
+    ] {
+        let (plan, status, text) =
+            comes_to(&site, "administrator", "POST", "/wp/v2/comments", body);
+        assert_eq!((plan, status), (None, 400), "{body}: {text}");
+        assert!(
+            text.contains("rest_comment_invalid_reaction"),
+            "{body}: {text}"
+        );
+    }
+}
+
+/// A reaction to a reply is judged by the thread's first note: open, it is
+/// taken; resolved, it is refused; a reply whose first note is gone is the
+/// first of its own thread.
+#[test]
+fn a_reaction_to_a_reply_follows_its_thread() {
+    let me = super::role("administrator").1;
+    let site = Changed {
+        comments: vec![
+            added(5001, "note", 0, me, "0"),
+            added(5002, "note", 0, me, "1"),
+            added(5005, "note", 5001, me, "0"),
+            added(5008, "note", 5002, me, "0"),
+            added(5009, "note", 9999, me, "0"),
+        ],
+        ..changed(Vec::new(), Vec::new())
+    };
+    let react = |parent: u64| {
+        let body = format!(r#"{{"type":"reaction","post":2,"parent":{parent},"content":"1f44d"}}"#);
+        comes_to(&site, "administrator", "POST", "/wp/v2/comments", &body)
+    };
+    for open in [5005, 5009] {
+        assert!(
+            matches!(react(open), (Some(Write::Comment(_)), 201, _)),
+            "{open}"
+        );
+    }
+    let (plan, status, text) = react(5008);
+    assert_eq!((plan, status), (None, 400));
+    assert!(text.contains("resolved note"), "{text}");
+}
+
+/// A note's summary counts the reactions with a key of the curated emoji,
+/// leaves out the others and names the current user's latest.
+#[test]
+fn a_summary_counts_the_curated_emoji_only() {
+    let me = super::role("administrator").1;
+    let reaction = |id: u64, user: u64, key: &[u8]| {
+        let mut row = added(id, "reaction", 5001, user, "1");
+        row.comment.content = key.to_vec();
+        row
+    };
+    let site = Changed {
+        comments: vec![
+            added(5001, "note", 0, me, "0"),
+            reaction(5003, me, b"2764"),
+            reaction(5004, me + 1, b"2764"),
+            reaction(5006, me, b"not-an-emoji"),
+            reaction(5007, me, b"2764"),
+        ],
+        ..changed(Vec::new(), Vec::new())
+    };
+    let (_, status, text) = comes_to(
+        &site,
+        "administrator",
+        "GET",
+        "/wp/v2/comments/5001&context=edit",
+        "",
+    );
+    assert_eq!(status, 200, "{text}");
+    assert!(
+        text.contains(r#""reaction_summary":{"2764":{"count":3,"current_user_reaction":5007}}"#),
+        "{text}"
+    );
+}
+
 /// A note's reply is a note on the note's post (7.2).
 #[test]
 fn note_replies_need_a_note_on_the_same_post() {
@@ -2055,6 +2140,20 @@ fn attachments_name_their_edit_root() {
     }
     let missing = get(Some(b"99999"), edit);
     assert!(missing.contains(r#""edit_root":99999"#) && !missing.contains("edit-root"));
+    // A root of a type with no REST route links to the API's root.
+    let odd = Post {
+        id: 9150,
+        post_type: "unrouted".into(),
+        ..oracle("", &[]).post(1).unwrap()
+    };
+    let site = Changed {
+        oracle: media("administrator"),
+        meta: vec![(9131, "_wp_attachment_edit_root_id", b"9150")],
+        ..changed(Vec::new(), vec![odd])
+    };
+    let (_, status, text) = comes_to(&site, "administrator", "GET", edit, "");
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains("wp:edit-root"), "{text}");
     // Only an editor's view has it.
     let view = get(Some(b"9149"), "/wp/v2/media/9131");
     assert!(!view.contains("edit_root") && !view.contains("edit-root"));

@@ -39,7 +39,7 @@ const SITE: &str = "http://127.0.0.1:8081";
 /// The oracle over `content` and its fixture, under plain or pretty
 /// permalinks, with the public users endpoint and the Trash on or off, and
 /// with or without the salts `wp_hash()` signs with.
-struct Oracle {
+pub(crate) struct Oracle {
     content: &'static Content,
     fixture: site::Fixture,
     public_users: bool,
@@ -50,7 +50,7 @@ struct Oracle {
 }
 
 impl Oracle {
-    fn over(content: &'static Content, pretty: bool) -> Oracle {
+    pub(crate) fn over(content: &'static Content, pretty: bool) -> Oracle {
         Oracle {
             content,
             fixture: content.reads.map_or(

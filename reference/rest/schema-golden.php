@@ -95,6 +95,11 @@ $cases = array(
 	array( array( 'oneOf' => array( array( 'type' => 'integer' ) ), 'minimum' => 5 ), array( 3, 7 ) ),
 	array( array( 'type' => array( 'string', 'integer' ), 'oneOf' => array( array( 'type' => 'integer' ) ), 'maxLength' => 0 ), array( '5' ) ),
 	array( array( 'oneOf' => array( array( 'type' => 'object', 'properties' => array( 'x' => array( 'type' => 'integer' ) ), 'required' => array( 'x' ) ), array( 'type' => 'object', 'properties' => array( 'y' => array( 'type' => 'integer' ) ), 'required' => array( 'y' ) ) ) ), array( array( 'c' => 1 ) ) ),
+	// anyOf: an option without a type takes the schema's, and a schema without one the matching option's.
+	array( array( 'anyOf' => array( array( 'type' => 'integer' ), array( 'type' => 'string' ) ) ), array( 5, '5', 'x', true, null, array( 1 ) ) ),
+	array( array( 'type' => 'string', 'anyOf' => array( array( 'minLength' => 2 ), array( 'enum' => array( 'a' ) ) ) ), array( 'a', 'ab', 'b', '', 5 ) ),
+	array( array( 'anyOf' => array( array( 'type' => 'boolean', 'enum' => array( true ) ), array( 'type' => 'array', 'uniqueItems' => true, 'minItems' => 1, 'items' => array( 'type' => 'string', 'enum' => array( 'post', 'page' ) ) ) ) ), array( true, false, 'true', array( 'post' ), array( 'post', 'post' ), array( 'nope' ), array(), 'post' ) ),
+	array( array( 'anyOf' => array( array( 'type' => 'integer', 'minimum' => 5 ), array( 'type' => 'integer', 'maximum' => 1 ) ) ), array( 7, 0, 3, '9' ) ),
 );
 foreach ( $cases as list( $schema, $values ) ) {
 	foreach ( $values as $value ) {

@@ -11,7 +11,7 @@ use hyscribe_render::formatting::sanitize_title;
 use hyscribe_render::post::admin_title;
 use hyscribe_render::rest::Rendering;
 
-use super::core::{entries, included, int_of, invalid_filter_of, key, member, strings};
+use super::core::{entries, included, invalid_filter_of, key, member, strings};
 use crate::Context;
 use crate::posts::prepare::writes_or_unported;
 use crate::posts::{link, render_request};
@@ -112,7 +112,7 @@ pub(super) fn query(context: &Context, input: &Value) -> Result<Value, RestError
     let where_ = member(input, "where").unwrap_or(&empty);
     let pagination = member(input, "pagination").unwrap_or(&empty);
     let page = member(pagination, "page")
-        .and_then(int_of)
+        .map(Value::to_int)
         .filter(|page| *page >= 1)
         .unwrap_or(1);
     let post_type = String::from_utf8_lossy(
@@ -137,9 +137,7 @@ pub(super) fn query(context: &Context, input: &Value) -> Result<Value, RestError
         query.parents = vec![u64::try_from(parent.to_int()).unwrap_or(0)];
     }
     if let Some(author) = member(where_, "author") {
-        let mut wanted = member(author, "id")
-            .and_then(int_of)
-            .and_then(|id| u64::try_from(id).ok());
+        let mut wanted = member(author, "id").map(|id| id.to_int().unsigned_abs());
         if let Some(slug) = member(author, "slug") {
             let named = UserQuery {
                 nicenames: vec![slug.to_php_string()],
@@ -161,8 +159,10 @@ pub(super) fn query(context: &Context, input: &Value) -> Result<Value, RestError
     }
     let mut listed = false;
     if let Some(ids) = member(where_, "ids") {
-        let ids = entries(ids).iter().filter_map(|(_, id)| int_of(id));
-        query.include = Some(ids.filter_map(|id| u64::try_from(id).ok()).collect());
+        let ids = entries(ids)
+            .iter()
+            .map(|(_, id)| id.to_int().unsigned_abs());
+        query.include = Some(ids.collect());
         listed = true;
     }
     if let Some(slugs) = member(where_, "slugs") {
@@ -187,7 +187,7 @@ pub(super) fn query(context: &Context, input: &Value) -> Result<Value, RestError
         .map(|status| hyscribe_kses::sanitize_key(status))
         .collect();
     let per_page = member(pagination, "per_page")
-        .and_then(int_of)
+        .map(Value::to_int)
         .filter(|per_page| *per_page >= 1)
         .unwrap_or(if listed {
             MAX_PER_PAGE
@@ -389,9 +389,7 @@ fn format_post(
                 .map_or(Value::Null, |user| text(user.nicename.clone()));
             author.push((key("slug"), slug));
         }
-        if !author.is_empty() {
-            data.push((key("author"), Value::Array(author)));
-        }
+        data.push((key("author"), Value::Array(author)));
     }
     let hierarchical = crate::types::post_type(kind)
         .and_then(|fields| fields.get_str("hierarchical"))
