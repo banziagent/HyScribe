@@ -215,3 +215,64 @@ fn uploads_are_limited_to_the_configured_size() {
         );
     }
 }
+
+/// The pipeline script PHP printed for `screen` as the administrator, from
+/// `reference/isolation/golden.sh`.
+fn php_pipeline(screen: &str) -> String {
+    let golden = include_str!("../../../hyscribe-http/tests/golden/isolation-scripts.tsv");
+    let row = golden
+        .lines()
+        .find(|row| row.starts_with(&format!("{screen}\tadministrator\t")))
+        .unwrap();
+    let html = String::from_utf8(unhex(row.rsplit('\t').next().unwrap())).unwrap();
+    let (_, tail) = html
+        .split_once("<script id=\"media-upload-pipeline-js-before\">\n\n")
+        .unwrap();
+    tail.split_once("\n//# sourceURL=").unwrap().0.to_string()
+}
+
+fn isolated_browser(isolated: bool) -> Browser<'static> {
+    Browser {
+        user_agent: b"curl",
+        mobile_hint: None,
+        isolated,
+    }
+}
+
+/// The upload pipeline's settings script is PHP's, and the browser that is
+/// isolated gets it, and the frame's upload script, with the screens.
+#[test]
+fn isolated_screens_load_the_upload_pipeline() {
+    let site = Role("administrator");
+    assert_eq!(upload_pipeline_script(&site, false), php_pipeline("media-new.php"));
+    assert!(upload_pipeline_script(&site, true).ends_with("\"isBlockEditor\":true} );"));
+    let page = |path: &str, isolated| {
+        let canonical = format!("{SITE}{path}");
+        let request = crate::tests::request(&canonical, path, &isolated_browser(isolated));
+        let args = path.split_once('?').map_or("", |(_, query)| query);
+        let answer = if path.starts_with("/hs-admin/upload") {
+            upload(&site, &LibraryArgs::parse(args).unwrap(), &request).unwrap()
+        } else {
+            media_new(&site, &NewArgs::parse(args, None).unwrap(), &request)
+        };
+        let Answer::Page(page) = answer else { panic!("{path}") };
+        page
+    };
+    for path in ["/hs-admin/media-new", "/hs-admin/upload?mode=grid"] {
+        let on = page(path, true);
+        let off = page(path, false);
+        assert!(on.contains("media-upload-pipeline-js-before"), "{path}");
+        assert!(on.contains("_wpMediaUploadPipelineSettings"), "{path}");
+        assert!(!off.contains("_wpMediaUploadPipelineSettings"), "{path}");
+    }
+    assert!(page("/hs-admin/upload?mode=grid", true).contains("media-frame-upload-js"));
+    assert!(page("/hs-admin/media-new", true).contains("media-new-upload-js"));
+    assert!(!page("/hs-admin/media-new", false).contains("media-new-upload-js"));
+    let frame = |isolated| with_frame_upload(&isolated_browser(isolated), &["a", "media-editor", "b"]);
+    assert_eq!(frame(true), ["a", "media-editor", "media-frame-upload", "b"]);
+    assert_eq!(frame(false), ["a", "media-editor", "b"]);
+    assert_eq!(
+        with_frame_upload(&isolated_browser(true), &["a", "b"]),
+        ["a", "b"]
+    );
+}

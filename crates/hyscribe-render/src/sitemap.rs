@@ -65,3 +65,6 @@ fn text(value: &[u8]) -> Vec<u8> {
         .replace('>', "&gt;")
         .into_bytes()
 }
+
+#[cfg(test)]
+mod tests;
