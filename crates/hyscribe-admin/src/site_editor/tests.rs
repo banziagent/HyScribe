@@ -252,7 +252,7 @@ fn the_pages_are_php_s() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(cases.len(), 15);
+    assert_eq!(cases.len(), 18);
 }
 
 /// The settings `site-editor.php` adds are PHP's, in its order.

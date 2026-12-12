@@ -266,7 +266,7 @@ async fn the_block_editor_s_page_is_served() {
         // The new page's ID is the scratch database's.
         let php: Vec<String> = php_paths(case)
             .into_iter()
-            .map(|p| p.replace("/pages/11", "/pages/4"))
+            .map(|p| p.replace("/pages/10", "/pages/4"))
             .collect();
         assert_eq!(ours, php, "{path}");
     }
