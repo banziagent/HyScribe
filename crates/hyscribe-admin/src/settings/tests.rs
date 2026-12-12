@@ -6,6 +6,7 @@ use hyscribe_phpser::remove_query_arg;
 use hyscribe_render::date::format_unix;
 
 use super::*;
+use crate::page::REMOVABLE;
 use crate::admin_bar::Browser;
 use crate::tests::{BROWSER, Role, SITE, first_difference, request};
 
@@ -50,7 +51,7 @@ fn pages_are_php_s() {
             isolated: false,
         };
         // `wp_admin_canonical_url()` rebuilds the query.
-        let canonical = remove_query_arg(&[b"updated"], format!("{SITE}{path}").as_bytes());
+        let canonical = remove_query_arg(&REMOVABLE, format!("{SITE}{path}").as_bytes());
         let canonical = text(&canonical);
         let request = request(&canonical, &path, &browser);
         let screen = match f[2] {
@@ -239,10 +240,7 @@ fn pages_after_saves_are_php_s() {
         };
         let role: &'static str = Box::leak(format!("{variant}:administrator").into_boxed_str());
         let path = format!("/hs-admin/options-{screen}{query}");
-        let canonical = remove_query_arg(
-            &[b"updated", b"settings-updated"],
-            format!("{SITE}{path}").as_bytes(),
-        );
+        let canonical = remove_query_arg(&REMOVABLE, format!("{SITE}{path}").as_bytes());
         let canonical = text(&canonical);
         let request = request(&canonical, &path, &BROWSER);
         let site = Role(role);
