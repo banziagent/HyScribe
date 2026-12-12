@@ -428,11 +428,11 @@ fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
         .collect();
     // The deepest folder there already is must lie inside `base` itself,
     // links followed; a `base` still to be made has nothing to lead out.
-    if let (Some(deepest), Ok(inside)) = (folder.ancestors().nth(made.len()), base.canonicalize())
-        && !deepest
-            .canonicalize()
-            .is_ok_and(|deepest| deepest.starts_with(&inside))
-    {
+    let inside = |deepest: &Path| {
+        let canonical = (deepest.canonicalize(), base.canonicalize());
+        matches!(canonical, (Ok(deepest), Ok(base)) if deepest.starts_with(base))
+    };
+    if base.is_dir() && !folder.ancestors().nth(made.len()).is_some_and(inside) {
         return None;
     }
     let mode = make(&folder, &made).ok()?;
