@@ -114,13 +114,17 @@ async fn single_posts_and_pages() {
         title(&reply.body),
         "Hello world! &#8211; HyScribe Default Install"
     );
-    assert!(reply
-        .body
-        .contains("<h1 class=\"wp-block-post-title\">Hello world!</h1>"));
+    assert!(
+        reply
+            .body
+            .contains("<h1 class=\"wp-block-post-title\">Hello world!</h1>")
+    );
     // The fixture's one comment, threaded at the top level.
-    assert!(reply
-        .body
-        .contains("<li id=\"comment-1\" class=\"comment even thread-even depth-1\">"));
+    assert!(
+        reply
+            .body
+            .contains("<li id=\"comment-1\" class=\"comment even thread-even depth-1\">")
+    );
     // The author's display name, read from the users table.
     assert!(reply.body.contains(
         "<a href=\"http://127.0.0.1:8080/?author=1\" target=\"_self\" class=\"wp-block-post-author-name__link\">admin</a>"
@@ -130,9 +134,11 @@ async fn single_posts_and_pages() {
             .body
             .contains("<a href=\"http://127.0.0.1:8080\" target=\"_self\" rel=\"home\">HyScribe Default Install</a>")
     );
-    assert!(reply
-        .body
-        .contains("<body class=\"wp-singular post-template-default single single-post postid-1"));
+    assert!(
+        reply.body.contains(
+            "<body class=\"wp-singular post-template-default single single-post postid-1"
+        )
+    );
 
     let reply = request(&site, "GET", "/?page_id=2").await;
     assert_eq!(reply.status, StatusCode::OK);
@@ -143,9 +149,11 @@ async fn single_posts_and_pages() {
     assert!(reply.body.contains(
         "<blockquote class=\"wp-block-quote is-layout-flow wp-block-quote-is-layout-flow\">"
     ));
-    assert!(reply
-        .body
-        .contains("<body class=\"wp-singular page-template-default page page-id-2 "));
+    assert!(
+        reply
+            .body
+            .contains("<body class=\"wp-singular page-template-default page page-id-2 ")
+    );
 
     // Like (int) in PHP, leading digits count.
     assert_eq!(
@@ -205,13 +213,17 @@ async fn configured_addresses_replace_their_options() {
         "{}",
         reply.body
     );
-    assert!(reply
-        .body
-        .contains("Leave a Reply to <a href=\"#comment-1\">"));
+    assert!(
+        reply
+            .body
+            .contains("Leave a Reply to <a href=\"#comment-1\">")
+    );
     // The cancel link is the request URI without the reply.
-    assert!(reply
-        .body
-        .contains("id=\"cancel-comment-reply-link\" href=\"/?p=1#respond\">"));
+    assert!(
+        reply
+            .body
+            .contains("id=\"cancel-comment-reply-link\" href=\"/?p=1#respond\">")
+    );
 }
 
 #[tokio::test]
@@ -305,9 +317,11 @@ async fn database_errors_show_no_details() {
             (served.status, served.body),
             (reply.status, reply.body.clone())
         );
-        assert!(reply
-            .body
-            .contains("Error establishing a database connection"));
+        assert!(
+            reply
+                .body
+                .contains("Error establishing a database connection")
+        );
         assert!(!reply.body.contains("missing_"));
     }
     // Sitemaps come after the page's own queries, so their failures show
@@ -330,9 +344,11 @@ async fn database_errors_show_no_details() {
     let reply = trackback::respond(&site, 1, StatusCode::OK, &Value::Array(Vec::new())).await;
     assert_eq!(reply.status(), StatusCode::INTERNAL_SERVER_ERROR);
     let uri = Uri::from_static("/wp-trackback.php");
-    assert!(trackback::outcome(&site, &uri, &HashMap::new())
-        .await
-        .is_err());
+    assert!(
+        trackback::outcome(&site, &uri, &HashMap::new())
+            .await
+            .is_err()
+    );
     // With author archives on, the author archive's own queries fail first.
     let site = Arc::new(Arc::into_inner(site).unwrap().with_author_archives(true));
     for uri in ["/?author=1", "/?author_name=admin"] {
@@ -1091,32 +1107,44 @@ async fn a_render_that_panics_is_a_server_error() {
 async fn templates_follow_the_hierarchy() {
     let site = fixture_site(None).await;
     // The single template shows the post date; the page template does not.
-    assert!(request(&site, "GET", "/?p=1")
-        .await
-        .body
-        .contains("wp-block-post-date"));
-    assert!(!request(&site, "GET", "/?page_id=2")
-        .await
-        .body
-        .contains("wp-block-post-date"));
+    assert!(
+        request(&site, "GET", "/?p=1")
+            .await
+            .body
+            .contains("wp-block-post-date")
+    );
+    assert!(
+        !request(&site, "GET", "/?page_id=2")
+            .await
+            .body
+            .contains("wp-block-post-date")
+    );
     let search = request(&site, "GET", "/?s=hello").await;
-    assert!(search
-        .body
-        .contains("<body class=\"search search-results wp-embed-responsive"));
-    assert!(search
-        .body
-        .contains("Search results for: &#8220;hello&#8221;"));
+    assert!(
+        search
+            .body
+            .contains("<body class=\"search search-results wp-embed-responsive")
+    );
+    assert!(
+        search
+            .body
+            .contains("Search results for: &#8220;hello&#8221;")
+    );
     let category = request(&site, "GET", "/?cat=1").await;
-    assert!(category
-        .body
-        .contains("Category: <span>Uncategorized</span>"));
+    assert!(
+        category
+            .body
+            .contains("Category: <span>Uncategorized</span>")
+    );
     // Post classes come from the post's terms.
     assert!(category.body.contains("hentry category-uncategorized"));
     // A category with a date is both archives, as PHP's body_class() says.
     let dated = request(&site, "GET", "/?cat=1&m=2026").await;
-    assert!(dated
-        .body
-        .contains("<body class=\"archive date category category-uncategorized "));
+    assert!(
+        dated
+            .body
+            .contains("<body class=\"archive date category category-uncategorized ")
+    );
     assert!(!category.body.contains("<body class=\"archive date"));
     let missing = request(&site, "GET", "/?p=999").await;
     assert!(missing.body.contains("<body class=\"error404 "));
@@ -1353,9 +1381,11 @@ async fn reads_come_from_the_database_once() {
 async fn list_filters_narrow_the_query() {
     let site = fixture_site(None).await;
     let nothing = request(&site, "GET", "/?s=nothingmatches").await;
-    assert!(nothing
-        .body
-        .contains("<body class=\"search search-no-results "));
+    assert!(
+        nothing
+            .body
+            .contains("<body class=\"search search-no-results ")
+    );
     // The one post is from October 27, 2026.
     assert_eq!(
         request(&site, "GET", "/?m=202601").await.status,
@@ -2499,12 +2529,16 @@ async fn search_feeds_are_not_sorted_by_relevance() {
         post_query(&site, &query, false, vec![], false).order,
         [(OrderBy::Relevance, false), (OrderBy::Date, false)]
     );
-    assert!(post_query(&site, &query, true, vec![], false)
-        .order
-        .is_empty());
-    assert!(post_query(&site, &HashMap::new(), false, vec![], false)
-        .order
-        .is_empty());
+    assert!(
+        post_query(&site, &query, true, vec![], false)
+            .order
+            .is_empty()
+    );
+    assert!(
+        post_query(&site, &HashMap::new(), false, vec![], false)
+            .order
+            .is_empty()
+    );
 }
 
 /// parse_search() runs only for a search with something in it, so an
@@ -2518,9 +2552,11 @@ async fn an_empty_sentence_search_has_no_terms() {
             ("sentence".to_string(), "1".to_string()),
         ])
     };
-    assert!(post_query(&site, &query(""), false, vec![], false)
-        .search
-        .is_empty());
+    assert!(
+        post_query(&site, &query(""), false, vec![], false)
+            .search
+            .is_empty()
+    );
     assert_eq!(
         post_query(&site, &query("a\r\nb"), false, vec![], false).search,
         ["ab"]
@@ -2963,10 +2999,12 @@ async fn pretty_permalinks_route_requests() {
         StatusCode::NOT_FOUND
     );
     let feed = request(&site, "GET", "/feed/").await;
-    assert!(feed.headers["content-type"]
-        .to_str()
-        .unwrap()
-        .starts_with("application/rss+xml"));
+    assert!(
+        feed.headers["content-type"]
+            .to_str()
+            .unwrap()
+            .starts_with("application/rss+xml")
+    );
     let robots = request(&site, "GET", "/robots.txt").await;
     assert_eq!(robots.headers["content-type"], "text/plain; charset=utf-8");
     let sitemap = request(&site, "GET", "/wp-sitemap.xml").await;
@@ -3147,7 +3185,7 @@ impl hyscribe_model::hooks::Dispatch for RandomOff {
 /// the bases and settings of its setups.
 #[tokio::test]
 async fn random_content_matches_php() {
-    use hyscribe_model::hooks::{scoped, within, Dispatch};
+    use hyscribe_model::hooks::{Dispatch, scoped, within};
     let golden = include_str!("../tests/golden/random.tsv");
     let off: Arc<dyn Dispatch> = Arc::new(RandomOff);
     let mut failures = Vec::new();
@@ -3231,11 +3269,7 @@ async fn a_404_page_keeps_the_search_it_was_asked_with() {
     assert_eq!(page.status, StatusCode::NOT_FOUND);
     assert!(page.body.contains(r#"value="hello""#));
     let page = request(&site, "GET", "/random/?s=%22%3Cb%3E").await;
-    assert!(
-        page.body.contains("value=\"&quot;&lt;b&gt;\""),
-        "{}",
-        page.body.len()
-    );
+    assert!(page.body.contains("value=\"&quot;&lt;b&gt;\""));
     let page = request(&site, "GET", "/random/").await;
     assert!(page.body.contains(r#"value="""#));
 }
@@ -3279,10 +3313,12 @@ async fn random_redirects_stay_on_the_site() {
     assert_eq!(reply.headers["location"], format!("{home}/hello-world/"));
     assert_eq!(reply.headers["x-robots-tag"], "noindex, follow");
     assert_eq!(reply.headers["x-redirect-by"], "WordPress");
-    assert!(reply.headers["cache-control"]
-        .to_str()
-        .unwrap()
-        .contains("no-store"));
+    assert!(
+        reply.headers["cache-control"]
+            .to_str()
+            .unwrap()
+            .contains("no-store")
+    );
     // Only reads redirect: a POST is no random content request.
     let posted = request(&site, "POST", "/random/").await;
     assert_ne!(posted.status, StatusCode::FOUND);
@@ -3305,10 +3341,12 @@ async fn random_choices_fall_back_to_reading_all_posts() {
         include: Some(vec![9_999_999]),
         ..query()
     };
-    assert!(crate::random::choose(&site.db, none, 3)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        crate::random::choose(&site.db, none, 3)
+            .await
+            .unwrap()
+            .is_none()
+    );
     // Few more IDs than the sample holds: a draw met again is made anew.
     let mut close = crate::random::sample_ids(51).unwrap();
     close.sort_unstable();
@@ -3685,9 +3723,11 @@ async fn a_page_view_writes_the_classic_menu_fallback() {
     for visit in 0..2 {
         let reply = request(&site, "GET", "/").await;
         assert_eq!(reply.status, StatusCode::OK);
-        assert!(reply
-            .body
-            .contains("<span class=\"wp-block-navigation-item__label\">twitter.com</span>"));
+        assert!(
+            reply
+                .body
+                .contains("<span class=\"wp-block-navigation-item__label\">twitter.com</span>")
+        );
         let written: Vec<String> = sqlx::query_scalar(posts)
             .fetch_all(&mut conn)
             .await
@@ -3916,19 +3956,23 @@ async fn folder_site_serves_its_own_files() {
     let script = "/blog/wp-includes/js/jquery/jquery.min.js";
     let reply = get(script).await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert!(reply.headers["content-type"]
-        .to_str()
-        .unwrap()
-        .contains("javascript"));
+    assert!(
+        reply.headers["content-type"]
+            .to_str()
+            .unwrap()
+            .contains("javascript")
+    );
     // 7.2 concatenates nothing: the loader is Gone, under the folder too.
     let styles = get("/blog/hs-admin/load-styles?c=0&load[]=dashicons").await;
     assert_eq!(styles.status, StatusCode::GONE);
     let admin = get("/blog/hs-admin/").await;
     assert_eq!(admin.status, StatusCode::FOUND);
-    assert!(admin.headers["location"]
-        .to_str()
-        .unwrap()
-        .starts_with(&format!("{home}/hs-login")));
+    assert!(
+        admin.headers["location"]
+            .to_str()
+            .unwrap()
+            .starts_with(&format!("{home}/hs-login"))
+    );
     let redirect = get("/blog/wp-login.php?x=1").await;
     assert_eq!(redirect.status, StatusCode::TEMPORARY_REDIRECT);
     assert_eq!(redirect.headers["location"], format!("{home}/hs-login?x=1"));
@@ -4096,7 +4140,7 @@ async fn author_pages_match_php() {
 #[tokio::test(flavor = "multi_thread")]
 async fn term_template_matches_php() {
     use hyscribe_render::site::{Archive, Site as _, Taxonomy};
-    use hyscribe_render::term_template::{get_terms, TermArgs};
+    use hyscribe_render::term_template::{TermArgs, get_terms};
     use sha2::{Digest, Sha256};
     let mut config = fixture_config();
     config.name = "wordpress_ttd".into();
@@ -4238,9 +4282,11 @@ async fn each_request_reads_the_options_as_they_are_now() {
     assert!(title(&home.body).starts_with("Renamed"), "{}", home.body);
     let pretty = answer(app, "GET", "/hello-world/").await;
     assert_eq!(title(&pretty.body), "Hello world! &#8211; Renamed");
-    assert!(pretty
-        .body
-        .contains("href=\"http://moved.test/hello-world/\""));
+    assert!(
+        pretty
+            .body
+            .contains("href=\"http://moved.test/hello-world/\"")
+    );
 }
 
 /// The rules are compiled again only for other permalink options.
