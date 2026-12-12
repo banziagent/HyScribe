@@ -69,14 +69,9 @@ fn content_queries_answer_as_php() {
     assert_eq!(not_served, 0);
 }
 
-use hyscribe_phpser::{json_decode, parse_str};
+use hyscribe_phpser::parse_str;
 
 use super::{Content, Oracle, Request, Served, content, serve};
-use crate::{Context, Value};
-
-fn json(text: &str) -> Value {
-    json_decode(text.as_bytes()).unwrap()
-}
 
 fn body(served: &Served) -> String {
     String::from_utf8_lossy(&served.body).into_owned()
