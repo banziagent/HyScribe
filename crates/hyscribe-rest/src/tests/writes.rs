@@ -2061,6 +2061,37 @@ fn the_privacy_page_is_set_by_those_who_manage_privacy() {
     assert_eq!(plan(&["manage_privacy_options"]), ["blogname"]);
 }
 
+/// A setting reset to null is refused where its stored value is invalid,
+/// and the answer to a write holds the values the write cached.
+#[test]
+fn settings_reset_to_null_and_cached_answers() {
+    let body = r#"{"posts_per_page":null}"#;
+    let asked = Asked::new("administrator", "POST", "/wp/v2/settings", body);
+    let broken = changed(vec![("posts_per_page", b"many")], Vec::new());
+    let (_, served) = on(&broken, &asked, Outcome::Written(1));
+    assert_eq!(served.status, 500);
+    assert!(
+        String::from_utf8_lossy(&served.body).contains("rest_invalid_stored_value"),
+        "{}",
+        String::from_utf8_lossy(&served.body)
+    );
+    let fine = changed(Vec::new(), Vec::new());
+    let (_, served) = on(&fine, &asked, Outcome::Written(1));
+    assert_eq!(served.status, 200);
+    let cached = Outcome::Cached(vec![(
+        "blogname".to_string(),
+        Value::String(b"Cached".to_vec()),
+    )]);
+    let asked = Asked::new(
+        "administrator",
+        "POST",
+        "/wp/v2/settings",
+        r#"{"title":"x"}"#,
+    );
+    let (_, served) = on(&fine, &asked, cached);
+    assert!(String::from_utf8_lossy(&served.body).contains(r#""title":"Cached""#));
+}
+
 /// The page actions of the edit context (7.2): the trash for a user who
 /// may delete, the front page ones for a published page that neither is.
 #[test]
