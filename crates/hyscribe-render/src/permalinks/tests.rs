@@ -577,3 +577,23 @@ fn attachment_links() {
     assert!(link("/%postname%/", "a", Some("http://h/?p=1"), false).is_none());
     assert!(link("", "a", parent, false).is_none());
 }
+
+/// `get_option()` answers the taxonomy bases without the slashes at their
+/// ends or a leading `/index.php/`, so they do in the terms' permastructs.
+#[test]
+fn the_taxonomy_bases_are_filtered_as_get_option_answers() {
+    let links = Permalinks::new("/%postname%/", "/sections/", "/index.php/labels");
+    assert_eq!(
+        links.term_structure("category").as_deref(),
+        Some("sections/%category%")
+    );
+    assert_eq!(links.category_slug(), "sections");
+    assert_eq!(links.tag_slug(), "labels");
+    // Slashes alone are no base.
+    let links = Permalinks::new("/%postname%/", "/", "");
+    assert_eq!(
+        links.term_structure("category").as_deref(),
+        Some("/category/%category%")
+    );
+    assert_eq!(links.category_slug(), "category");
+}

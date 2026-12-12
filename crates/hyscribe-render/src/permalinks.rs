@@ -50,8 +50,8 @@ impl Permalinks {
     pub fn new(structure: &str, category_base: &str, tag_base: &str) -> Permalinks {
         Permalinks {
             structure: structure.to_string(),
-            category_base: category_base.to_string(),
-            tag_base: tag_base.to_string(),
+            category_base: filter_taxonomy_base(category_base).to_string(),
+            tag_base: filter_taxonomy_base(tag_base).to_string(),
         }
     }
 
@@ -125,7 +125,7 @@ impl Permalinks {
     /// The category taxonomy's rewrite slug, as `get_option()` answers
     /// `category_base`.
     pub fn category_slug(&self) -> &str {
-        match filter_taxonomy_base(&self.category_base) {
+        match self.category_base.as_str() {
             "" => "category",
             base => base,
         }
@@ -134,7 +134,7 @@ impl Permalinks {
     /// The tag taxonomy's rewrite slug, as `get_option()` answers
     /// `tag_base`.
     pub fn tag_slug(&self) -> &str {
-        match filter_taxonomy_base(&self.tag_base) {
+        match self.tag_base.as_str() {
             "" => "tag",
             base => base,
         }

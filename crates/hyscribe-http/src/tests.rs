@@ -3162,7 +3162,11 @@ async fn pretty_pages_match_php() {
     for line in golden.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
         if !sites.contains_key(fields[0]) {
-            let mut site = Arc::into_inner(oracle_site().await).unwrap();
+            // Author archives are on, as PHP serves them: the random base
+            // has an author's own.
+            let mut site = Arc::into_inner(oracle_site().await)
+                .unwrap()
+                .with_author_archives(true);
             let setup: Vec<&str> = fields[0].split('|').collect();
             for (name, value) in [
                 ("permalink_structure", setup[0]),
@@ -3246,7 +3250,7 @@ async fn pretty_pages_match_php() {
     );
     assert_eq!(redirects.len(), 0, "{}", redirects.join("\n"));
     assert_eq!(attachments, 1);
-    assert_eq!(golden.lines().count(), 797);
+    assert_eq!(golden.lines().count(), 917);
 }
 
 /// A dispatcher turning `wp_enable_random_content_redirect` off.
@@ -3755,11 +3759,19 @@ fn ttd_recorded_at() -> i64 {
 }
 
 /// A pinned time is what a request reads inside its scope, the clock's
-/// outside it: the Theme Test Data hashes hold the day they were recorded.
+/// outside it, whatever day the clock shows.
 #[tokio::test]
 async fn a_pinned_time_is_read_only_inside_its_scope() {
+    let seconds = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+    };
+    let before = seconds();
     assert_eq!(PINNED_NOW.scope(7, async { now() }).await, 7);
-    assert!(now() > ttd_recorded_at());
+    let outside = now();
+    assert!((before..=seconds()).contains(&outside));
 }
 
 /// The pages `reference/pages/golden.sh` keeps for reading the differences

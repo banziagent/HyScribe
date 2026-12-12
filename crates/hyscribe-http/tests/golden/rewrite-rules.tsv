@@ -933,7 +933,7 @@ sitemap\.xml	index.php?sitemap=index
 random/?$	index.php?random=1
 random/author/([^/]+)/?$	index.php?author_name=$matches[1]&random=1
 random/topics/(.+?)/?$	index.php?category_name=$matches[1]&random=1
-random//labels/([^/]+)/?$	index.php?tag=$matches[1]&random=1
+random/labels/([^/]+)/?$	index.php?tag=$matches[1]&random=1
 random/type/([^/]+)/?$	index.php?post_format=$matches[1]&random=1
 feed/(feed|rdf|rss|rss2|atom)/?$	index.php?&feed=$matches[1]
 (feed|rdf|rss|rss2|atom)/?$	index.php?&feed=$matches[1]
@@ -1007,11 +1007,11 @@ setup	/blog/%year%/%postname%.html	/sections/	tags	2
 ^wp-sitemap\.xml$	index.php?sitemap=index
 ^wp-sitemap-([a-z]+?)-([a-z\d_-]+?)-(\d+?)\.xml$	index.php?sitemap=$matches[1]&sitemap-subtype=$matches[2]&paged=$matches[3]
 ^wp-sitemap-([a-z]+?)-(\d+?)\.xml$	index.php?sitemap=$matches[1]&paged=$matches[2]
-sections//(.+?)/feed/(feed|rdf|rss|rss2|atom)/?$	index.php?category_name=$matches[1]&feed=$matches[2]
-sections//(.+?)/(feed|rdf|rss|rss2|atom)/?$	index.php?category_name=$matches[1]&feed=$matches[2]
-sections//(.+?)/embed/?$	index.php?category_name=$matches[1]&embed=true
-sections//(.+?)/page/?([0-9]{1,})/?$	index.php?category_name=$matches[1]&paged=$matches[2]
-sections//(.+?)/?$	index.php?category_name=$matches[1]
+sections/(.+?)/feed/(feed|rdf|rss|rss2|atom)/?$	index.php?category_name=$matches[1]&feed=$matches[2]
+sections/(.+?)/(feed|rdf|rss|rss2|atom)/?$	index.php?category_name=$matches[1]&feed=$matches[2]
+sections/(.+?)/embed/?$	index.php?category_name=$matches[1]&embed=true
+sections/(.+?)/page/?([0-9]{1,})/?$	index.php?category_name=$matches[1]&paged=$matches[2]
+sections/(.+?)/?$	index.php?category_name=$matches[1]
 tags/([^/]+)/feed/(feed|rdf|rss|rss2|atom)/?$	index.php?tag=$matches[1]&feed=$matches[2]
 tags/([^/]+)/(feed|rdf|rss|rss2|atom)/?$	index.php?tag=$matches[1]&feed=$matches[2]
 tags/([^/]+)/embed/?$	index.php?tag=$matches[1]&embed=true
@@ -1030,7 +1030,7 @@ sitemap\.xml	index.php?sitemap=index
 .*wp-register.php$	index.php?register=true
 random/?$	index.php?random=1
 random/author/([^/]+)/?$	index.php?author_name=$matches[1]&random=1
-random//sections//(.+?)/?$	index.php?category_name=$matches[1]&random=1
+random/sections/(.+?)/?$	index.php?category_name=$matches[1]&random=1
 random/tags/([^/]+)/?$	index.php?tag=$matches[1]&random=1
 random/type/([^/]+)/?$	index.php?post_format=$matches[1]&random=1
 feed/(feed|rdf|rss|rss2|atom)/?$	index.php?&feed=$matches[1]
