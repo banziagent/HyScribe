@@ -1095,6 +1095,7 @@ dependencies = [
  "hyscribe-assets",
  "hyscribe-auth",
  "hyscribe-html",
+ "hyscribe-image",
  "hyscribe-kses",
  "hyscribe-model",
  "hyscribe-phpser",

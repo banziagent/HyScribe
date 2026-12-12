@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The emails WordPress 7.1.3 sends, each built as its function hands it to
+//! The emails WordPress 7.2 sends, each built as its function hands it to
 //! `wp_mail()`: recipient, subject, body and headers, with every filter at
 //! its default, in English, and [`Mailer`], the one `wp_mail()` that sends
 //! them through the SMTP relay (ADR 0016). The caller reads the site, the
@@ -23,6 +23,8 @@
 //! - [`password_changed`], [`email_changed`]: `wp_update_user()` of Edit
 //!   User and the profile (`saves/user_edit.rs`) and of the REST API's
 //!   user updates (`rest/writes.rs`)
+//! - not sent yet: [`application_password_created`], for the REST API's
+//!   application password creation, which is not ported
 //! - [`request_confirmed`]: the confirmation link of a personal data request
 //!   (`login/reset.rs`)
 //! - not sent yet: the personal data requests' [`user_request`],
@@ -45,7 +47,7 @@ pub use hooks::{Hooks, NoHooks};
 pub use mailer::{Mailer, Outgoing, Recipient};
 pub use privacy::{Action, erasure_fulfilled, export_ready, request_confirmed, user_request};
 pub use users::{
-    User, admin_email_changed, email_change_request, email_changed, new_admin_email,
+    User, admin_email_changed, application_password_created, email_change_request, email_changed, new_admin_email,
     new_user_to_admin, new_user_to_user, password_changed, password_reset_to_admin,
     retrieve_password,
 };

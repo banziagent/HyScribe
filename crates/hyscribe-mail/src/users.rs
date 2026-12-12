@@ -7,6 +7,7 @@
 use crate::{Mail, Site, fill, mail, subject, wp_specialchars_decode};
 use hyscribe_kses::{esc_url, url_host};
 use hyscribe_phpser::{addslashes, is_empty_string, rawurlencode};
+use hyscribe_render::formatting::is_email;
 
 /// The user a message is about, as stored.
 #[derive(Debug, Clone, Copy)]
@@ -257,4 +258,47 @@ pub fn password_reset_to_admin(site: &Site<'_>, user: &User<'_>) -> Option<Mail>
     let message = [&b"Password changed for user: "[..], user.login, b"\r\n"].concat();
     let subject = wp_specialchars_decode(&subject(&site.title(), b"Password Changed"), false);
     Some(mail(site.admin_email, subject, message))
+}
+
+/// `wp_application_password_created_notification()` (WordPress 7.2): the
+/// notice to `user` that an application password named `name` was added to
+/// their account, in PHP's order of replacements, so a placeholder inside
+/// `display_name` or `name` is replaced by the placeholders after it.
+/// None for an address `is_email()` refuses or an empty `name`.
+pub fn application_password_created(
+    site: &Site<'_>,
+    user: &User<'_>,
+    display_name: &[u8],
+    name: &[u8],
+) -> Option<Mail> {
+    if !is_email(user.email) || is_empty_string(name) {
+        return None;
+    }
+    let title = site.title();
+    let message = fill(
+        b"Hi ###USERNAME###,\n\n\
+A new application password was added to your account on ###SITENAME###. This password allows access to your account via the REST API.\n\n\
+If you did not expect this, please contact the Site Administrator at\n\
+###ADMIN_EMAIL###\n\n\
+Application password name: ###APPLICATION_PASSWORD_NAME###\n\
+Site: ###SITEURL###\n\n\
+You can manage your application passwords in your account settings.\n\n\
+This email has been sent to ###EMAIL###\n\n\
+Regards,\n\
+All at ###SITENAME###\n\
+###SITEURL###",
+        &[
+            (b"USERNAME", display_name),
+            (b"APPLICATION_PASSWORD_NAME", name),
+            (b"ADMIN_EMAIL", site.admin_email),
+            (b"EMAIL", user.email),
+            (b"SITENAME", &title),
+            (b"SITEURL", site.home),
+        ],
+    );
+    Some(mail(
+        user.email,
+        subject(&title, b"Application Password Created"),
+        message,
+    ))
 }

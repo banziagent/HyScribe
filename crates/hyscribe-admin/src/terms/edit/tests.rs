@@ -10,6 +10,7 @@ use crate::tests::{BROWSER, Role, SITE, first_difference};
 const MOBILE: Browser = Browser {
     user_agent: b"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile",
     mobile_hint: None,
+    isolated: false,
 };
 
 /// `answer` as `reference/term-edit/golden.sh` keeps it.

@@ -12,6 +12,7 @@ fn answer(role: &'static str, query: &str) -> Option<Answer> {
     let browser = Browser {
         user_agent: b"curl",
         mobile_hint: None,
+        isolated: false,
     };
     let request = crate::tests::request(&canonical, &uri, &browser);
     upload(&Role(role), &LibraryArgs::parse(query)?, &request)

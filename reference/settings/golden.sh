@@ -72,6 +72,8 @@ record s1android administrator general 'Mozilla/5.0 (Linux; Android 14) Mobile'
 record s1ios7 administrator general 'Mozilla/5.0 (iPhone; CPU iPhone OS 7_0 like Mac OS X) Mobile'
 record s1ios5 administrator general 'Mozilla/5.0 (iPad; CPU OS 5_1 like Mac OS X) Mobile'
 record s1referer administrator reading curl "?x=1&y='q'"
+record s1updated administrator general curl '?admin_email_updated=true'
+record s1pending administrator general curl '?admin_email_updated=true'
 sql < "$ROOT/reference/settings/content.sql"
 record s1media administrator general
 wc -l "$OUT"

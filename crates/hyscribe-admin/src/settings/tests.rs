@@ -6,6 +6,7 @@ use hyscribe_phpser::remove_query_arg;
 use hyscribe_render::date::format_unix;
 
 use super::*;
+use crate::page::REMOVABLE;
 use crate::admin_bar::Browser;
 use crate::tests::{BROWSER, Role, SITE, first_difference, request};
 
@@ -32,8 +33,13 @@ fn pages_are_php_s() {
     for line in golden.lines() {
         let f: Vec<&str> = line.split('\t').collect();
         let role: &'static str = Box::leak(format!("{}:{}", f[0], f[1]).into_boxed_str());
+        // The confirmation link's redirect, on a site with no change pending
+        // and with another one.
+        let confirmed = f[0] == "s1updated" || f[0] == "s1pending";
         let query = if f[0] == "s1referer" {
             REFERER_QUERY
+        } else if confirmed {
+            "?admin_email_updated=true"
         } else {
             ""
         };
@@ -42,9 +48,10 @@ fn pages_are_php_s() {
         let browser = Browser {
             user_agent: agent(f[0]),
             mobile_hint: None,
+            isolated: false,
         };
         // `wp_admin_canonical_url()` rebuilds the query.
-        let canonical = remove_query_arg(&[b"updated"], format!("{SITE}{path}").as_bytes());
+        let canonical = remove_query_arg(&REMOVABLE, format!("{SITE}{path}").as_bytes());
         let canonical = text(&canonical);
         let request = request(&canonical, &path, &browser);
         let screen = match f[2] {
@@ -207,6 +214,11 @@ fn pages_after_saves_are_php_s() {
         let (variant, screen, query) = match case {
             "options-adminhash-bad" => ("default", "general", "?updated=false"),
             "options-dismiss" => ("default", "general", "?updated=true"),
+            "options-adminhash-good" => (
+                "default",
+                "general",
+                "?updated=true&admin_email_updated=true",
+            ),
             "options-general-email" => ("o5email", "general", "?settings-updated=true"),
             "options-privacy" => ("o5failed", "privacy", "?settings-updated=true"),
             // `show_on_front` other than page is saved as posts.
@@ -228,10 +240,7 @@ fn pages_after_saves_are_php_s() {
         };
         let role: &'static str = Box::leak(format!("{variant}:administrator").into_boxed_str());
         let path = format!("/hs-admin/options-{screen}{query}");
-        let canonical = remove_query_arg(
-            &[b"updated", b"settings-updated"],
-            format!("{SITE}{path}").as_bytes(),
-        );
+        let canonical = remove_query_arg(&REMOVABLE, format!("{SITE}{path}").as_bytes());
         let canonical = text(&canonical);
         let request = request(&canonical, &path, &BROWSER);
         let site = Role(role);
@@ -256,7 +265,7 @@ fn pages_after_saves_are_php_s() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(pages, 15);
+    assert_eq!(pages, 16);
     let site = Role("o5expired:administrator");
     let path = "/hs-admin/options-writing?settings-updated=true";
     let Answer::Page(page) = writing(&site, &request(SITE, path, &BROWSER)) else {

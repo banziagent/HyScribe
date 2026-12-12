@@ -18,6 +18,7 @@ use crate::tests::{BROWSER, Role, first_difference};
 const CHROME: Browser = Browser {
     user_agent: b"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
     mobile_hint: None,
+    isolated: false,
 };
 
 /// A golden value: as PHP printed it, or its hash over 2000 bytes, which

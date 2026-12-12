@@ -175,6 +175,24 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - `parse_blocks` follows the 7.2 parser built on `WP_Block_Processor`: a comment ends where an HTML parser ends it (`-->`, `--!>`, `<!-->`), a delimiter's JSON may be followed by form feed, attributes decode with invalid UTF-8 replaced by U+FFFD byte for byte, `"0"` between blocks is kept, and the blocks a document ends inside nest into one another. The size guard for unclosed blocks is gone with the quadratic copying it bounded
 - Excerpts remove footnote references with the tag processor and count the items of `core/list`
 - `wp_truncate_slug()` (once `_truncate_post_slug()`) cuts post, trashed and term slugs, so a long percent-encoded slug is cut on a character instead of being refused; a term slug takes its parent suffix and numeric suffix as 7.2's `wp_unique_term_slug()` does
+## 2026-12-11: WordPress 7.2 security, mail, uploads, feeds and sitemaps
+
+- Comment notifications isolate the author, email and URL fields as 7.2 does (a run of line breaks becomes one space) and send `Reply-To` only for a valid address; the application password created notice is built, with no caller until REST application password creation is ported
+- `wp_check_filetype_and_ext()` lets an `.mp3` name stand for an MP4 or 3GPP file with audio, and the two TrueType MIME types (`font/ttf`, `font/sfnt`) stand for each other
+- `wp_validate_user_request_key()` already matched 7.2; two oracle cases of an unknown request were added to the confirm action goldens
+- `NO_BACKSLASH_ESCAPES` was already stripped from the session modes the database layer sets, as 7.2 adds it to the modes `wpdb` removes
+- Add New Media, the Library in grid mode and the site editor send `Document-Isolation-Policy: isolate-and-credentialless` under 7.2's rules (client side media, Chromium 137 or later, `upload_files`); the site editor's own page is still served by PHP
+- Sitemaps lose their XSL: the two `.xsl` rewrite rules, the `sitemap-stylesheet` query var and the stylesheet line are gone
+- Feeds: the posts Atom feed prints `xml:lang` before `xmlns:thr`; excerpts remove footnote markers with the HTML tag processor and keep list items, as 7.2 does
+
+## 2026-12-11: WordPress 7.2 feeds, the change password address, admin email notices and isolation
+
+- `wp_feed_namespaces` is a filter under its WordPress name: each feed type's `xmlns:` list (RSS 2.0, its comments, RDF, Atom and its comments) comes from `wp_get_feed_namespaces()`, which merges an extension's answer under the defaults and drops prefixes and URIs XML does not allow (`reference/feed/namespaces-golden.php`)
+- `/.well-known/change-password`, at the root of the origin, answers 302 to `wp_change_password_url` (the profile by default), checked as `wp_safe_redirect()` checks it; the admin and login shorthands (`/admin`, `/login`) go to hs-admin and hs-login (`reference/rewrite/pages-golden.sh`)
+- Options General prints 7.2's notices: Administration email updated after a confirmed change (`admin_email_updated`), and the pending change with its Cancel request link above the form and beside the field
+- `Document-Isolation-Policy` also covers the post and page block editors; an isolated page enqueues `media-new-upload` or `media-frame-upload` with `media-upload-pipeline` and its `_wpMediaUploadPipelineSettings` (`wp_get_media_library_upload_settings()` with its four filters), and the secure context follows the request's scheme (`reference/isolation/golden.sh`)
+- The Theme Test Data hash goldens (pages, REST posts, content, embed, media and people) are recorded again over PHP 7.2, as are the P13 goldens that were patched by hand
+- The generator and version constants in the tests are 7.2's; the held comments golden, the admin saves goldens and the sitemap rows (no XSL stylesheet) are recorded again from the 7.2 oracle; `admin_email_updated` is a removable query argument of the admin's canonical link
 
 ## 2026-12-11: Operator test fixes
 

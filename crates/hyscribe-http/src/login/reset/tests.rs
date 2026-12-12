@@ -603,7 +603,7 @@ async fn confirmation_links_are_php_s() {
         let php = hs_login(&String::from_utf8(unhex(f[2])).unwrap());
         assert!(reply.body == php, "{line:.100}");
     }
-    assert_eq!(golden.lines().count(), 21);
+    assert_eq!(golden.lines().count(), 23);
     for (id, state) in [
         (951, ("request-confirmed", true)),
         (952, ("request-confirmed", true)),

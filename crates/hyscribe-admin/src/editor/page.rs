@@ -281,12 +281,17 @@ pub fn editor_page(
         for (handle, script) in &after {
             assets.add_inline_script(handle, "after", script);
         }
+        if request.browser.isolated {
+            let script = crate::media::upload_pipeline_script(site, true);
+            assets.add_inline_script("media-upload-pipeline", "before", &script);
+        }
     };
     let modules = ["@wordpress/latex-to-mathml/loader".to_string()];
     let rich = form::rich_editing(site, request.browser);
     let editor = if rich { RICH_EDITOR } else { DEFAULT_EDITOR };
     let editor = editor.replace("%site_url%", &site_url);
     let footer = format!("{editor}{}", crate::comments::link_dialog(site));
+    let scripts = crate::media::with_frame_upload(request.browser, &form::SCRIPTS);
     let extras = Extras {
         body_class: " is-fullscreen-mode",
         block_editor: true,
@@ -331,7 +336,7 @@ pub fn editor_page(
         sidebar: "",
         screen_options: "",
         styles: &form::STYLES,
-        scripts: &form::SCRIPTS,
+        scripts: &scripts,
         late_scripts: &[],
         script_data: &script_data,
         script_after: &[],

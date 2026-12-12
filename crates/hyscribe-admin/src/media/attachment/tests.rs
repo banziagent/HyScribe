@@ -60,6 +60,7 @@ fn answer(
     let browser = Browser {
         user_agent: agent(variant),
         mobile_hint: None,
+        isolated: false,
     };
     let request = Request {
         canonical: &canonical,

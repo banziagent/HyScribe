@@ -981,7 +981,7 @@ fn grid(
         "media-grid",
         format!("var _wpMediaGridSettings = {{\"adminUrl\":{admin},\"queryVars\":{vars}}};"),
     ));
-    let mut scripts = MEDIA_SCRIPTS.to_vec();
+    let mut scripts = super::with_frame_upload(request.browser, &MEDIA_SCRIPTS);
     scripts.extend(["media-grid", "media"]);
     let page = Page {
         screen: Screen {
@@ -1011,7 +1011,23 @@ fn grid(
         origin: request.origin,
         view: None,
     };
-    page_answer(site, &page, request)
+    let pipeline = request
+        .browser
+        .isolated
+        .then(|| super::upload_pipeline_script(site, false));
+    let more = |assets: &mut crate::assets::Assets| {
+        if let Some(script) = &pipeline {
+            assets.add_inline_script("media-upload-pipeline", "before", script);
+        }
+    };
+    let extras = crate::page::Extras {
+        assets: Some(&more),
+        ..crate::page::Extras::default()
+    };
+    crate::page::admin_page_with(site, &page, request.browser, &extras).map_or(
+        Answer::Denied("Sorry, you are not allowed to access this page."),
+        Answer::Page,
+    )
 }
 
 fn page_answer(site: &dyn MediaSite, page: &Page, request: &Request) -> Answer {
@@ -1206,6 +1222,18 @@ fn list(
     Some(list_page(site, request, &canonical, &content, &options))
 }
 
+/// The mode `upload.php` shows: the one asked for, else the user's saved one,
+/// else `grid`. A saved value other than `grid` or `list` is not `grid`, so
+/// it shows the list (`wp_get_media_library_mode()` answers `list` for it).
+pub fn library_mode(site: &dyn MediaSite, args: &LibraryArgs) -> String {
+    let stored = site.user_option("media_library_mode").unwrap_or_default();
+    match args.get("mode") {
+        Some(mode @ ("grid" | "list")) => mode.to_string(),
+        _ if !Value::String(stored.clone()).is_empty() => crate::text(&stored),
+        _ => "grid".into(),
+    }
+}
+
 /// `upload.php` for `args`; `None` for an action or an argument not
 /// ported.
 pub fn upload(site: &dyn MediaSite, args: &LibraryArgs, request: &Request) -> Option<Answer> {
@@ -1216,13 +1244,7 @@ pub fn upload(site: &dyn MediaSite, args: &LibraryArgs, request: &Request) -> Op
         ));
     }
     let (notice, removed) = notice(site, args);
-    let stored = site.user_option("media_library_mode").unwrap_or_default();
-    let mode = match args.get("mode") {
-        Some(mode @ ("grid" | "list")) => mode.to_string(),
-        _ if !Value::String(stored.clone()).is_empty() => crate::text(&stored),
-        _ => "grid".into(),
-    };
-    if mode == "grid" {
+    if library_mode(site, args) == "grid" {
         return Some(grid(site, args, request, &notice, &removed));
     }
     if args

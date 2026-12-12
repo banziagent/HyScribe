@@ -21,6 +21,9 @@ pub struct Browser<'a> {
     pub user_agent: &'a [u8],
     /// `Sec-CH-UA-Mobile`, if sent.
     pub mobile_hint: Option<&'a [u8]>,
+    /// The page is answered with the `Document-Isolation-Policy` header
+    /// (`wp_is_cross_origin_isolated_request()`).
+    pub isolated: bool,
 }
 
 impl Browser<'_> {

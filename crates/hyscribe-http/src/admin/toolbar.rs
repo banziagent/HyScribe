@@ -69,6 +69,7 @@ fn on_page(
     let browser = Browser {
         user_agent,
         mobile_hint: mobile_hint.as_deref(),
+        isolated: false,
     };
     let bar = front_bar(&admin, &browser, &page);
     drop(admin);

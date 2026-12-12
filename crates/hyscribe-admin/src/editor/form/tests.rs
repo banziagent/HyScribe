@@ -6,6 +6,7 @@ fn rich(agent: &str, mobile: bool) -> bool {
     let browser = Browser {
         user_agent: agent.as_bytes(),
         mobile_hint: Some(if mobile { b"?1" } else { b"?0" }),
+        isolated: false,
     };
     user_can_richedit(Some(b"true".to_vec()), &browser)
 }
@@ -53,6 +54,7 @@ fn rich_editing_by_browser() {
     let browser = Browser {
         user_agent: b"Mozilla/5.0 Chrome/140",
         mobile_hint: None,
+        isolated: false,
     };
     assert!(!user_can_richedit(Some(b"false".to_vec()), &browser));
 }

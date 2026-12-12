@@ -279,7 +279,7 @@ pub(crate) async fn parse_request(
 }
 
 /// `WP::$public_query_vars`, with those core's `query_vars` filters add.
-pub(crate) const PUBLIC_QUERY_VARS: [&str; 52] = [
+pub(crate) const PUBLIC_QUERY_VARS: [&str; 51] = [
     "m",
     "p",
     "posts",
@@ -331,7 +331,6 @@ pub(crate) const PUBLIC_QUERY_VARS: [&str; 52] = [
     "rest_route",
     "sitemap",
     "sitemap-subtype",
-    "sitemap-stylesheet",
 ];
 
 /// Whether `name` is a public query var, which `WP::parse_request()` reads.

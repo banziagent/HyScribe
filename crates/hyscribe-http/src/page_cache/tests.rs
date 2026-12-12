@@ -108,7 +108,7 @@ fn only_content_query_vars_are_keyed() {
         "/?m=202601&year=2026&monthnum=1&day=1&w=1",
         "/?name=a&pagename=b&category_name=c&author=1&author_name=d",
         "/?attachment=a&attachment_id=1&post_type=post&taxonomy=t&term=x",
-        "/?embed=true&page=2&tag=t&sitemap-stylesheet=index",
+        "/?embed=true&page=2&tag=t&sitemap-subtype=post",
     ] {
         assert!(keyed(target, &[]).is_some(), "{target}");
     }

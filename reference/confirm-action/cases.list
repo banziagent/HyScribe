@@ -13,6 +13,8 @@ action=confirmaction&request_id=1&confirm_key=freshkey0123456789AB
 action=confirmaction&request_id=0&confirm_key=freshkey0123456789AB
 action=confirmaction&request_id=x&confirm_key=freshkey0123456789AB
 action=confirmaction&request_id=999999&confirm_key=freshkey0123456789AB
+action=confirmaction&request_id=999999&confirm_key=
+action=confirmaction&request_id=1&confirm_key=
 action=confirmaction&request_id%5B%5D=951&confirm_key=freshkey0123456789AB
 action=confirmaction&request_id=951
 action=confirmaction&confirm_key=freshkey0123456789AB

@@ -131,6 +131,7 @@ send-password-reset-missing	POST	admin-ajax.php	action=send-password-reset&user_
 # administrator's in the Trash; a lock is user 801's, fresh. Each case starts
 # from the database as it was, and its screen after is where it redirects.
 # Restored
+options-adminhash-good	GET	options.php?adminhash=0123456789abcdef0123456789abcdef	-	-	_wpnonce	->	INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('adminhash', 'a:2:{s:4:"hash";s:32:"0123456789abcdef0123456789abcdef";s:8:"newemail";s:26:"admin@default-install.test";}', 'off')
 posts-trash	GET	post.php?post=1&action=trash	-	trash-post_1	_wpnonce	->
 posts-trash-referer	GET	post.php?post=1&action=trash&_wp_http_referer=%2Fwp-admin%2Fedit.php%3Fpost_status%3Dpublish%26trashed%3D3%26ids%3D9	-	trash-post_1	_wpnonce	->
 posts-trash-from-editor	GET	post.php?post=2&action=trash&_wp_http_referer=%2Fwp-admin%2Fpost.php%3Fpost%3D2%26action%3Dedit	-	trash-post_2	_wpnonce	->

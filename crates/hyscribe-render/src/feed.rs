@@ -28,6 +28,8 @@ use crate::site::{Request, Site};
 use crate::template::{Renderer, replace};
 use crate::theme::Theme;
 
+mod namespaces;
+
 /// `feed-rss2.php` for the main query's posts. `title` is
 /// `wp_get_document_title()`; `last_modified` is
 /// `get_lastpostmodified( 'GMT' )`, the build date of a feed without
@@ -45,14 +47,9 @@ pub fn rss2(
     let mut out = [
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &charset,
-        b"\"?><rss version=\"2.0\"\n\
-          \txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\
-          \txmlns:wfw=\"http://wellformedweb.org/CommentAPI/\"\n\
-          \txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\
-          \txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\
-          \txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\
-          \txmlns:slash=\"http://purl.org/rss/1.0/modules/slash/\"\n\
-          \t>\n\n<channel>\n\t<title>",
+        b"\"?><rss version=\"2.0\"\n\t",
+        &namespaces::print(site.hooks(), "rss2"),
+        b">\n\n<channel>\n\t<title>",
         title,
         b"</title>\n\t<atom:link href=\"",
         &esc_url(&self_link(site, request)),
@@ -126,12 +123,9 @@ pub fn rss2_comments(
     let mut out = [
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &option("blog_charset"),
-        b"\"?><rss version=\"2.0\"\n\
-          \txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\
-          \txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\
-          \txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\
-          \txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\
-          \t\n\t>\n<channel>\n\t<title>\n\t",
+        b"\"?><rss version=\"2.0\"\n\t",
+        &namespaces::print(site.hooks(), "rss2-comments"),
+        b"\n\t>\n<channel>\n\t<title>\n\t",
         &channel_title,
         b"\t</title>\n\t<atom:link href=\"",
         &esc_url(&self_link(site, request)),
@@ -258,12 +252,9 @@ pub fn rdf(
     let mut out = [
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &option("blog_charset"),
-        b"\"?><rdf:RDF\n\txmlns=\"http://purl.org/rss/1.0/\"\n\
-          \txmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\n\
-          \txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\
-          \txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\
-          \txmlns:admin=\"http://webns.net/mvcb/\"\n\
-          \txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\t>\n<channel rdf:about=\"",
+        b"\"?><rdf:RDF\n\txmlns=\"http://purl.org/rss/1.0/\"\n\t",
+        &namespaces::print(site.hooks(), "rdf"),
+        b">\n<channel rdf:about=\"",
         &home,
         b"\">\n\t<title>",
         title,
@@ -460,8 +451,9 @@ pub fn atom_comments(
     let mut out = [
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &option("blog_charset"),
-        b"\" ?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"en-US\"\n\
-          \txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t>\n\t<title type=\"text\">\n\t",
+        b"\" ?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"en-US\"\n\t",
+        &namespaces::print(site.hooks(), "atom-comments"),
+        b">\n\t<title type=\"text\">\n\t",
         &channel_title,
         b"\t</title>\n\t<subtitle type=\"text\">",
         &bloginfo(&option("blogdescription")),
@@ -647,9 +639,9 @@ pub fn atom(
     let mut out = [
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &option("blog_charset"),
-        b"\"?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\
-          \txml:lang=\"en-US\"\n\
-          \txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t>\n\t<title type=\"text\">",
+        b"\"?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"en-US\"\n\t",
+        &namespaces::print(site.hooks(), "atom"),
+        b">\n\t<title type=\"text\">",
         title,
         b"</title>\n\t<subtitle type=\"text\">",
         &bloginfo(&option("blogdescription")),

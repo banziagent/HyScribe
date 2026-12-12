@@ -3209,6 +3209,7 @@ async fn the_site_health_info_tab_shows_the_page_cache() {
 mod clean_urls;
 mod comment_saves;
 mod folder;
+mod isolation;
 mod list_search;
 mod passwords;
 mod revisions;

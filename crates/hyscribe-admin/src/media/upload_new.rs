@@ -11,7 +11,9 @@ use crate::admin_bar::BarSite;
 use crate::list_table::fill;
 use crate::menu::Screen;
 use crate::page::user_setting;
-use crate::page::{HelpTab, Page, Request, admin_page, json, object, query_strings, text};
+use crate::page::{
+    Extras, HelpTab, Page, Request, admin_page_with, json, object, query_strings, text,
+};
 use crate::posts::Answer;
 
 const CONTENT: &str = include_str!("new.html");
@@ -161,7 +163,11 @@ pub fn media_new(site: &dyn MediaSite, args: &NewArgs, request: &Request) -> Ans
         sidebar: SIDEBAR,
         screen_options: "",
         styles: &[],
-        scripts: &["plupload-handlers"],
+        scripts: if request.browser.isolated {
+            &["plupload-handlers", "media-new-upload"]
+        } else {
+            &["plupload-handlers"]
+        },
         late_scripts: &[],
         script_data: &[],
         script_after: &[],
@@ -174,7 +180,20 @@ pub fn media_new(site: &dyn MediaSite, args: &NewArgs, request: &Request) -> Ans
         origin: request.origin,
         view: None,
     };
-    admin_page(site, &page, request.browser).map_or(
+    let pipeline = request
+        .browser
+        .isolated
+        .then(|| super::upload_pipeline_script(site, false));
+    let more = |assets: &mut crate::assets::Assets| {
+        if let Some(script) = &pipeline {
+            assets.add_inline_script("media-upload-pipeline", "before", script);
+        }
+    };
+    let extras = Extras {
+        assets: Some(&more),
+        ..Extras::default()
+    };
+    admin_page_with(site, &page, request.browser, &extras).map_or(
         Answer::Denied("Sorry, you are not allowed to access this page."),
         Answer::Page,
     )

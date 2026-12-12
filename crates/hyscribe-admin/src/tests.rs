@@ -205,6 +205,7 @@ impl Site for Oracle {
 pub const BROWSER: Browser = Browser {
     user_agent: b"Mozilla/5.0 (X11; Linux x86_64)",
     mobile_hint: None,
+    isolated: false,
 };
 
 /// The request for `uri` at `canonical` from `browser`.
@@ -532,6 +533,7 @@ impl Role {
             ("s1general", "users_can_register") => b"1",
             ("s1general", "default_role") => b"author",
             ("s1general", "new_admin_email") => b"new<b>@example.test",
+            ("s1pending", "new_admin_email") => b"pending@example.test",
             ("s1general", "timezone_string") => b"America/New_York",
             ("s1offset" | "s1plus", "timezone_string") => b"",
             ("s1offset", "gmt_offset") => b"-5.5",

@@ -316,6 +316,7 @@ fn other_states() {
     let phone = Browser {
         user_agent: b"Android",
         mobile_hint: None,
+        isolated: false,
     };
     let page = dashboard(
         &empty,
