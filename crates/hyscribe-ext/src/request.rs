@@ -306,6 +306,15 @@ impl Request {
         running.flat_map(|e| e.rules().iter().cloned()).collect()
     }
 
+    /// The post types the request's extensions registered, with their
+    /// arguments, but a disabled one's.
+    pub fn post_types(&self) -> Vec<(String, Value)> {
+        let running = self.0.extensions.list.iter().filter(|e| !e.disabled());
+        running
+            .flat_map(|e| e.post_types().iter().cloned())
+            .collect()
+    }
+
     /// The query vars the request's extensions added, but a disabled one's.
     pub fn query_vars(&self) -> Vec<String> {
         let running = self.0.extensions.list.iter().filter(|e| !e.disabled());

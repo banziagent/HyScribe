@@ -3,7 +3,7 @@
 //! The core block stylesheets, `wp-includes/blocks/<name>/style.min.css`.
 
 /// Each block's folder and its `style.min.css`.
-pub(super) const BLOCK_STYLES: [(&str, &str); 87] = [
+pub(super) const BLOCK_STYLES: [(&str, &str); 90] = [
     (
         "accordion",
         include_str!("../../../../wordpress/wp-includes/blocks/accordion/style.min.css"),
@@ -91,6 +91,18 @@ pub(super) const BLOCK_STYLES: [(&str, &str); 87] = [
     (
         "comments-pagination",
         include_str!("../../../../wordpress/wp-includes/blocks/comments-pagination/style.min.css"),
+    ),
+    (
+        "comments-pagination-next",
+        include_str!(
+            "../../../../wordpress/wp-includes/blocks/comments-pagination-next/style.min.css"
+        ),
+    ),
+    (
+        "comments-pagination-previous",
+        include_str!(
+            "../../../../wordpress/wp-includes/blocks/comments-pagination-previous/style.min.css"
+        ),
     ),
     (
         "cover",
@@ -255,6 +267,10 @@ pub(super) const BLOCK_STYLES: [(&str, &str); 87] = [
     (
         "pullquote",
         include_str!("../../../../wordpress/wp-includes/blocks/pullquote/style.min.css"),
+    ),
+    (
+        "query-no-results",
+        include_str!("../../../../wordpress/wp-includes/blocks/query-no-results/style.min.css"),
     ),
     (
         "query-pagination",

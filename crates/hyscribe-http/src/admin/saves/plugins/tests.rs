@@ -215,6 +215,18 @@ async fn an_activation_inserts_posts_as_php() {
     case(&writer, "activate-posts", posts, activate, Some(dir.path())).await;
 }
 
+/// An activation scheduling and clearing the extension's cron events
+/// writes PHP's `cron` option, a duplicate single event left out.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_activation_schedules_events_as_php() {
+    let _turn = turn().await;
+    let writer = writer().await;
+    let (dir, _folder) = plugins();
+    let cron = (&[][..], None, Some("cron"));
+    let activate = (b"activate".as_slice(), "activate");
+    case(&writer, "activate-cron", cron, activate, Some(dir.path())).await;
+}
+
 /// An activation updating, trashing and deleting the extension's posts
 /// writes PHP's rows: revisions, old slugs, trash meta and deletes.
 #[tokio::test(flavor = "multi_thread")]
@@ -2882,7 +2894,7 @@ async fn the_own_table_is_php_s_and_upgrades_once() {
     set_upgraded("0.0.3\n");
     assert_eq!(live(&site, "/", "").await.status(), 200);
     assert_eq!(upgraded(), "0.0.3\n");
-    raw_sql(&config, &version("61833")).await;
+    raw_sql(&config, &version("64486")).await;
     let component = std::fs::read(folder.join("extension.wasm")).unwrap();
     std::fs::write(folder.join("extension.wasm"), b"not wasm").unwrap();
     assert_eq!(live(&site, "/", "").await.status(), 200);

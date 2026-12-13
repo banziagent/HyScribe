@@ -234,6 +234,14 @@
             "name": "twentytwentyfour/gallery-project-layout"
         },
         {
+            "title": "Header",
+            "description": "Site header with site title and navigation.",
+            "categories": [
+                "header"
+            ],
+            "name": "twentytwentyfour/header"
+        },
+        {
             "title": "404",
             "description": "",
             "inserter": false,
@@ -736,7 +744,7 @@
         "requires_php": "7.0",
         "requires_wp": "6.4",
         "textdomain": "twentytwentyfour",
-        "version": "1.6",
+        "version": "1.7",
         "screenshot": "%siteurl%/wp-content/themes/twentytwentyfour/screenshot.png",
         "author": {
             "raw": "the WordPress team",
@@ -992,7 +1000,7 @@
             "block": "core/button",
             "handle": "twentytwentyfour-button-style-outline",
             "src": "assets/css/button-outline.css",
-            "ver": "1.6"
+            "ver": "1.7"
         }
     ],
     "template_files": [
@@ -1031,7 +1039,7 @@
         "author": "the WordPress team",
         "authorAndUri": "<a href=\"https://wordpress.org\">the WordPress team</a>",
         "tags": "One Column, Custom Colors, custom-menu, Custom Logo, Editor Style, Featured Images, Site Editor, Block Editor Patterns, rtl-language-support, Sticky Post, threaded-comments, translation-ready, Wide Blocks, Block Editor Styles, Style Variations, Accessibility Ready, Blog, Portfolio, News",
-        "version": "1.6"
+        "version": "1.7"
     },
     "block_variations": {
         "core/template-part": [
@@ -1179,5 +1187,16 @@
             }
         ]
     },
-    "binding_sources": []
+    "binding_sources": [],
+    "block_types": [],
+    "html5": [
+        "comment-form",
+        "comment-list",
+        "search-form",
+        "gallery",
+        "caption",
+        "style",
+        "script"
+    ],
+    "editor_styles": []
 }

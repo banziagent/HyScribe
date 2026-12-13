@@ -110,6 +110,62 @@ pub(crate) async fn check<T>(
     }
 }
 
+/// Pretty permalinks with their rules stored, as `$posts_pretty` of
+/// actions-posts.php sets them.
+async fn pretty(writer: &Writer, conn: &mut Connection) -> StdResult<(), String> {
+    set_option(writer, conn, "permalink_structure", b"/%postname%/").await?;
+    act(writer, conn, &admin(), async |w, _| {
+        crate::rewrite::flush_rewrite_rules(w).await
+    })
+    .await
+}
+
+/// A page, or a post as the permalinks are the post name alone, at the
+/// random content base flushes the rules on insert and on delete.
+#[tokio::test]
+async fn posts_at_the_random_base_flush_the_rules_as_php_does() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let writer = &writer().await;
+    for (golden, post_type, name) in [
+        ("insert-page-at-random-base", "page", "random"),
+        ("insert-post-at-random-base", "post", "random"),
+        ("insert-page-beside-random-base", "page", "elsewhere"),
+    ] {
+        check(
+            golden,
+            async |conn| pretty(writer, conn).await,
+            async |conn, ()| {
+                let args = PostArgs {
+                    post_type: post_type.into(),
+                    name: Some(name.as_bytes().to_vec()),
+                    ..oracle_post("publish")
+                };
+                insert_post(writer, conn, args).await.map(drop)
+            },
+        )
+        .await;
+    }
+    check(
+        "delete-page-at-random-base",
+        async |conn| {
+            pretty(writer, conn).await?;
+            let args = PostArgs {
+                post_type: "page".into(),
+                name: Some(b"random".to_vec()),
+                ..oracle_post("publish")
+            };
+            insert_post(writer, conn, args).await
+        },
+        async |conn, id| {
+            act(writer, conn, &admin(), async |w, ctx| {
+                wp_delete_post(w, ctx, id, true).await.map(drop)
+            })
+            .await
+        },
+    )
+    .await;
+}
+
 #[tokio::test]
 async fn inserts_match_php() {
     let _one = ONE_AT_A_TIME.lock().await;
@@ -1288,13 +1344,14 @@ async fn templates_are_written() {
             ..template("wp_template", "twentytwentyfive", None)
         };
         let refused = wp_insert_post(w, ctx, empty).await;
-        // A long percent-encoded slug, taken, is not cut short.
+        // A long percent-encoded slug, taken, is cut on a character boundary.
         let long = PostArgs {
             name: Some(b"%c3%a9".repeat(40)),
             ..template("wp_template", "twentytwentyfive", None)
         };
         wp_insert_post(w, ctx, long.clone()).await?;
-        let cut = wp_insert_post(w, ctx, long).await;
+        let cut = wp_insert_post(w, ctx, long).await?;
+        let cut = w.post(cut).await?.map(|post| post.name).unwrap_or_default();
         let deleted = wp_delete_post(w, ctx, part, true).await?;
         let left = w.object_terms(part, "wp_theme").await?;
         Ok((
@@ -1313,7 +1370,8 @@ async fn templates_are_written() {
     assert_eq!(names, [&b"index"[..], b"index-2", b"index", b"index"]);
     assert_eq!(origin, vec![Value::String(b"theme".to_vec())]);
     assert_eq!(counts, (b"header".to_vec(), 1, 6));
-    assert!(invalid(refused.0, "empty_content") && unported(refused.1));
+    assert!(invalid(refused.0, "empty_content"));
+    assert_eq!(refused.1, [b"%c3%a9".repeat(33), b"-2".to_vec()].concat());
     assert!(deleted && left.is_empty());
 }
 
@@ -1398,7 +1456,7 @@ async fn global_styles_content_is_filtered() {
     let kept =
         br#"{"version":3,"styles":{"color":{"text":"red"}},"isGlobalStylesUserThemeJSON":true}"#;
     assert_eq!(stored.content, kept);
-    assert_eq!(stored.content_filtered, b"x");
+    assert_eq!(stored.content_filtered, b"");
 }
 
 #[tokio::test]
@@ -1952,24 +2010,30 @@ async fn rare_values_are_kept_as_php_keeps_them() {
 }
 
 #[tokio::test]
-async fn long_encoded_slugs_are_not_ported() {
+async fn long_encoded_slugs_are_cut_on_a_character() {
     let _one = ONE_AT_A_TIME.lock().await;
     let encoded = |prefix: &str| PostArgs {
         name: Some([prefix.as_bytes(), &b"%c3%a9".repeat(33)].concat()),
         ..oracle_post("publish")
     };
-    let collided = rolled_back(async |w, ctx| {
+    let (collided, trashed) = rolled_back(async |w, ctx| {
         wp_insert_post(w, ctx, encoded("a")).await?;
-        wp_insert_post(w, ctx, encoded("a")).await
-    })
-    .await;
-    assert!(unported(collided));
-    let trashed = rolled_back(async |w, ctx| {
+        let second = wp_insert_post(w, ctx, encoded("a")).await?;
+        let collided = w.post(second).await?.map(|post| post.name);
         let id = wp_insert_post(w, ctx, encoded("")).await?;
-        wp_trash_post(w, ctx, id).await
+        wp_trash_post(w, ctx, id).await?;
+        Ok((collided, w.post(id).await?.map(|post| post.name)))
     })
-    .await;
-    assert!(unported(trashed));
+    .await
+    .unwrap();
+    assert_eq!(
+        collided,
+        Some([&b"a"[..], &b"%c3%a9".repeat(32), b"-2"].concat())
+    );
+    assert_eq!(
+        trashed,
+        Some([b"%c3%a9".repeat(31), b"__trashed".to_vec()].concat())
+    );
 }
 
 #[tokio::test]

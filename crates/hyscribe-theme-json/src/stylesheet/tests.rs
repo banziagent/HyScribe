@@ -63,12 +63,17 @@ fn json(text: &str) -> Value {
 
 /// The CSS of one theme.json with a single made-up block registered.
 fn block_css(block: &str, metadata: &str, theme_json: &str) -> Vec<String> {
+    block_css_with(block, metadata, theme_json, false)
+}
+
+fn block_css_with(block: &str, metadata: &str, theme_json: &str, variations: bool) -> Vec<String> {
+    let styles = [(block.to_owned(), "v".to_owned())];
     let blocks = Blocks::new(
         &[crate::BlockType {
             name: block.to_owned(),
             metadata: json(metadata),
         }],
-        &[],
+        &styles,
     );
     let data = new(json(theme_json), Origin::Theme, &blocks);
     let tree = Tree {
@@ -76,7 +81,7 @@ fn block_css(block: &str, metadata: &str, theme_json: &str) -> Vec<String> {
         blocks: &blocks,
         global: &Value::Null,
     };
-    tree.block_nodes(false)
+    tree.block_nodes(variations)
         .iter()
         .map(|n| tree.styles_for_block(n))
         .collect()
@@ -96,6 +101,42 @@ fn custom_css_selectors() {
     assert_eq!(
         block_css("test/a", r#"{"selectors": {"css": {"x": ".y"}}}"#, theme),
         [":root :where(.wp-block-test-a){color: red}"]
+    );
+}
+
+#[test]
+fn variation_custom_css_follows_the_css_selector() {
+    let theme = r#"{"version": 3, "styles": {"blocks": {"test/a": {"variations": {"v": {"color": {"text": "red"}, "css": "color: red", "@mobile": {"css": "color: blue"}}}}}}}"#;
+    let own = block_css_with("test/a", r#"{"styles": [{"name": "v"}]}"#, theme, true).concat();
+    assert!(
+        own.contains(":root :where(.wp-block-test-a.is-style-v){color: red}"),
+        "{own}"
+    );
+    let styled = block_css_with(
+        "test/a",
+        r#"{"styles": [{"name": "v"}], "selectors": {"css": ".x"}}"#,
+        theme,
+        true,
+    )
+    .concat();
+    assert!(
+        styled.contains(":root :where(.x.is-style-v){color: red}"),
+        "{styled}"
+    );
+    assert!(
+        styled.contains("{:root :where(.x.is-style-v){color: blue}}"),
+        "{styled}"
+    );
+    let nested = block_css_with(
+        "test/a",
+        r#"{"styles": [{"name": "v"}], "selectors": {"css": ".is-style-v .y, .z"}}"#,
+        theme,
+        true,
+    )
+    .concat();
+    assert!(
+        nested.contains(":root :where(.y.is-style-v, .z.is-style-v){color: red}"),
+        "{nested}"
     );
 }
 
@@ -167,4 +208,67 @@ fn matches_wp_theme_json() {
             global: resolved().settings(),
         })
     });
+}
+
+fn plain_tree(data: &Value) -> Tree<'_> {
+    Tree {
+        data,
+        blocks: blocks(),
+        global: resolved().settings(),
+    }
+}
+
+/// A `ref` that is no string is not followed, and the value stands.
+#[test]
+fn a_reference_that_is_no_string_is_kept_as_it_is() {
+    let styles = json(r#"{"color": {"text": {"ref": 5}}}"#);
+    let data = Value::Null;
+    let value = plain_tree(&data).property_value(&styles, &["color", "text"], true);
+    assert_eq!(value, json(r#"{"ref": 5}"#));
+}
+
+/// A state's base layers are those found with its state key dropped: none
+/// where the base has not the node.
+#[test]
+fn a_state_base_layer_is_the_node_without_the_state_key() {
+    let path: Vec<String> = ["styles", "@mobile", "blocks", "core/button"]
+        .map(String::from)
+        .into();
+    let without =
+        json(r#"{"styles": {"@mobile": {"blocks": {"core/button": {"color": {"text": "red"}}}}}}"#);
+    assert!(plain_tree(&without).state_base_styles(&path).is_empty());
+    let with = json(
+        r#"{"styles": {"blocks": {"core/button": {"color": {"text": "blue"}}}, "@mobile": {"blocks": {"core/button": {}}}}}"#,
+    );
+    assert_eq!(
+        plain_tree(&with).state_base_styles(&path),
+        [json(r#"{"color": {"text": "blue"}}"#)]
+    );
+}
+
+/// A box `background-clip` only resets the text fill, to cancel a clip that
+/// is inherited.
+#[test]
+fn a_box_background_clip_resets_the_text_fill() {
+    let data = Value::Null;
+    for clip in ["border-box", "padding-box", "content-box"] {
+        let styles = json(&format!(
+            r#"{{"background": {{"backgroundClip": "{clip}"}}}}"#
+        ));
+        let names: Vec<(String, String)> = plain_tree(&data)
+            .compute(&styles, None, false)
+            .into_iter()
+            .map(|d| (d.name, php_string(&d.value)))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("background-clip".to_string(), clip.to_string()),
+                (
+                    "-webkit-text-fill-color".to_string(),
+                    "currentColor".to_string()
+                )
+            ]
+        );
+    }
 }

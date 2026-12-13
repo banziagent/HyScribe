@@ -146,8 +146,13 @@ fn js_row(hidden: &[&str]) -> String {
             "last_ip" => "{{ data.last_ip || '\u{2014}' }}".into(),
             _ => "<button type=\"button\" class=\"button delete\" aria-label=\"Revoke &quot;{{ data.name }}&quot;\">Revoke</button>".into(),
         };
+        let (tag, scope) = if key == "name" {
+            ("th", " scope=\"row\"")
+        } else {
+            ("td", "")
+        };
         out.push_str(&format!(
-            "<td class=\"{class}\" data-colname=\"{heading}\">{cell}</td>"
+            "<{tag} class=\"{class}\" data-colname=\"{heading}\"{scope}>{cell}</{tag}>"
         ));
     }
     out + "</tr>"

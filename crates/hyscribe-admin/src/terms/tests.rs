@@ -127,6 +127,7 @@ fn phones_get_no_focus_script() {
     let browser = crate::admin_bar::Browser {
         user_agent: b"Mozilla/5.0 (iPhone) Mobile",
         mobile_hint: None,
+        isolated: false,
     };
     let path = "/hs-admin/edit-tags?taxonomy=post_tag";
     let Answer::Page(page) = edit_tags(

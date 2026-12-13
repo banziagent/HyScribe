@@ -40,6 +40,9 @@ $cases = array(
 	array( array( 'type' => 'string', 'maxLength' => 2 ), array( 'abc', 'éé', 'ééé' ) ),
 	array( array( 'type' => 'string', 'minLength' => 1, 'pattern' => '[a-zA-Z0-9_\%-]+' ), array( 'index', 'bad slug', '!!!', '', 'é', "\xff1", 'a%b', 5 ) ),
 	array( array( 'type' => 'string', 'pattern' => 'b[0-9]c|zz' ), array( 'ab1c', 'b1', 'xzzy', 'B1C' ) ),
+	array( array( 'type' => 'string', 'pattern' => '^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$' ), array( 'a', 'core', 'core-admin', 'a_b', 'Core', '-a', 'a-', '', ' a', 'a ', "a\n", "\na", 'a/b', 5 ) ),
+	array( array( 'type' => 'string', 'pattern' => '^ab' ), array( 'ab', 'abc', 'cab', 'a' ) ),
+	array( array( 'type' => 'string', 'pattern' => 'ab$' ), array( 'ab', 'cab', 'abc', "ab\n" ) ),
 	array( array( 'type' => 'string', 'maxLength' => 1 ), array( 'ab' ) ),
 	array( array( 'type' => 'array' ), array( array( 1, 2 ), array( 'a' => 1 ), 'a,b c', '', 5, null, true ) ),
 	array( array( 'type' => 'array', 'items' => array( 'type' => 'integer' ) ), array( array( '1', '2' ), array( '1', 'x' ), '3, 4', array( 5 => '7' ) ) ),
@@ -92,6 +95,11 @@ $cases = array(
 	array( array( 'oneOf' => array( array( 'type' => 'integer' ) ), 'minimum' => 5 ), array( 3, 7 ) ),
 	array( array( 'type' => array( 'string', 'integer' ), 'oneOf' => array( array( 'type' => 'integer' ) ), 'maxLength' => 0 ), array( '5' ) ),
 	array( array( 'oneOf' => array( array( 'type' => 'object', 'properties' => array( 'x' => array( 'type' => 'integer' ) ), 'required' => array( 'x' ) ), array( 'type' => 'object', 'properties' => array( 'y' => array( 'type' => 'integer' ) ), 'required' => array( 'y' ) ) ) ), array( array( 'c' => 1 ) ) ),
+	// anyOf: an option without a type takes the schema's, and a schema without one the matching option's.
+	array( array( 'anyOf' => array( array( 'type' => 'integer' ), array( 'type' => 'string' ) ) ), array( 5, '5', 'x', true, null, array( 1 ) ) ),
+	array( array( 'type' => 'string', 'anyOf' => array( array( 'minLength' => 2 ), array( 'enum' => array( 'a' ) ) ) ), array( 'a', 'ab', 'b', '', 5 ) ),
+	array( array( 'anyOf' => array( array( 'type' => 'boolean', 'enum' => array( true ) ), array( 'type' => 'array', 'uniqueItems' => true, 'minItems' => 1, 'items' => array( 'type' => 'string', 'enum' => array( 'post', 'page' ) ) ) ) ), array( true, false, 'true', array( 'post' ), array( 'post', 'post' ), array( 'nope' ), array(), 'post' ) ),
+	array( array( 'anyOf' => array( array( 'type' => 'integer', 'minimum' => 5 ), array( 'type' => 'integer', 'maximum' => 1 ) ) ), array( 7, 0, 3, '9' ) ),
 );
 foreach ( $cases as list( $schema, $values ) ) {
 	foreach ( $values as $value ) {

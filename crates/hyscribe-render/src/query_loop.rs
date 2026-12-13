@@ -45,6 +45,8 @@ impl Renderer<'_> {
         match id.filter(|_| enhanced_pagination) {
             Some(id) => {
                 self.assets.enqueue_style("wp-block-query");
+                self.assets
+                    .enqueue_module("@wordpress/block-library/query/view");
                 let id = id.to_php_string();
                 let mut tags = TagProcessor::new(&content);
                 // Off a tag, as when there is none, set_attribute() does nothing.

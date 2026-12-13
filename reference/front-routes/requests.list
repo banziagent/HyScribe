@@ -6,7 +6,8 @@
 # parse_request and one after redirect_canonical(), core's sitemap and
 # robots.txt with sitemaps off, the request's own query winning over a
 # rule's, a REST request parse_request never sees, core's sitemap rule
-# winning over the plugin's, and the request's context on template_redirect
+# winning over the plugin's, random content, which the plugin's rules and
+# post types leave to core, and the request's context on template_redirect
 # (ext_ctx): as text over the main query of each kind, a maintenance page
 # and a sitemap.
 plain	/?ext_map=list
@@ -56,3 +57,6 @@ pretty	/wp-json/ext/v1/closed?ext_early=1
 pretty	/hello-world/
 pretty	/hello-world/?ext_ctx=show
 pretty	/sample-page/?ext_ctx=maint
+plain	/?random=1
+pretty	/random/
+pretty	/random/category/uncategorized/

@@ -108,7 +108,12 @@ async fn activation(
     file: &str,
 ) -> Result<Acted, Option<String>> {
     let active = files(current);
-    let made = Acted::new(|live| runtime.activating(&active, extension, live), posting);
+    let made = Acted::new(
+        write,
+        |live| runtime.activating(&active, extension, live),
+        posting,
+    );
+    let made = made.await;
     let slug = extension.manifest.id.clone();
     let loaded = |fault: &Fault| {
         let (extension, hook, fault) = (slug.clone(), "load".into(), fault.clone());
@@ -252,6 +257,7 @@ async fn deactivation(
     };
     let active = files(current);
     let made = Acted::new(
+        write,
         |live| {
             let (request, reports) = runtime.request(&active, None, live);
             log(&reports, &mut std::io::stderr());
@@ -259,7 +265,7 @@ async fn deactivation(
         },
         posting(asked, site),
     );
-    let Ok(mut acted) = made else {
+    let Ok(mut acted) = made.await else {
         return;
     };
     let slug = found(site, file).map(|(_, found)| found.manifest.id);

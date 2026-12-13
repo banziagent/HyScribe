@@ -163,7 +163,7 @@ fn site_editor_before(admin: &Admin, query: &str, preloads: &Preloads) -> bool {
         return false;
     };
     let stylesheet = admin.site.option("stylesheet");
-    let paths = site_editor::preload_paths(post.as_ref(), 0, &stylesheet);
+    let paths = site_editor::preload_paths(post.as_ref(), 0, &stylesheet, query);
     unwritten_answered(paths, preloads)
 }
 

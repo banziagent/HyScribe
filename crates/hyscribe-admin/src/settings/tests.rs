@@ -7,6 +7,7 @@ use hyscribe_render::date::format_unix;
 
 use super::*;
 use crate::admin_bar::Browser;
+use crate::page::REMOVABLE;
 use crate::tests::{BROWSER, Role, SITE, first_difference, request};
 
 /// The query `reference/settings/golden.sh` asks the `s1referer` page
@@ -32,8 +33,13 @@ fn pages_are_php_s() {
     for line in golden.lines() {
         let f: Vec<&str> = line.split('\t').collect();
         let role: &'static str = Box::leak(format!("{}:{}", f[0], f[1]).into_boxed_str());
+        // The confirmation link's redirect, on a site with no change pending
+        // and with another one.
+        let confirmed = f[0] == "s1updated" || f[0] == "s1pending";
         let query = if f[0] == "s1referer" {
             REFERER_QUERY
+        } else if confirmed {
+            "?admin_email_updated=true"
         } else {
             ""
         };
@@ -42,9 +48,10 @@ fn pages_are_php_s() {
         let browser = Browser {
             user_agent: agent(f[0]),
             mobile_hint: None,
+            isolated: false,
         };
         // `wp_admin_canonical_url()` rebuilds the query.
-        let canonical = remove_query_arg(&[b"updated"], format!("{SITE}{path}").as_bytes());
+        let canonical = remove_query_arg(&REMOVABLE, format!("{SITE}{path}").as_bytes());
         let canonical = text(&canonical);
         let request = request(&canonical, &path, &browser);
         let screen = match f[2] {
@@ -156,7 +163,9 @@ pub(crate) fn kept_errors(variant: &str) -> Option<Vec<u8>> {
             "Settings save failed.",
             "error",
         )],
-        "o5permalink" => vec![saved("Permalink structure updated.")],
+        "o5permalink" | "o5random" | "o5randomempty" | "o5randompage" => {
+            vec![saved("Permalink structure updated.")]
+        }
         "o5email" => vec![
             error(
                 "general",
@@ -205,12 +214,24 @@ fn pages_after_saves_are_php_s() {
         let (variant, screen, query) = match case {
             "options-adminhash-bad" => ("default", "general", "?updated=false"),
             "options-dismiss" => ("default", "general", "?updated=true"),
+            "options-adminhash-good" => (
+                "default",
+                "general",
+                "?updated=true&admin_email_updated=true",
+            ),
             "options-general-email" => ("o5email", "general", "?settings-updated=true"),
             "options-privacy" => ("o5failed", "privacy", "?settings-updated=true"),
             // `show_on_front` other than page is saved as posts.
             "options-reading-other" => ("o5saved", "reading", "?settings-updated=true"),
             "options-permalink" => ("o5permalink", "permalink", "?settings-updated=true"),
             "options-permalink-error" => ("o5structure", "permalink", "?settings-updated=true"),
+            "options-permalink-random" => ("o5random", "permalink", "?settings-updated=true"),
+            "options-permalink-random-empty" => {
+                ("o5randomempty", "permalink", "?settings-updated=true")
+            }
+            "options-permalink-random-page" => {
+                ("o5randompage", "permalink", "?settings-updated=true")
+            }
             other => (
                 "o5saved",
                 other.trim_start_matches("options-"),
@@ -219,10 +240,7 @@ fn pages_after_saves_are_php_s() {
         };
         let role: &'static str = Box::leak(format!("{variant}:administrator").into_boxed_str());
         let path = format!("/hs-admin/options-{screen}{query}");
-        let canonical = remove_query_arg(
-            &[b"updated", b"settings-updated"],
-            format!("{SITE}{path}").as_bytes(),
-        );
+        let canonical = remove_query_arg(&REMOVABLE, format!("{SITE}{path}").as_bytes());
         let canonical = text(&canonical);
         let request = request(&canonical, &path, &BROWSER);
         let site = Role(role);
@@ -247,7 +265,7 @@ fn pages_after_saves_are_php_s() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(pages, 12);
+    assert_eq!(pages, 16);
     let site = Role("o5expired:administrator");
     let path = "/hs-admin/options-writing?settings-updated=true";
     let Answer::Page(page) = writing(&site, &request(SITE, path, &BROWSER)) else {
@@ -271,9 +289,9 @@ fn kept_notices_by_type() {
     };
     let kinds = page("o5kinds:administrator");
     for notice in [
-        "<div id='setting-error-one' class='notice notice-success settings-error is-dismissible'>",
-        "<div id='setting-error-two' class='notice notice-info settings-error is-dismissible'>",
-        "<div id='setting-error-three' class='notice other settings-error is-dismissible'>",
+        "<div class=\"notice notice-success is-dismissible settings-error\" id=\"setting-error-one\">",
+        "<div class=\"notice notice-info is-dismissible settings-error\" id=\"setting-error-two\">",
+        "<div class=\"notice is-dismissible settings-error other\" id=\"setting-error-three\">",
     ] {
         assert!(kinds.contains(notice), "{notice}");
     }

@@ -229,6 +229,25 @@ fn style_variations_are_sanitized() {
     assert_eq!(hyscribe_phpser::json_encode(&data).unwrap(), kept);
 }
 
+/// A block style variation partial allows its blocks' pseudo-classes, each
+/// once however often the block is named.
+#[test]
+fn a_partial_s_pseudo_classes_are_not_doubled() {
+    let fixture = fixture();
+    let styles = GlobalStyles::resolve(&fixture.sources());
+    let sanitized = |types: &str| {
+        let raw = format!(
+            r#"{{"version": 3, "title": "T", "blockTypes": {types}, "styles": {{":hover": {{"color": {{"text": "red"}}}}}}}}"#
+        );
+        let data = styles.theme_json(json_decode(raw.as_bytes()).unwrap());
+        hyscribe_phpser::json_encode(&data).unwrap()
+    };
+    let once = sanitized(r#"["core/button"]"#);
+    assert!(String::from_utf8_lossy(&once).contains(":hover"));
+    let twice = sanitized(r#"["core/button", "core/button"]"#);
+    assert!(String::from_utf8_lossy(&twice).contains(":hover"));
+}
+
 /// A site's global styles post is sanitized as the user's data: its
 /// presets are keyed by the `custom` origin (REST `templates-custom.tsv`).
 #[test]
@@ -256,6 +275,8 @@ fn lookups() {
         Some(&php::string("var(--wp--preset--spacing--50)"))
     );
     assert_eq!(styles.block_style("core/nothing", &["x"]), None);
+    assert!(styles.block_selectors("core/nothing").is_none());
+    assert!(styles.block_selectors("core/button").is_some());
     let sizes = styles.presets(&["typography", "fontSizes"]);
     let origins: Vec<_> = sizes.iter().map(|(o, list)| (*o, list.len())).collect();
     assert_eq!(origins, [("default", 4), ("theme", 5)]);

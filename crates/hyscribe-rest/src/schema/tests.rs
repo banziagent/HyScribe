@@ -56,6 +56,11 @@ fn keywords_not_ported_are_refused() {
             validate_value_from_schema(&value, &nested, "p"),
             Err(Refusal(None))
         );
+        let any_of = object([("anyOf", Value::Array(vec![(Key::Int(0), schema.clone())]))]);
+        assert_eq!(
+            validate_value_from_schema(&text("a"), &any_of, "p"),
+            Err(Refusal(None))
+        );
         let one_of = object([("oneOf", Value::Array(vec![(Key::Int(0), schema)]))]);
         assert_eq!(
             sanitize_value_from_schema(&text("a"), &one_of, "p"),
@@ -121,4 +126,32 @@ fn ip_addresses_are_read_as_php_reads_them() {
         validate_value_from_schema(&fatal, &schema, "p"),
         Err(Refusal(None))
     );
+}
+
+/// An anchor the byte matcher cannot hold at the pattern's ends is refused
+/// as unported, as is an opening one with an alternation.
+#[test]
+fn anchors_off_the_ends_are_refused() {
+    for source in ["^a|b", "a\\$", "a^b", "a$b", "$", "^$|x"] {
+        let schema = object([("type", text("string")), ("pattern", text(source))]);
+        assert_eq!(
+            validate_value_from_schema(&text("a"), &schema, "p"),
+            Err(Refusal(None)),
+            "{source}"
+        );
+    }
+    // Syntax the matcher does not hold is refused too.
+    let schema = object([("type", text("string")), ("pattern", text("(a"))]);
+    assert_eq!(
+        validate_value_from_schema(&text("a"), &schema, "p"),
+        Err(Refusal(None))
+    );
+    for source in ["^a", "a$", "^a$", "a|b$"] {
+        let schema = object([("type", text("string")), ("pattern", text(source))]);
+        assert_eq!(
+            validate_value_from_schema(&text("a"), &schema, "p"),
+            Ok(()),
+            "{source}"
+        );
+    }
 }

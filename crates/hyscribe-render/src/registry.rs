@@ -63,6 +63,24 @@ pub(crate) fn load(json: &[u8]) -> HashMap<Vec<u8>, BlockType> {
 }
 
 impl BlockType {
+    /// The block type as a theme's `block_type_metadata` filter leaves it:
+    /// `fields` holds the `attributes` and `supports` it ends with, as
+    /// `reference/rest/registered.php` exports them.
+    pub fn filtered(&self, fields: &Value) -> BlockType {
+        let attributes = match fields.get_str("attributes") {
+            Some(Value::Array(attributes)) => attributes.clone(),
+            _ => self.attributes.clone(),
+        };
+        BlockType {
+            attributes,
+            supports: fields
+                .get_str("supports")
+                .cloned()
+                .unwrap_or_else(|| self.supports.clone()),
+            view_script_modules: self.view_script_modules.clone(),
+        }
+    }
+
     /// `prepare_attributes_for_render()`: invalid values are dropped, and
     /// missing attributes with a default get it.
     pub fn prepare(&self, attributes: &[(Key, Value)]) -> Vec<(Key, Value)> {

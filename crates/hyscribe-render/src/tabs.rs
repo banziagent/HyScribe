@@ -32,7 +32,7 @@ impl Renderer<'_> {
         let parsed = block.attrs.as_deref().unwrap_or_default();
         let id = match lookup(parsed, "anchor").filter(|id| **id != Value::Null) {
             Some(id) => id.clone(),
-            None => Value::String(self.unique_id("tabs_")),
+            None => Value::String(self.unique_prefixed_id(b"tabs_")),
         };
         let context = TabsContext {
             list: tabs_list(&block.inner_blocks, &id),
@@ -57,7 +57,11 @@ impl Renderer<'_> {
         tags.next_tag(None, Some(b"wp-block-tabs"));
         tags.set_attribute(b"data-wp-interactive", b"core/tabs");
         tags.set_attribute(b"data-wp-context", &json_encode(&state).unwrap_or_default());
-        tags.set_attribute(b"data-wp-init", b"callbacks.onTabsInit");
+        tags.set_attribute(b"data-wp-init", b"callbacks.activateTabByHash");
+        tags.set_attribute(
+            b"data-wp-on-window--hashchange",
+            b"callbacks.activateTabByHash",
+        );
         tags.set_attribute(b"data-wp-on--keydown", b"actions.handleTabKeyDown");
         let ids = context.list.into_iter().map(Value::String).collect();
         self.assets
@@ -112,8 +116,8 @@ impl Renderer<'_> {
             .as_ref()
             .map(|tabs| tabs.id.to_php_string())
             .unwrap_or_default();
-        let counter = self.tab_counters.entry(tabs_id.clone()).or_insert(0);
-        let index = *counter;
+        let counter = self.tab_counters.entry(tabs_id.clone()).or_insert(1);
+        let number = *counter;
         *counter += 1;
         let mut tags = TagProcessor::new(&content);
         tags.next_tag(None, Some(b"wp-block-tab-panel"));
@@ -123,11 +127,15 @@ impl Renderer<'_> {
             None => Vec::new(),
         };
         if is_empty_string(&id) {
-            id = panel_id(&tabs_id, index);
+            id = panel_id(&tabs_id, number);
             tags.set_attribute(b"id", &id);
         }
         tags.set_attribute(b"aria-labelledby", &[b"tab__", &id[..]].concat());
-        tags.set_attribute(b"data-wp-bind--hidden", b"!state.isActiveTab");
+        // The client hides a panel: a visitor whose browser never runs the
+        // block's script is given every panel's content.
+        tags.set_attribute(b"data-wp-bind--hidden", b"state.isHidden");
+        tags.set_attribute(b"data-wp-bind--tabindex", b"state.tabIndexAttribute");
+        tags.set_attribute(b"data-wp-on--beforematch", b"actions.handleBeforeMatch");
         tags.get_updated_html().to_vec()
     }
 }
@@ -146,24 +154,24 @@ fn tabs_list(inner: &[Block], tabs_id: &Value) -> Vec<Vec<u8>> {
         .inner_blocks
         .iter()
         .filter(|block| block.name.as_deref() == Some("core/tab-panel"))
-        .enumerate()
-        .map(|(index, panel)| {
+        .zip(1_u64..)
+        .map(|(panel, number)| {
             let parsed = panel.attrs.as_deref().unwrap_or_default();
             let id = match lookup(parsed, "anchor").filter(|anchor| !anchor.is_empty()) {
                 Some(anchor) => anchor.to_php_string(),
-                None => panel_id(&tabs_id, index as u64),
+                None => panel_id(&tabs_id, number),
             };
             esc_attr(&id).into_bytes()
         })
         .collect()
 }
 
-/// A panel's ID from its position: under its tabs' ID if there is one.
-fn panel_id(tabs_id: &[u8], index: u64) -> Vec<u8> {
+/// A panel's ID from its 1 based position: under its tabs' ID if there is one.
+fn panel_id(tabs_id: &[u8], number: u64) -> Vec<u8> {
     if is_empty_string(tabs_id) {
-        format!("tab-{index}").into_bytes()
+        format!("tab-{number}").into_bytes()
     } else {
-        [tabs_id, format!("-tab-{index}").as_bytes()].concat()
+        [tabs_id, format!("-tab-{number}").as_bytes()].concat()
     }
 }
 

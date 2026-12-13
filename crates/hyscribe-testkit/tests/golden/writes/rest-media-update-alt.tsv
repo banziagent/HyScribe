@@ -1,8 +1,8 @@
 # The rows PHP WordPress writes for the action rest-media-update-alt (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:14 to 2026-12-04 02:55:14 UTC.
+# %now% and %unix% stand for times from 2026-12-12 02:35:06 to 2026-12-12 02:35:06 UTC.
 # %wp_posts:1% is 9301.
-# %wp_postmeta:1% is 9747.
-# %wp_postmeta:2% is 9748.
-# %wp_postmeta:3% is 9749.
-# %wp_postmeta:4% is 9750.
+# %wp_postmeta:1% is 891.
+# %wp_postmeta:2% is 892.
+# %wp_postmeta:3% is 893.
+# %wp_postmeta:4% is 894.
 wp_postmeta	%wp_postmeta:3%	~	meta_value	Old alt	

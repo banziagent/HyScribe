@@ -140,21 +140,12 @@ const IN_BLOCKS: &str = "the global post inside a block template is not ported";
 /// loads, `widgets-block-editor` on `after_setup_theme`.
 const CORE_SUPPORTS: [&str; 2] = ["core-block-patterns", "widgets-block-editor"];
 
-/// The `html5` types `_add_default_theme_supports()` gives a block theme.
-const BLOCK_HTML5: [&str; 7] = [
-    "comment-form",
-    "comment-list",
-    "search-form",
-    "gallery",
-    "caption",
-    "style",
-    "script",
-];
-
 /// What `current_theme_supports()` reads of an embedded block theme:
 /// `$_wp_theme_features`' keys and its post formats, as exported.
 struct Embedded {
     features: Vec<String>,
+    /// The types its `html5` support lists, which `functions.php` may add to.
+    html5: Vec<String>,
     formats: Vec<&'static str>,
 }
 
@@ -162,8 +153,12 @@ impl Embedded {
     fn of(theme: &hyscribe_render::theme::Theme) -> Embedded {
         let features = theme.registered("theme_features").iter();
         let features = features.map(|(_, feature)| lossy(&feature.to_php_string()));
+        let html5 = theme.registered("html5").iter();
         Embedded {
             features: features.collect(),
+            html5: html5
+                .map(|(_, kind)| lossy(&kind.to_php_string()))
+                .collect(),
             formats: theme.post_formats().to_vec(),
         }
     }
@@ -175,7 +170,7 @@ impl Embedded {
             return Some(false);
         }
         match (feature, kind) {
-            ("html5", Some(kind)) => Some(BLOCK_HTML5.contains(&kind)),
+            ("html5", Some(kind)) => Some(self.html5.iter().any(|listed| listed == kind)),
             ("post-formats", Some(format)) => Some(self.formats.contains(&format)),
             ("custom-logo" | "custom-header" | "custom-background", Some(_)) => None,
             _ => Some(true),

@@ -469,6 +469,21 @@ pub(crate) fn preloads(
     memo.filter(|_| finished)
 }
 
+/// The script modules of the entity actions and fields `user` may use, over
+/// a read of the site of its own (`wp_get_all_registered_entity_action_modules()`).
+pub(crate) fn entity_modules(admin: &LoginReads, user: u64) -> Vec<String> {
+    let mut reads = LoginReads::new(admin.site, Handle::current(), admin.now);
+    reads.act_as(user, admin.session_token().to_vec());
+    let rest = Rest {
+        reads,
+        site: admin.site,
+        user,
+        caps: OnceCell::new(),
+        plugins: None,
+    };
+    hyscribe_rest::entity_script_modules(&rest, (user, admin.now))
+}
+
 /// A fatal error in an extension's route, as `WP_Fatal_Error_Handler`
 /// answers one through `wp_die()` after the headers the REST API sent:
 /// JSON for a JSON request, else the error page; the fault is logged with

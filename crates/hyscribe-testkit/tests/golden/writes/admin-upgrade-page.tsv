@@ -1,0 +1,7 @@
+# The rows PHP WordPress writes for the action admin-upgrade-page (reference/writes/golden.sh).
+# %now% and %unix% stand for times from 2026-12-11 10:34:07 to 2026-12-11 10:34:07 UTC.
+# %wp_options:1% is 191.
+wp_options	_site_transient_update_core	-	autoload	off
+wp_options	_site_transient_update_core	-	option_id	%wp_options:1%
+wp_options	_site_transient_update_core	-	option_name	_site_transient_update_core
+wp_options	_site_transient_update_core	-	option_value	O:8:"stdClass":1:{s:12:"last_checked";i:1;}

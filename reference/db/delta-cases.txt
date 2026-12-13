@@ -312,3 +312,58 @@ CREATE TABLE {prefix}ext_log (
   PRIMARY KEY  (id),
   KEY level (level)
 ) {charset_collate};
+
+@ widths 1
+CREATE TABLE {prefix}hsd_widths (
+  id bigint unsigned NOT NULL AUTO_INCREMENT,
+  a tinyint NOT NULL DEFAULT '0',
+  b tinyint unsigned NOT NULL DEFAULT '0',
+  c smallint NOT NULL DEFAULT '0',
+  d smallint unsigned NOT NULL DEFAULT '0',
+  e mediumint NOT NULL DEFAULT '0',
+  f mediumint unsigned NOT NULL DEFAULT '0',
+  g int NOT NULL DEFAULT '0',
+  h int unsigned NOT NULL DEFAULT '0',
+  i bigint NOT NULL DEFAULT '0',
+  j bigint unsigned NOT NULL DEFAULT '0',
+  k integer NOT NULL DEFAULT '0',
+  l INTEGER UNSIGNED NOT NULL DEFAULT '0',
+  m int(5) NOT NULL DEFAULT '0',
+  PRIMARY KEY  (id)
+) {charset_collate};
+@ widths 2
+CREATE TABLE {prefix}hsd_widths (
+  id bigint unsigned NOT NULL AUTO_INCREMENT,
+  a tinyint NOT NULL DEFAULT '0',
+  b tinyint unsigned NOT NULL DEFAULT '0',
+  c smallint NOT NULL DEFAULT '0',
+  d smallint unsigned NOT NULL DEFAULT '0',
+  e mediumint NOT NULL DEFAULT '0',
+  f mediumint unsigned NOT NULL DEFAULT '0',
+  g int NOT NULL DEFAULT '0',
+  h int unsigned NOT NULL DEFAULT '0',
+  i bigint NOT NULL DEFAULT '0',
+  j bigint unsigned NOT NULL DEFAULT '0',
+  k integer NOT NULL DEFAULT '0',
+  l INTEGER UNSIGNED NOT NULL DEFAULT '0',
+  m int(5) NOT NULL DEFAULT '0',
+  PRIMARY KEY  (id)
+) {charset_collate};
+@ widths 3
+CREATE TABLE {prefix}hsd_widths (
+  id bigint unsigned NOT NULL AUTO_INCREMENT,
+  a smallint NOT NULL DEFAULT '0',
+  b tinyint NOT NULL DEFAULT '0',
+  c smallint(3) NOT NULL DEFAULT '0',
+  d integer unsigned NOT NULL DEFAULT '0',
+  e int NOT NULL DEFAULT '0',
+  f mediumint NOT NULL DEFAULT '0',
+  g bigint NOT NULL DEFAULT '0',
+  h int(10) unsigned NOT NULL DEFAULT '0',
+  i bigint NOT NULL DEFAULT '0',
+  j bigint(20) unsigned NOT NULL DEFAULT '0',
+  k int NOT NULL DEFAULT '0',
+  l int unsigned NOT NULL DEFAULT '0',
+  m int NOT NULL DEFAULT '0',
+  PRIMARY KEY  (id)
+) {charset_collate};

@@ -36,5 +36,13 @@ fn matches_php() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!(golden.lines().count(), 32);
+    assert_eq!(golden.lines().count(), 69);
+}
+
+/// A comment never closed leaves nothing after the button's tag.
+#[test]
+fn a_comment_left_open_ends_the_content() {
+    assert!(super::is_empty(b"<!-- never closed", b"a"));
+    assert!(super::is_empty(b"<!-- c --><!-- never", b"a"));
+    assert!(!super::is_empty(b"<!-- c -->text", b"a"));
 }

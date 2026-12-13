@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The icon routes of WordPress 7.2 for reference/rest/golden.sh (method,
+# target, flags): the icons and collections of the public collections as a
+# visitor and each role, their filters, search, _fields, contexts, the
+# routes' refusals and their descriptions.
+GET	/?rest_route=/wp/v2/icons
+GET	/?rest_route=/wp/v2/icons&context=embed
+GET	/?rest_route=/wp/v2/icons&context=edit
+GET	/?rest_route=/wp/v2/icons&_fields=name,label
+GET	/?rest_route=/wp/v2/icons&_fields=keywords
+GET	/?rest_route=/wp/v2/icons&_fields=name,_links
+GET	/?rest_route=/wp/v2/icons&search=arrow
+GET	/?rest_route=/wp/v2/icons&search=ARROW&_fields=name
+GET	/?rest_route=/wp/v2/icons&search=wildcard&_fields=name,keywords
+GET	/?rest_route=/wp/v2/icons&search=0&_fields=name
+GET	/?rest_route=/wp/v2/icons&search=&_fields=name
+GET	/?rest_route=/wp/v2/icons&search=nothing-matches
+GET	/?rest_route=/wp/v2/icons&search=<b>arrow</b>&_fields=name
+GET	/?rest_route=/wp/v2/icons&collection=core&_fields=name
+GET	/?rest_route=/wp/v2/icons&collection=core-admin&_fields=name
+GET	/?rest_route=/wp/v2/icons&collection=nope
+GET	/?rest_route=/wp/v2/icons&collection=Bad
+GET	/?rest_route=/wp/v2/icons&collection=-bad
+GET	/?rest_route=/wp/v2/icons&collection=bad-
+GET	/?rest_route=/wp/v2/icons&collection=a
+GET	/?rest_route=/wp/v2/icons&collection[]=core
+GET	/?rest_route=/wp/v2/icons&collection=
+GET	/?rest_route=/wp/v2/icons&context=nope
+GET	/?rest_route=/wp/v2/icons&page=2&per_page=5&_fields=name
+GET	/?rest_route=/wp/v2/icons&per_page=0
+GET	/?rest_route=/wp/v2/icons/core&_fields=name
+GET	/?rest_route=/wp/v2/icons/core&search=arrow&_fields=name
+GET	/?rest_route=/wp/v2/icons/core-admin
+GET	/?rest_route=/wp/v2/icons/nope
+GET	/?rest_route=/wp/v2/icons/core/arrow-down
+GET	/?rest_route=/wp/v2/icons/core/arrow-down&context=embed
+GET	/?rest_route=/wp/v2/icons/core/arrow-down&_fields=name,content
+GET	/?rest_route=/wp/v2/icons/core/asterisk
+GET	/?rest_route=/wp/v2/icons/core/verse
+GET	/?rest_route=/wp/v2/icons/core-admin/arrow-down
+GET	/?rest_route=/wp/v2/icons/core/nope
+GET	/?rest_route=/wp/v2/icons/nope/arrow-down
+GET	/?rest_route=/wp/v2/icons/core/arrow-down&context=nope
+GET	/?rest_route=/wp/v2/icons/core/a/b
+POST	/?rest_route=/wp/v2/icons
+POST	/?rest_route=/wp/v2/icons/core/arrow-down
+OPTIONS	/?rest_route=/wp/v2/icons
+OPTIONS	/?rest_route=/wp/v2/icons/core
+OPTIONS	/?rest_route=/wp/v2/icons/core/arrow-down
+HEAD	/?rest_route=/wp/v2/icons
+HEAD	/?rest_route=/wp/v2/icons&collection=nope
+GET	/wp-json/wp/v2/icons/core/arrow-up	pretty
+GET	/?rest_route=/wp/v2/icon-collections
+GET	/?rest_route=/wp/v2/icon-collections&context=embed
+GET	/?rest_route=/wp/v2/icon-collections&_fields=slug
+GET	/?rest_route=/wp/v2/icon-collections&_fields=slug,_links
+GET	/?rest_route=/wp/v2/icon-collections&search=zzz
+GET	/?rest_route=/wp/v2/icon-collections&context=nope
+GET	/?rest_route=/wp/v2/icon-collections/core
+GET	/?rest_route=/wp/v2/icon-collections/core&context=edit
+GET	/?rest_route=/wp/v2/icon-collections/core&_fields=label
+GET	/?rest_route=/wp/v2/icon-collections/core-admin
+GET	/?rest_route=/wp/v2/icon-collections/nope
+GET	/?rest_route=/wp/v2/icon-collections/core&context=nope
+POST	/?rest_route=/wp/v2/icon-collections
+OPTIONS	/?rest_route=/wp/v2/icon-collections
+OPTIONS	/?rest_route=/wp/v2/icon-collections/core
+HEAD	/?rest_route=/wp/v2/icon-collections

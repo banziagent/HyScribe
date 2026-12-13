@@ -140,6 +140,7 @@ fn index(context: &Context, params: &Params) -> Result<Response, RestError> {
             ("image_size_threshold", Value::Int(2560)),
             ("image_strip_meta", Value::Bool(true)),
             ("image_max_bit_depth", Value::Int(16)),
+            ("generate_animated_image_subsizes", Value::Bool(true)),
         ]);
     }
     let mut response = Response::new(Value::Null, 200);

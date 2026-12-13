@@ -18,7 +18,7 @@ use crate::page::{Extras, Page, Request, admin_page_with};
 use crate::posts::PostsSite;
 
 /// The fields of the REST index the editor's site entity reads, in its order.
-pub(crate) const INDEX_FIELDS: &str = "description,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front";
+pub(crate) const INDEX_FIELDS: &str = "description,generate_animated_image_subsizes,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front";
 
 /// `rest_get_route_for_post_type_items()` of the post types the page names.
 fn items_route(post_type: &str) -> &'static str {
@@ -53,7 +53,7 @@ pub fn preload_paths(
     let context = if edit_theme { "edit" } else { "view" };
     let get = |path: String| ("GET", path);
     let options = |path: &str| ("OPTIONS", path.to_string());
-    let mut paths = vec![
+    vec![
         get("/wp/v2/types?context=view".into()),
         get("/wp/v2/taxonomies?context=view".into()),
         get(format!("{route}?context=edit")),
@@ -81,15 +81,14 @@ pub fn preload_paths(
         get("/wp/v2/templates/lookup?slug=front-page".into()),
         get("/wp/v2/taxonomies?context=edit".into()),
         options(items_route(kind)),
-    ];
-    // Posts and pages support authors.
-    if post.author > 0 {
-        let author = post.author;
-        paths.push(get(format!(
-            "/wp/v2/users/{author}?context=view&_fields=id,name"
-        )));
-    }
-    paths
+        // `useViewConfig` asks for the form of the post type only.
+        get(format!(
+            "/wp/v2/view-config?kind=postType&name={kind}&_fields=form"
+        )),
+        // `_wp_preload_entity_actions()` and `_wp_preload_entity_fields()`.
+        get(format!("/wp/v2/entity-actions?kind=postType&name={kind}")),
+        get(format!("/wp/v2/entity-fields?kind=postType&name={kind}")),
+    ]
 }
 
 /// The answer to one preloaded request: `None` where it is not ported,
@@ -169,10 +168,10 @@ fn block_styles_script(theme: &Theme) -> String {
 /// variables, the theme's block styles, and `preloads`, the memo
 /// [`preloaded`] gives.
 pub(crate) fn editor_assets(site: &dyn PostsSite, assets: &mut Assets, preloads: &Value) {
-    // `enqueue_block_assets`' own styles of the theme, queued after the color scheme's.
+    // `enqueue_block_assets`' own styles of the theme, queued after the session check's.
     for (handle, src, ver) in site.active_theme().editor_styles().iter().rev() {
         assets.register_style(handle, src, ver);
-        assets.enqueue_style_after("colors", handle);
+        assets.enqueue_style_after("wp-auth-check", handle);
     }
     let variables = site
         .active_theme()
@@ -282,16 +281,23 @@ pub fn editor_page(
         for (handle, script) in &after {
             assets.add_inline_script(handle, "after", script);
         }
+        if request.browser.isolated {
+            let script = crate::media::upload_pipeline_script(site, true);
+            assets.add_inline_script("media-upload-pipeline", "before", &script);
+        }
     };
     let modules = ["@wordpress/latex-to-mathml/loader".to_string()];
     let rich = form::rich_editing(site, request.browser);
     let editor = if rich { RICH_EDITOR } else { DEFAULT_EDITOR };
     let editor = editor.replace("%site_url%", &site_url);
     let footer = format!("{editor}{}", crate::comments::link_dialog(site));
+    let scripts = crate::media::with_frame_upload(request.browser, &form::SCRIPTS);
     let extras = Extras {
         body_class: " is-fullscreen-mode",
         block_editor: true,
         modules: &modules,
+        own_modules: &[],
+        enqueued: None,
         assets: Some(&more),
         footer: Some(&footer),
     };
@@ -330,7 +336,7 @@ pub fn editor_page(
         sidebar: "",
         screen_options: "",
         styles: &form::STYLES,
-        scripts: &form::SCRIPTS,
+        scripts: &scripts,
         late_scripts: &[],
         script_data: &script_data,
         script_after: &[],

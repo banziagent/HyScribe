@@ -3,10 +3,10 @@
 //
 // Oracle for hyscribe-admin's style and script printing: print_admin_styles(),
 // print_head_scripts() and print_footer_scripts() over sets of enqueued
-// handles, with concatenation on and off, on the registry an admin request has.
-// URLs and nonces are replaced by registry.json's placeholders. One case per
-// line:
-//   1 or 0 (concatenate) <TAB> styles, comma-separated <TAB> scripts <TAB> hex(output)
+// handles, on the registry an admin request has (WordPress 7.2 no longer
+// concatenates). URLs and nonces are replaced by registry.json's placeholders.
+// One case per line:
+//   styles, comma-separated <TAB> scripts <TAB> hex(output)
 define( 'DISABLE_WP_CRON', true );
 define( 'WP_ADMIN', true );
 require '/var/www/html/wp-load.php';
@@ -39,26 +39,21 @@ $cases = array(
 	array( 'common', 'underscore,code-editor' ),
 );
 foreach ( $cases as list( $styles, $scripts ) ) {
-	foreach ( array( true, false ) as $concatenate ) {
-		foreach ( array( wp_styles(), wp_scripts() ) as $registry ) {
-			$registry->queue = $registry->to_do = $registry->done = $registry->groups = $registry->args = array();
-			$registry->concat = $registry->concat_version = $registry->print_code = $registry->print_html = '';
-			$registry->ext_handles = $registry->ext_version = '';
-		}
-		wp_scripts()->in_footer = array();
-		$GLOBALS['concatenate_scripts'] = $concatenate;
-		foreach ( array_filter( explode( ',', $styles ) ) as $handle ) {
-			wp_enqueue_style( $handle );
-		}
-		foreach ( array_filter( explode( ',', $scripts ) ) as $handle ) {
-			wp_enqueue_script( $handle );
-		}
-		ob_start();
-		print_admin_styles();
-		print_head_scripts();
-		echo "<!-- footer -->\n";
-		print_footer_scripts();
-		$output = ob_get_clean();
-		echo $concatenate ? 1 : 0, "\t", $styles, "\t", $scripts, "\t", bin2hex( placeholders( $output ) ), "\n";
+	foreach ( array( wp_styles(), wp_scripts() ) as $registry ) {
+		$registry->queue = $registry->to_do = $registry->done = $registry->groups = $registry->args = array();
 	}
+	wp_scripts()->in_footer = array();
+	foreach ( array_filter( explode( ',', $styles ) ) as $handle ) {
+		wp_enqueue_style( $handle );
+	}
+	foreach ( array_filter( explode( ',', $scripts ) ) as $handle ) {
+		wp_enqueue_script( $handle );
+	}
+	ob_start();
+	print_admin_styles();
+	print_head_scripts();
+	echo "<!-- footer -->\n";
+	print_footer_scripts();
+	$output = ob_get_clean();
+	echo $styles, "\t", $scripts, "\t", bin2hex( placeholders( $output ) ), "\n";
 }

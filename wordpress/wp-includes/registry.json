@@ -922,7 +922,7 @@
             "args": null,
             "extra": {
                 "after": [
-                    "/*! This file is auto-generated */\n@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}#adminmenu>.menu-top{view-transition-name:attr(id type(<custom-ident>),none)}}"
+                    "/*! This file is auto-generated */\n@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}#adminmenu>.menu-top{view-transition-name:attr(id type(<custom-ident>),none);view-transition-class:wp-menu-top}#collapse-menu{view-transition-name:collapse-menu}::view-transition-image-pair(.wp-menu-top){overflow:clip}@media screen and (min-width:783px){#adminmenu>.wp-not-current-submenu.opensub>.wp-submenu,#adminmenu>.wp-not-current-submenu>a.menu-top:focus+.wp-submenu,.folded #adminmenu>.menu-top>a.menu-top:focus+.wp-submenu,.folded #adminmenu>.opensub>.wp-submenu{view-transition-name:match-element;view-transition-group:nearest}}@media screen and (min-width:783px) and (max-width:960px){.auto-fold #adminmenu>.menu-top>a.menu-top:focus+.wp-submenu,.auto-fold #adminmenu>.opensub>.wp-submenu{view-transition-name:match-element;view-transition-group:nearest}}}"
                 ]
             },
             "textdomain": null
@@ -1353,7 +1353,6 @@
             "args": 1,
             "extra": {
                 "after": [
-                    false,
                     "window.wp.oldEditor = window.wp.editor;"
                 ]
             },
@@ -1712,7 +1711,7 @@
             "deps": [
                 "jquery"
             ],
-            "ver": "4.3.0",
+            "ver": "4.4.0",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -1741,7 +1740,7 @@
         "jquery-migrate": {
             "src": "/wp-includes/js/jquery/jquery-migrate.min.js",
             "deps": [],
-            "ver": "3.4.1",
+            "ver": "3.6.0",
             "args": null,
             "extra": [],
             "textdomain": null
@@ -1850,7 +1849,6 @@
             "args": 1,
             "extra": {
                 "before": [
-                    false,
                     "jQuery.uiBackCompat = true;"
                 ]
             },
@@ -2092,7 +2090,6 @@
             "args": 1,
             "extra": {
                 "after": [
-                    false,
                     "window.lodash = _.noConflict();"
                 ]
             },
@@ -2167,6 +2164,17 @@
             "extra": [],
             "textdomain": "default"
         },
+        "media-frame-upload": {
+            "src": "/wp-admin/js/media-frame-upload.min.js",
+            "deps": [
+                "media-views",
+                "media-upload-pipeline"
+            ],
+            "ver": false,
+            "args": 1,
+            "extra": [],
+            "textdomain": null
+        },
         "media-gallery": {
             "src": "/wp-admin/js/media-gallery.min.js",
             "deps": [
@@ -2219,6 +2227,19 @@
             },
             "textdomain": null
         },
+        "media-new-upload": {
+            "src": "/wp-admin/js/media-new-upload.min.js",
+            "deps": [
+                "plupload-handlers",
+                "media-upload-pipeline",
+                "wp-a11y",
+                "wp-i18n"
+            ],
+            "ver": false,
+            "args": 1,
+            "extra": [],
+            "textdomain": "default"
+        },
         "media-upload": {
             "src": "/wp-admin/js/media-upload.min.js",
             "deps": [
@@ -2229,6 +2250,22 @@
             "args": 1,
             "extra": [],
             "textdomain": null
+        },
+        "media-upload-pipeline": {
+            "src": "/wp-admin/js/media-upload-pipeline.min.js",
+            "deps": [
+                "plupload",
+                "wp-upload-media",
+                "wp-media-utils",
+                "wp-api-fetch",
+                "wp-data",
+                "wp-element",
+                "wp-i18n"
+            ],
+            "ver": false,
+            "args": 1,
+            "extra": [],
+            "textdomain": "default"
         },
         "media-video-widget": {
             "src": "/wp-admin/js/widgets/media-video-widget.min.js",
@@ -2272,7 +2309,6 @@
             "args": null,
             "extra": {
                 "after": [
-                    false,
                     "wp.mediaWidgets.init();"
                 ]
             },
@@ -2299,7 +2335,6 @@
             "args": 1,
             "extra": {
                 "before": [
-                    false,
                     "var mejsL10n = {\"language\":\"en\",\"strings\":{\"mejs.download-file\":\"Download File\",\"mejs.install-flash\":\"You are using a browser that does not have Flash player enabled or installed. Please turn on your Flash player plugin or download the latest version from https://get.adobe.com/flashplayer/\",\"mejs.fullscreen\":\"Fullscreen\",\"mejs.play\":\"Play\",\"mejs.pause\":\"Pause\",\"mejs.time-slider\":\"Time Slider\",\"mejs.time-help-text\":\"Use Left/Right Arrow keys to advance one second, Up/Down arrows to advance ten seconds.\",\"mejs.live-broadcast\":\"Live Broadcast\",\"mejs.volume-help-text\":\"Use Up/Down Arrow keys to increase or decrease volume.\",\"mejs.unmute\":\"Unmute\",\"mejs.mute\":\"Mute\",\"mejs.volume-slider\":\"Volume Slider\",\"mejs.video-player\":\"Video Player\",\"mejs.audio-player\":\"Audio Player\",\"mejs.captions-subtitles\":\"Captions/Subtitles\",\"mejs.captions-chapters\":\"Chapters\",\"mejs.none\":\"None\",\"mejs.afrikaans\":\"Afrikaans\",\"mejs.albanian\":\"Albanian\",\"mejs.arabic\":\"Arabic\",\"mejs.belarusian\":\"Belarusian\",\"mejs.bulgarian\":\"Bulgarian\",\"mejs.catalan\":\"Catalan\",\"mejs.chinese\":\"Chinese\",\"mejs.chinese-simplified\":\"Chinese (Simplified)\",\"mejs.chinese-traditional\":\"Chinese (Traditional)\",\"mejs.croatian\":\"Croatian\",\"mejs.czech\":\"Czech\",\"mejs.danish\":\"Danish\",\"mejs.dutch\":\"Dutch\",\"mejs.english\":\"English\",\"mejs.estonian\":\"Estonian\",\"mejs.filipino\":\"Filipino\",\"mejs.finnish\":\"Finnish\",\"mejs.french\":\"French\",\"mejs.galician\":\"Galician\",\"mejs.german\":\"German\",\"mejs.greek\":\"Greek\",\"mejs.haitian-creole\":\"Haitian Creole\",\"mejs.hebrew\":\"Hebrew\",\"mejs.hindi\":\"Hindi\",\"mejs.hungarian\":\"Hungarian\",\"mejs.icelandic\":\"Icelandic\",\"mejs.indonesian\":\"Indonesian\",\"mejs.irish\":\"Irish\",\"mejs.italian\":\"Italian\",\"mejs.japanese\":\"Japanese\",\"mejs.korean\":\"Korean\",\"mejs.latvian\":\"Latvian\",\"mejs.lithuanian\":\"Lithuanian\",\"mejs.macedonian\":\"Macedonian\",\"mejs.malay\":\"Malay\",\"mejs.maltese\":\"Maltese\",\"mejs.norwegian\":\"Norwegian\",\"mejs.persian\":\"Persian\",\"mejs.polish\":\"Polish\",\"mejs.portuguese\":\"Portuguese\",\"mejs.romanian\":\"Romanian\",\"mejs.russian\":\"Russian\",\"mejs.serbian\":\"Serbian\",\"mejs.slovak\":\"Slovak\",\"mejs.slovenian\":\"Slovenian\",\"mejs.spanish\":\"Spanish\",\"mejs.swahili\":\"Swahili\",\"mejs.swedish\":\"Swedish\",\"mejs.tagalog\":\"Tagalog\",\"mejs.thai\":\"Thai\",\"mejs.turkish\":\"Turkish\",\"mejs.ukrainian\":\"Ukrainian\",\"mejs.vietnamese\":\"Vietnamese\",\"mejs.welsh\":\"Welsh\",\"mejs.yiddish\":\"Yiddish\"}};"
                 ]
             },
@@ -2326,11 +2361,10 @@
         "moment": {
             "src": "/wp-includes/js/dist/vendor/moment.min.js",
             "deps": [],
-            "ver": "2.30.1",
+            "ver": "2.31.0",
             "args": 1,
             "extra": {
                 "after": [
-                    false,
                     "moment.updateLocale( 'en_US', {\"months\":[\"January\",\"February\",\"March\",\"April\",\"May\",\"June\",\"July\",\"August\",\"September\",\"October\",\"November\",\"December\"],\"monthsShort\":[\"Jan\",\"Feb\",\"Mar\",\"Apr\",\"May\",\"Jun\",\"Jul\",\"Aug\",\"Sep\",\"Oct\",\"Nov\",\"Dec\"],\"weekdays\":[\"Sunday\",\"Monday\",\"Tuesday\",\"Wednesday\",\"Thursday\",\"Friday\",\"Saturday\"],\"weekdaysShort\":[\"Sun\",\"Mon\",\"Tue\",\"Wed\",\"Thu\",\"Fri\",\"Sat\"],\"week\":{\"dow\":1},\"longDateFormat\":{\"LT\":\"g:i a\",\"LTS\":null,\"L\":null,\"LL\":\"F j, Y\",\"LLL\":\"F j, Y g:i a\",\"LLLL\":null}} );"
                 ]
             },
@@ -2798,12 +2832,13 @@
             "deps": [
                 "wp-backbone",
                 "wp-a11y",
-                "customize-base"
+                "customize-base",
+                "wp-i18n"
             ],
             "ver": false,
             "args": 1,
             "extra": [],
-            "textdomain": null
+            "textdomain": "default"
         },
         "thickbox": {
             "src": "/wp-includes/js/thickbox/thickbox.js",
@@ -2838,7 +2873,7 @@
             "ver": false,
             "args": 1,
             "extra": {
-                "data": "var _wpUpdatesSettings = {\"ajax_nonce\":\"f65748146e\"};"
+                "data": "var _wpUpdatesSettings = {\"ajax_nonce\":\"a663a8f98a\"};"
             },
             "textdomain": "default"
         },
@@ -2945,11 +2980,10 @@
                 "wp-url",
                 "wp-hooks"
             ],
-            "ver": "6f2a4faeee3c722b1e57",
+            "ver": "6cf932e67c46d9f2e92d",
             "args": 1,
             "extra": {
                 "after": [
-                    false,
                     "wp.apiFetch.use( wp.apiFetch.createRootURLMiddleware( \"%rest_url%\" ) );",
                     "wp.apiFetch.nonceMiddleware = wp.apiFetch.createNonceMiddleware( \"%nonce:wp_rest%\" );\nwp.apiFetch.use( wp.apiFetch.nonceMiddleware );\nwp.apiFetch.use( wp.apiFetch.mediaUploadMiddleware );\nwp.apiFetch.nonceEndpoint = \"%admin_url%admin-ajax.php?action=rest-nonce\";"
                 ]
@@ -2982,7 +3016,7 @@
         "wp-autop": {
             "src": "/wp-includes/js/dist/autop.min.js",
             "deps": [],
-            "ver": "4e10a18cb6f21a043fc0",
+            "ver": "79bd31ed7de4b0a8ebad",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -3038,9 +3072,10 @@
                 "wp-primitives",
                 "wp-private-apis",
                 "wp-theme",
-                "wp-url"
+                "wp-url",
+                "wp-warning"
             ],
-            "ver": "7c679438bdaf9853987a",
+            "ver": "e21e66333153b642b8d0",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3082,7 +3117,7 @@
                 "wp-url",
                 "wp-warning"
             ],
-            "ver": "37e58da384b2558bd479",
+            "ver": "c6b6c0b1f8b4b5c4748c",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3111,7 +3146,6 @@
                 "wp-hooks",
                 "wp-html-entities",
                 "wp-i18n",
-                "wp-keyboard-shortcuts",
                 "wp-keycodes",
                 "wp-notices",
                 "wp-patterns",
@@ -3124,10 +3158,11 @@
                 "wp-theme",
                 "wp-upload-media",
                 "wp-url",
+                "wp-warning",
                 "wp-wordcount",
                 "editor"
             ],
-            "ver": "826956a445520f55109c",
+            "ver": "21ec80a559ec3c6c5bf3",
             "args": 1,
             "extra": {
                 "module_dependencies": [
@@ -3142,7 +3177,7 @@
         "wp-block-serialization-default-parser": {
             "src": "/wp-includes/js/dist/block-serialization-default-parser.min.js",
             "deps": [],
-            "ver": "fc209395a022242d64aa",
+            "ver": "a0e2ba375c6aaa78a363",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -3175,7 +3210,7 @@
                 "wp-shortcode",
                 "wp-warning"
             ],
-            "ver": "c0e57a630a0b6f6c3bb5",
+            "ver": "55dc3c9eb46b7387460a",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3210,11 +3245,12 @@
                 "wp-element",
                 "wp-i18n",
                 "wp-keyboard-shortcuts",
+                "wp-keycodes",
                 "wp-preferences",
                 "wp-primitives",
                 "wp-private-apis"
             ],
-            "ver": "1a4910212c7ed2355300",
+            "ver": "bfadfc4e96de15d6f689",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3243,7 +3279,7 @@
                 "wp-theme",
                 "wp-warning"
             ],
-            "ver": "9b751f17060211272a5c",
+            "ver": "a7540af5f396aac493e5",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3251,7 +3287,6 @@
         "wp-compose": {
             "src": "/wp-includes/js/dist/compose.min.js",
             "deps": [
-                "react",
                 "react-jsx-runtime",
                 "wp-deprecated",
                 "wp-dom",
@@ -3262,7 +3297,7 @@
                 "wp-private-apis",
                 "wp-undo-manager"
             ],
-            "ver": "0e8bde2a499ea6073b42",
+            "ver": "2c882cef80a075bd7c3d",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -3283,7 +3318,7 @@
                 "wp-router",
                 "wp-url"
             ],
-            "ver": "426a33508599b7f31db3",
+            "ver": "35c126f444691289a155",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3295,6 +3330,7 @@
                 "wp-api-fetch",
                 "wp-block-editor",
                 "wp-blocks",
+                "wp-components",
                 "wp-compose",
                 "wp-data",
                 "wp-deprecated",
@@ -3302,13 +3338,16 @@
                 "wp-hooks",
                 "wp-html-entities",
                 "wp-i18n",
+                "wp-notices",
+                "wp-primitives",
                 "wp-private-apis",
                 "wp-rich-text",
+                "wp-style-engine",
                 "wp-undo-manager",
                 "wp-url",
                 "wp-warning"
             ],
-            "ver": "6b3d0869cb245cd9b902",
+            "ver": "26d8066a55a711f6eed8",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3349,9 +3388,10 @@
                 "wp-primitives",
                 "wp-private-apis",
                 "wp-theme",
+                "wp-warning",
                 "wp-widgets"
             ],
-            "ver": "3bebbde9a9f5d2d35fb3",
+            "ver": "d3494925e0851ad5e180",
             "args": 1,
             "extra": {
                 "module_dependencies": [
@@ -3375,11 +3415,10 @@
                 "wp-private-apis",
                 "wp-redux-routine"
             ],
-            "ver": "14a216e0932d72c22976",
+            "ver": "005f6e82abe15d14167c",
             "args": 1,
             "extra": {
                 "after": [
-                    false,
                     "( function() {\n\tvar userId = 0;\n\tvar storageKey = \"WP_DATA_USER_\" + userId;\n\twp.data\n\t\t.use( wp.data.plugins.persistence, { storageKey: storageKey } );\n} )();"
                 ]
             },
@@ -3403,11 +3442,10 @@
                 "moment",
                 "wp-deprecated"
             ],
-            "ver": "8173fc0fc12b7bb7eaf0",
+            "ver": "af0f72250d99230696c5",
             "args": 1,
             "extra": {
                 "after": [
-                    false,
                     "wp.date.setSettings( {\"l10n\":{\"locale\":\"en_US\",\"months\":[\"January\",\"February\",\"March\",\"April\",\"May\",\"June\",\"July\",\"August\",\"September\",\"October\",\"November\",\"December\"],\"monthsShort\":[\"Jan\",\"Feb\",\"Mar\",\"Apr\",\"May\",\"Jun\",\"Jul\",\"Aug\",\"Sep\",\"Oct\",\"Nov\",\"Dec\"],\"weekdays\":[\"Sunday\",\"Monday\",\"Tuesday\",\"Wednesday\",\"Thursday\",\"Friday\",\"Saturday\"],\"weekdaysShort\":[\"Sun\",\"Mon\",\"Tue\",\"Wed\",\"Thu\",\"Fri\",\"Sat\"],\"meridiem\":{\"am\":\"am\",\"pm\":\"pm\",\"AM\":\"AM\",\"PM\":\"PM\"},\"relative\":{\"future\":\"%s from now\",\"past\":\"%s ago\",\"s\":\"a second\",\"ss\":\"%d seconds\",\"m\":\"a minute\",\"mm\":\"%d minutes\",\"h\":\"an hour\",\"hh\":\"%d hours\",\"d\":\"a day\",\"dd\":\"%d days\",\"M\":\"a month\",\"MM\":\"%d months\",\"y\":\"a year\",\"yy\":\"%d years\"},\"startOfWeek\":1},\"formats\":{\"time\":\"g:i a\",\"date\":\"F j, Y\",\"datetime\":\"F j, Y g:i a\",\"datetimeAbbreviated\":\"M j, Y g:i a\"},\"timezone\":{\"offset\":0,\"offsetFormatted\":\"0\",\"string\":\"\",\"abbr\":\"\"}} );"
                 ]
             },
@@ -3428,7 +3466,7 @@
             "deps": [
                 "wp-deprecated"
             ],
-            "ver": "c95f94cbbc1ac3fde84f",
+            "ver": "7d3dc66e67257499cfc2",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -3476,13 +3514,14 @@
                 "wp-style-engine",
                 "wp-theme",
                 "wp-url",
+                "wp-warning",
                 "wp-widgets",
                 "media-models",
                 "media-views",
                 "postbox",
                 "wp-dom-ready"
             ],
-            "ver": "a6cb1641d13f718c01bd",
+            "ver": "245083963525a653bdd2",
             "args": 1,
             "extra": {
                 "module_dependencies": [
@@ -3528,16 +3567,14 @@
                 "wp-preferences",
                 "wp-primitives",
                 "wp-private-apis",
-                "wp-rich-text",
                 "wp-router",
                 "wp-style-engine",
                 "wp-theme",
                 "wp-url",
                 "wp-warning",
-                "wp-widgets",
-                "wp-wordcount"
+                "wp-widgets"
             ],
-            "ver": "008f89f2cb2ad17a5947",
+            "ver": "2db6ad6e54d1104df588",
             "args": 1,
             "extra": {
                 "module_dependencies": [
@@ -3581,9 +3618,10 @@
                 "wp-theme",
                 "wp-url",
                 "wp-viewport",
+                "wp-warning",
                 "wp-widgets"
             ],
-            "ver": "e3dea93676b5aabfef8f",
+            "ver": "f665033a8ea6672cb756",
             "args": 1,
             "extra": {
                 "module_dependencies": [
@@ -3638,7 +3676,7 @@
                 "wp-warning",
                 "wp-wordcount"
             ],
-            "ver": "d9589da3b5f5a8a6ae55",
+            "ver": "39bb7ca3909797ba4ab3",
             "args": 1,
             "extra": {
                 "module_dependencies": [
@@ -3648,7 +3686,6 @@
                     }
                 ],
                 "after": [
-                    false,
                     "Object.assign( window.wp.editor, window.wp.oldEditor );"
                 ]
             },
@@ -3661,7 +3698,7 @@
                 "react-dom",
                 "wp-escape-html"
             ],
-            "ver": "4a4370b2b349066fd440",
+            "ver": "5a4b1aa0e42aad8ef7db",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -3702,9 +3739,10 @@
                 "wp-private-apis",
                 "wp-rich-text",
                 "wp-theme",
-                "wp-url"
+                "wp-url",
+                "wp-warning"
             ],
-            "ver": "d69ac704b4a81b89c946",
+            "ver": "ed2a811b6179e1947896",
             "args": 1,
             "extra": {
                 "module_dependencies": [
@@ -3741,7 +3779,6 @@
             "args": 1,
             "extra": {
                 "after": [
-                    false,
                     "wp.i18n.setLocaleData( { 'text direction\\u0004ltr': [ 'ltr' ] } );"
                 ]
             },
@@ -3763,7 +3800,7 @@
                 "wp-element",
                 "wp-keycodes"
             ],
-            "ver": "37da95806f2339bc80d0",
+            "ver": "2871b9b36c2a9aef74c4",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -3773,7 +3810,7 @@
             "deps": [
                 "wp-i18n"
             ],
-            "ver": "d0b4204e4bbeb412df6e",
+            "ver": "73137a5f59fa0d89f095",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3789,7 +3826,7 @@
                 "wp-element",
                 "wp-i18n"
             ],
-            "ver": "68a57d388ce085b9691e",
+            "ver": "da035ad6b481354267f8",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3821,18 +3858,18 @@
                 "wp-date",
                 "wp-deprecated",
                 "wp-element",
+                "wp-html-entities",
                 "wp-i18n",
                 "wp-keycodes",
                 "wp-notices",
                 "wp-preferences",
                 "wp-primitives",
                 "wp-private-apis",
-                "wp-rich-text",
                 "wp-theme",
                 "wp-url",
                 "wp-warning"
             ],
-            "ver": "07c1c94f9b21baa97a96",
+            "ver": "ee222f66a36852c3f5ff",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3850,14 +3887,25 @@
         "wp-notices": {
             "src": "/wp-includes/js/dist/notices.min.js",
             "deps": [
+                "react",
+                "react-dom",
                 "react-jsx-runtime",
+                "wp-a11y",
                 "wp-components",
-                "wp-data"
+                "wp-compose",
+                "wp-data",
+                "wp-deprecated",
+                "wp-element",
+                "wp-i18n",
+                "wp-primitives",
+                "wp-private-apis",
+                "wp-theme",
+                "wp-warning"
             ],
-            "ver": "c09a068fdab0eb465e14",
+            "ver": "c4f2f330a4bec78fda71",
             "args": 1,
             "extra": [],
-            "textdomain": null
+            "textdomain": "default"
         },
         "wp-nux": {
             "src": "/wp-includes/js/dist/nux.min.js",
@@ -3890,9 +3938,10 @@
                 "wp-primitives",
                 "wp-private-apis",
                 "wp-theme",
-                "wp-url"
+                "wp-url",
+                "wp-warning"
             ],
-            "ver": "be5af192f57cc14d340f",
+            "ver": "6353149476754aed8148",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -3920,7 +3969,7 @@
                 "wp-is-shallow-equal",
                 "wp-primitives"
             ],
-            "ver": "673d1e05ca49004ab160",
+            "ver": "ae6e4b4315cacac54240",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -4038,11 +4087,10 @@
                 "wp-private-apis",
                 "wp-preferences-persistence"
             ],
-            "ver": "5a169e3fc0e657f74172",
+            "ver": "1920d4b75ba0702395ac",
             "args": 1,
             "extra": {
                 "after": [
-                    false,
                     "( function() {\n\t\t\t\tvar serverData = false;\n\t\t\t\tvar userId = \"0\";\n\t\t\t\tvar persistenceLayer = wp.preferencesPersistence.__unstableCreatePersistenceLayer( serverData, userId );\n\t\t\t\tvar preferencesStore = wp.preferences.store;\n\t\t\t\twp.data.dispatch( preferencesStore ).setPersistenceLayer( persistenceLayer );\n\t\t\t} ) ();"
                 ]
             },
@@ -4053,7 +4101,7 @@
             "deps": [
                 "wp-api-fetch"
             ],
-            "ver": "a34abbdacd8f50f9acb1",
+            "ver": "63049460a74cb385aa0a",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -4080,7 +4128,7 @@
         "wp-private-apis": {
             "src": "/wp-includes/js/dist/private-apis.min.js",
             "deps": [],
-            "ver": "eb85f28c4c729bb4f002",
+            "ver": "0286c29a68e664667316",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -4108,23 +4156,13 @@
         "wp-reusable-blocks": {
             "src": "/wp-includes/js/dist/reusable-blocks.min.js",
             "deps": [
-                "react-jsx-runtime",
-                "wp-block-editor",
-                "wp-blocks",
-                "wp-components",
-                "wp-core-data",
                 "wp-data",
-                "wp-deprecated",
-                "wp-element",
-                "wp-i18n",
-                "wp-notices",
-                "wp-primitives",
-                "wp-url"
+                "wp-deprecated"
             ],
-            "ver": "5161508c6662b8490ee8",
+            "ver": "fd62928dce12a860a327",
             "args": 1,
             "extra": [],
-            "textdomain": "default"
+            "textdomain": null
         },
         "wp-rich-text": {
             "src": "/wp-includes/js/dist/rich-text.min.js",
@@ -4140,7 +4178,7 @@
                 "wp-keycodes",
                 "wp-private-apis"
             ],
-            "ver": "3e5852e42cee1c239bae",
+            "ver": "5510dd3aa4c6acb55215",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -4180,7 +4218,7 @@
                 "wp-i18n",
                 "wp-url"
             ],
-            "ver": "83e806a0634df6b93530",
+            "ver": "93e0b8da5b06ea5406ab",
             "args": 1,
             "extra": [],
             "textdomain": "default"
@@ -4196,7 +4234,7 @@
         "wp-style-engine": {
             "src": "/wp-includes/js/dist/style-engine.min.js",
             "deps": [],
-            "ver": "914befb08774033e6265",
+            "ver": "6500509f32193fe14392",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -4210,7 +4248,7 @@
                 "wp-element",
                 "wp-private-apis"
             ],
-            "ver": "56a75cc08ae66c1fcb7a",
+            "ver": "6751c71c2384cbf4a16c",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -4295,10 +4333,9 @@
                 "wp-data",
                 "wp-element",
                 "wp-i18n",
-                "wp-private-apis",
-                "wp-url"
+                "wp-private-apis"
             ],
-            "ver": "a2c026d433c295fd5145",
+            "ver": "f0c2fbb0e9aa6943e40c",
             "args": 1,
             "extra": {
                 "module_dependencies": [
@@ -4317,7 +4354,7 @@
         "wp-url": {
             "src": "/wp-includes/js/dist/url.min.js",
             "deps": [],
-            "ver": "7b0de086d4ae11d55704",
+            "ver": "3533885da07b0c3f7107",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -4342,7 +4379,7 @@
                 "wp-data",
                 "wp-element"
             ],
-            "ver": "a56e3489ed4faeac7720",
+            "ver": "756cf72bd7ed0f096e87",
             "args": 1,
             "extra": [],
             "textdomain": null
@@ -4358,7 +4395,10 @@
         "wp-widgets": {
             "src": "/wp-includes/js/dist/widgets.min.js",
             "deps": [
+                "react",
+                "react-dom",
                 "react-jsx-runtime",
+                "wp-a11y",
                 "wp-api-fetch",
                 "wp-block-editor",
                 "wp-blocks",
@@ -4369,9 +4409,12 @@
                 "wp-element",
                 "wp-i18n",
                 "wp-notices",
-                "wp-primitives"
+                "wp-primitives",
+                "wp-private-apis",
+                "wp-theme",
+                "wp-warning"
             ],
-            "ver": "087235ca647aa1a33227",
+            "ver": "4b51f514892c48f571c3",
             "args": 1,
             "extra": [],
             "textdomain": "default"

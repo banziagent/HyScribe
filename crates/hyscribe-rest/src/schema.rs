@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! `rest_validate_value_from_schema()` and `rest_sanitize_value_from_schema()`
-//! for every type and keyword but `anyOf`, `pattern`,
+//! for every type and keyword but `pattern`,
 //! `patternProperties` and a `format` other than `date-time`, `email`, `ip` and
 //! `uri`, which a
 //! schema using them is refused for.
@@ -24,7 +24,7 @@ pub struct Refusal(pub Option<RestError>);
 /// The outcome of a check.
 pub type Checked<T> = Result<T, Refusal>;
 
-pub(crate) const UNPORTED: [&str; 4] = ["anyOf", "pattern", "patternProperties", "format"];
+pub(crate) const UNPORTED: [&str; 3] = ["pattern", "patternProperties", "format"];
 const TYPES: [&str; 7] = [
     "array", "object", "string", "number", "integer", "boolean", "null",
 ];
@@ -216,24 +216,49 @@ fn resolve(value: &Value, schema: &Value) -> Result<String, String> {
 const FORMATS: [&[u8]; 4] = [b"date-time", b"email", b"ip", b"uri"];
 
 /// A `pattern` the byte matcher reads as PCRE's `u` mode does: literals
-/// and classes of ASCII, with no anchor or Unicode-aware escape.
-fn pattern(schema: &Value) -> Option<Pattern> {
-    let pattern = schema.get_str("pattern").and_then(Value::as_bytes)?;
-    let simple = pattern.is_ascii()
-        && !pattern
+/// and classes of ASCII, with no Unicode-aware escape. A `^` only opens
+/// the whole pattern and a `$` only closes it, and an opening `^` takes
+/// no alternation, so that it holds the match at the text's start.
+struct Compiled {
+    pattern: Pattern,
+    anchored: bool,
+}
+
+fn pattern(schema: &Value) -> Option<Compiled> {
+    let source = schema.get_str("pattern").and_then(Value::as_bytes)?;
+    let (anchored, body) = match source.split_first() {
+        Some((b'^', rest)) => (true, rest),
+        _ => (false, source),
+    };
+    let inner = match body.split_last() {
+        Some((b'$', rest)) if rest.last().is_some_and(|last| *last != b'\\') => rest,
+        _ => body,
+    };
+    let simple = source.is_ascii()
+        && !source
             .windows(2)
             .any(|w| matches!(w, [b'\\', c] if b"wWsSdDbB".contains(c)))
-        && !pattern.iter().any(|b| b".^$#".contains(b));
-    let pattern = std::str::from_utf8(pattern).ok().filter(|_| simple)?;
-    Pattern::new(pattern)
+        && !inner.iter().any(|b| b".^$#".contains(b))
+        && !(anchored && inner.contains(&b'|'));
+    let source = std::str::from_utf8(source).ok().filter(|_| simple)?;
+    Some(Compiled {
+        pattern: Pattern::new(source)?,
+        anchored,
+    })
 }
 
 /// `rest_validate_json_schema_pattern()`: `pattern` matches somewhere in
 /// `text`, which must be UTF-8.
-fn matches(pattern: &Pattern, text: &[u8]) -> bool {
+fn matches(compiled: &Compiled, text: &[u8]) -> bool {
+    let starts = if compiled.anchored {
+        0..=0
+    } else {
+        0..=text.len()
+    };
     std::str::from_utf8(text).is_ok()
-        && (0..=text.len()).any(|at| {
-            pattern
+        && starts.into_iter().any(|at| {
+            compiled
+                .pattern
                 .captures(text.get(at..).unwrap_or_default())
                 .is_some()
         })
@@ -449,6 +474,27 @@ fn combining_error(value: &Value, param: &str, errors: &[Mismatch]) -> Refusal {
     }))
 }
 
+/// `rest_find_any_matching_schema()`: the first schema of `anyOf` that
+/// `value` matches, none without the keyword.
+fn any_matching(value: &Value, schema: &Value, param: &str) -> Checked<Option<Value>> {
+    let Some(options) = get(schema, "anyOf") else {
+        return Ok(None);
+    };
+    let mut errors: Vec<Mismatch> = Vec::new();
+    for (index, (_, option)) in (0..).zip(entries(options)) {
+        let option = match (get(option, "type"), get(schema, "type")) {
+            (None, Some(ty)) => with_type(option, Some(ty)),
+            _ => option.clone(),
+        };
+        match validate_value_from_schema(value, &option, param) {
+            Ok(()) => return Ok(Some(option)),
+            Err(Refusal(Some(error))) => errors.push((index, option, error)),
+            Err(refusal) => return Err(refusal),
+        }
+    }
+    Err(combining_error(value, param, &errors))
+}
+
 /// `rest_find_one_matching_schema()`: the one schema of `oneOf` that
 /// `value` matches, none without the keyword.
 fn one_matching(value: &Value, schema: &Value, param: &str) -> Checked<Option<Value>> {
@@ -501,7 +547,14 @@ fn one_matching(value: &Value, schema: &Value, param: &str) -> Checked<Option<Va
 /// `rest_validate_value_from_schema( $value, $schema, $param )`.
 pub fn validate_value_from_schema(value: &Value, schema: &Value, param: &str) -> Checked<()> {
     unported(schema)?;
-    let typed;
+    let (any_typed, typed);
+    let schema = match any_matching(value, schema, param)? {
+        Some(any) if get(schema, "type").is_none() && get(&any, "type").is_some() => {
+            any_typed = with_type(schema, get(&any, "type"));
+            &any_typed
+        }
+        _ => schema,
+    };
     let schema = match one_matching(value, schema, param)? {
         Some(one) if get(schema, "type").is_none() && get(&one, "type").is_some() => {
             typed = with_type(schema, get(&one, "type"));
@@ -813,7 +866,20 @@ pub(crate) fn prepare_value(value: &Value, schema: &Value, param: &str) -> Value
 /// `rest_sanitize_value_from_schema( $value, $schema, $param )`.
 pub fn sanitize_value_from_schema(value: &Value, schema: &Value, param: &str) -> Checked<Value> {
     unported(schema)?;
-    let (typed, sanitized);
+    let (any_typed, any_sanitized, typed, sanitized);
+    let (value, schema) = match any_matching(value, schema, param)? {
+        Some(any) => {
+            any_sanitized = sanitize_value_from_schema(value, &any, param).unwrap_or(Value::Null);
+            let schema = if get(schema, "type").is_some() {
+                schema
+            } else {
+                any_typed = with_type(schema, get(&any, "type"));
+                &any_typed
+            };
+            (&any_sanitized, schema)
+        }
+        None => (value, schema),
+    };
     let (value, schema) = match one_matching(value, schema, param)? {
         Some(one) => {
             // PHP goes on with an error, which arrays and objects sanitize as empty.

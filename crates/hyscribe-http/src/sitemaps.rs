@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `WP_Sitemaps::render_sitemaps()` with its posts and taxonomies
+//! `WP_Sitemaps::render_sitemaps()` of WordPress 7.2, which has no
+//! stylesheets, with its posts and taxonomies
 //! providers. The users provider is left out: it lists author archives,
 //! which give away login names (docs/SECURITY_MODEL.md).
 
@@ -26,7 +27,7 @@ const MAX_URLS: u32 = 2000;
 const POST_TYPES: [&str; 2] = ["post", "page"];
 const TAXONOMIES: [&str; 3] = ["category", "post_tag", "post_format"];
 
-/// `outcome`, or the sitemap, stylesheet or 404 of the sitemap query vars,
+/// `outcome`, or the sitemap or 404 of the sitemap query vars,
 /// which `render_sitemaps()` serves after redirect_canonical()'s redirects.
 pub(crate) async fn serve(
     site: &Arc<Site>,
@@ -48,14 +49,12 @@ pub(crate) fn redirects(outcome: &Outcome) -> bool {
     matches!(outcome, Outcome::Feed(_, feed) if feed.redirect.is_some())
 }
 
-/// Whether the query asks for a sitemap or its stylesheet, `0` being
-/// none, as PHP takes it: its 404 is `send_404()`'s, with
-/// `nocache_headers()`.
+/// Whether the query asks for a sitemap, `0` being none, as PHP takes it:
+/// its 404 is `send_404()`'s, with `nocache_headers()`.
 pub(crate) fn asked(query: &HashMap<String, String>) -> bool {
-    let var = |name: &str| query.get(name).map_or("", String::as_str);
-    ["sitemap", "sitemap-stylesheet"]
-        .iter()
-        .any(|name| !is_empty_string(var(name).as_bytes()))
+    query
+        .get("sitemap")
+        .is_some_and(|name| !is_empty_string(name.as_bytes()))
 }
 
 /// `WP_Sitemaps::sitemaps_enabled()`: on for a site search engines may
@@ -69,8 +68,7 @@ fn enabled(site: &Site) -> bool {
     tokio::task::block_in_place(|| apply_filters("wp_sitemaps_enabled", public, &[]))
 }
 
-/// The sitemap, stylesheet or 404 of the sitemap query vars; `None`
-/// without them.
+/// The sitemap or 404 of the sitemap query var; `None` without it.
 async fn route(
     site: &Arc<Site>,
     query: &HashMap<String, String>,
@@ -80,28 +78,15 @@ async fn route(
         return Ok(None);
     }
     let missing = || Some(Outcome::Page(Box::new(not_found(site, false))));
-    let (map, stylesheet) = (
-        sanitize_text_field(var("sitemap")),
-        sanitize_text_field(var("sitemap-stylesheet")),
-    );
-    let (map, stylesheet) = (map.as_str(), stylesheet.as_str());
-    let none = |v: &str| is_empty_string(v.as_bytes());
-    if none(map) && none(stylesheet) || !enabled(site) {
+    // Raw, as `render_sitemaps()` tests it, then sanitized: a name that
+    // does not survive is a 404.
+    let map = sanitize_text_field(var("sitemap"));
+    let map = map.as_str();
+    if is_empty_string(map.as_bytes()) || !enabled(site) {
         return Ok(missing());
     }
-    if !none(stylesheet) {
-        return Ok(sitemap::stylesheet(stylesheet)
-            .map(|xsl| Outcome::Xml(xsl.as_bytes().to_vec()))
-            .or_else(missing));
-    }
-    let home = site.home.as_bytes();
-    let pretty = site.permalinks().pretty();
     if map == "index" {
-        return Ok(Some(Outcome::Xml(sitemap::index(
-            home,
-            pretty,
-            &index(site).await?,
-        ))));
+        return Ok(Some(Outcome::Xml(sitemap::index(&index(site).await?))));
     }
     let paged = absint(var("paged")).max(1);
     let subtype = sanitize_text_field(var("sitemap-subtype"));
@@ -114,7 +99,7 @@ async fn route(
     Ok(if entries.is_empty() {
         missing()
     } else {
-        Some(Outcome::Xml(sitemap::urlset(home, pretty, &entries)))
+        Some(Outcome::Xml(sitemap::urlset(&entries)))
     })
 }
 

@@ -9,7 +9,7 @@ use hyscribe_model::Post;
 use hyscribe_phpser::{Key, Value, absint, is_empty_string};
 use hyscribe_render::formatting::sanitize_title_for_query;
 use hyscribe_render::site_templates::names_term;
-use hyscribe_render::template_types::{PART_AREAS, default_type};
+use hyscribe_render::template_types::{PART_AREAS, theme_default_type};
 use hyscribe_render::theme::Theme;
 
 use super::content::hooked;
@@ -229,7 +229,8 @@ fn from_file(context: &Context, file: File, kind: Kind) -> Template {
         date: None,
     };
     if kind == Kind::Template {
-        if let Some((title, description)) = default_type(&template.slug) {
+        if let Some((title, description)) = theme_default_type(context.site.theme(), &template.slug)
+        {
             template.title = title;
             template.description = description;
             template.is_custom = false;
@@ -305,7 +306,7 @@ fn from_post(context: &Context, post: &Post) -> Result<Template, RestError> {
     match kind {
         Kind::Template => {
             template.post_types = file.and_then(|file| file.post_types);
-            if default_type(&template.slug).is_some() {
+            if theme_default_type(context.site.theme(), &template.slug).is_some() {
                 template.is_custom = false;
             }
             let untitled = is_empty_string(&template.title) || template.title == template.slug;
@@ -420,7 +421,9 @@ fn files_after(
             (Some(post_type), Some(types)) => types
                 .iter()
                 .any(|listed| listed.as_bytes() == Some(post_type.as_slice())),
-            (Some(_), None) => default_type(file.slug.as_bytes()).is_none(),
+            (Some(_), None) => {
+                theme_default_type(context.site.theme(), file.slug.as_bytes()).is_none()
+            }
         };
         if listed {
             found.push(from_file(context, file, kind));

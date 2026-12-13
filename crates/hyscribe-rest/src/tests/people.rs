@@ -150,6 +150,11 @@ impl Content {
                             .nicenames
                             .iter()
                             .any(|name| lower(name) == lower(&user.nicename)))
+                    && (query.logins.is_empty()
+                        || query
+                            .logins
+                            .iter()
+                            .any(|name| lower(name) == lower(&user.login)))
                     && query.level_key.as_ref().is_none_or(|key| {
                         self.meta(user.id, key).is_some_and(|level| level != b"0")
                     })
@@ -627,4 +632,35 @@ fn users_are_queried_as_php_queries_them() {
         ),
         "GET"
     );
+}
+
+/// An empty `status` lists comments of every status, as `all` does.
+#[test]
+fn an_empty_status_lists_every_status() {
+    let content = super::content::default_install_more();
+    let list = |status: &str| {
+        let target = format!("/?rest_route=/wp/v2/comments&status={status}&per_page=100");
+        super::get(content, "administrator", &target)
+    };
+    let (empty, all) = (list(""), list("all"));
+    assert_eq!(empty.status, 200);
+    assert_eq!((empty.status, empty.body), (all.status, all.body));
+}
+
+/// A status list keeps each status once and none that is empty, and
+/// takes nothing but strings.
+#[test]
+fn statuses_are_listed_once_each() {
+    let content = super::content::default_install_more();
+    let list = |status: &str| {
+        let target = format!("/?rest_route=/wp/v2/comments&{status}&per_page=100");
+        super::get(content, "administrator", &target)
+    };
+    let (once, many) = (
+        list("status=hold"),
+        list("status[]=&status[]=hold&status[]=hold"),
+    );
+    assert_eq!(once.status, 200);
+    assert_eq!((once.status, once.body), (many.status, many.body));
+    assert_eq!(list("status[0][]=hold").status, 400);
 }

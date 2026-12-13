@@ -5,13 +5,18 @@
 // block supports stylesheet each case leaves. Lines are
 //   counter<TAB>hex(markup)<TAB>hex(html)<TAB>hex(css)
 // where counter is the last number wp_unique_id() gave before the case.
-// Nothing is written.
+// With DISABLE set the theme supports disable-layout-styles, which leaves
+// out the gap and flex styles. Nothing is written.
 
 define( 'DISABLE_WP_CRON', true );
 require '/var/www/html/wp-load.php';
 
 $GLOBALS['wp'] = new WP();
 wp( '' );
+
+if ( getenv( 'DISABLE' ) ) {
+	add_theme_support( 'disable-layout-styles' );
+}
 
 $image = function ( $attrs, $class ) {
 	return '<!-- wp:image ' . $attrs . ' --><figure class="wp-block-image size-large"><img src="a.jpg" alt="" class="' . $class . '"/></figure><!-- /wp:image -->';
@@ -42,6 +47,25 @@ $attrs = array(
 	'{"style":{"spacing":{"padding":"1em"}}}',
 	'{"style":{"spacing":"x"}}',
 	'{"style":"x"}',
+	'{"layout":{"type":"constrained"}}',
+	'{"layout":{"type":"flex"},"columns":2}',
+	'{"layout":{"type":""},"imageCrop":false}',
+	'{"layout":"x"}',
+	'{"style":{"@mobile":{"aspectRatio":"16/9"}}}',
+	'{"style":{"@tablet":{"aspectRatio":" 4 / 3 "}}}',
+	'{"style":{"@mobile":{"aspectRatio":"auto"}}}',
+	'{"style":{"@mobile":{"aspectRatio":"1;color:red"}}}',
+	'{"style":{"@mobile":{"aspectRatio":"1.5"},"@tablet":{"aspectRatio":"2/1.5"}}}',
+	'{"style":{"@mobile":{"aspectRatio":"1."}}}',
+	'{"style":{"@mobile":{"aspectRatio":5}}}',
+	'{"layout":{"type":"constrained"},"style":{"@mobile":{"aspectRatio":"1/1"},"@tablet":{"columns":2,"imageCrop":true}}}',
+	'{"style":{"@mobile":{"columns":1},"@tablet":{"columns":4}}}',
+	'{"style":{"@mobile":{"columns":9},"@tablet":{"columns":"3"}}}',
+	'{"style":{"@mobile":{"columns":8},"@tablet":{"columns":0}}}',
+	'{"style":{"@mobile":{"aspectRatio":"/9"},"@tablet":{"aspectRatio":"x"}}}',
+	'{"style":{"@mobile":{"aspectRatio":"16 /"},"@tablet":{"aspectRatio":"3/4/5"}}}',
+	'{"style":{"@mobile":{"imageCrop":true},"@tablet":{"imageCrop":false}}}',
+	'{"style":{"@mobile":{"imageCrop":"yes","columns":2,"aspectRatio":"3/2"},"spacing":{"blockGap":"2px"}}}',
 );
 foreach ( $images as $inner ) {
 	foreach ( $attrs as $attr ) {

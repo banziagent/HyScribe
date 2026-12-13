@@ -18,6 +18,7 @@ use crate::tests::{BROWSER, Role, first_difference};
 const CHROME: Browser = Browser {
     user_agent: b"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
     mobile_hint: None,
+    isolated: false,
 };
 
 /// A golden value: as PHP printed it, or its hash over 2000 bytes, which
@@ -352,11 +353,64 @@ fn a_draft_s_page() {
     assert!(added.contains("<title>Add Post &lsaquo;"));
     assert!(html.contains("preview=true"));
     assert!(!html.contains("_wp_original_http_referer"));
+    // A cross-origin isolated page gets the upload pipeline's settings.
+    assert!(!html.contains("media-upload-pipeline-js-before"));
+    let isolated = Browser {
+        isolated: true,
+        ..CHROME
+    };
+    let request = crate::tests::request(&canonical, &uri, &isolated);
+    let html = page::editor_page(&site, &editing, &Value::Null, &request).unwrap();
+    assert!(html.contains("media-upload-pipeline-js-before"));
     let paths = page::preload_paths(&draft, 6, true, "twentytwentyfive");
+    assert_eq!(paths.len(), 26);
+    // 7.2 no longer preloads the author's user.
+    let authored = Post {
+        author: 3,
+        ..draft.clone()
+    };
+    let paths = page::preload_paths(&authored, 6, true, "twentytwentyfive");
     assert!(
         paths
             .iter()
-            .all(|(_, path)| !path.starts_with("/wp/v2/users/0"))
+            .all(|(_, path)| !path.starts_with("/wp/v2/users/") || path == "/wp/v2/users/me")
     );
-    assert_eq!(paths.len(), 23);
+    assert_eq!(paths.len(), 26);
+}
+
+/// A path 7.2 added to the block editor's preloads: the view config of the
+/// post type, its entity actions and its entity fields.
+pub(crate) fn is_entity_path(path: &str) -> bool {
+    [
+        "/wp/v2/view-config?",
+        "/wp/v2/entity-actions?",
+        "/wp/v2/entity-fields?",
+    ]
+    .iter()
+    .any(|route| path.contains(route))
+}
+
+/// What 7.2's `edit-form-blocks.php` and the entity filters preload for a
+/// post type after the common paths, as the oracle's page lists them.
+#[test]
+fn entity_paths_follow_php_7_2() {
+    let page = Post {
+        id: 2,
+        post_type: "page".into(),
+        ..Post::default()
+    };
+    let paths = page::preload_paths(&page, 4, true, "twentytwentyfive");
+    let tail: Vec<&str> = paths
+        .iter()
+        .map(|(_, path)| path.as_str())
+        .filter(|path| is_entity_path(path))
+        .collect();
+    assert_eq!(
+        tail,
+        [
+            "/wp/v2/view-config?kind=postType&name=page&_fields=form",
+            "/wp/v2/entity-actions?kind=postType&name=page",
+            "/wp/v2/entity-fields?kind=postType&name=page",
+        ]
+    );
 }

@@ -202,7 +202,7 @@ fn date_scripts(site: &dyn SettingsSite) -> Vec<(&'static str, String)> {
 }
 
 /// `settings_errors()`'s notices of `errors`, each `setting`, `code`,
-/// `message` and `type`.
+/// `message` and `type`, through `wp_admin_notice()`.
 fn notices(errors: &[(Key, Value)]) -> String {
     let mut out = String::new();
     for (_, error) in errors {
@@ -214,16 +214,28 @@ fn notices(errors: &[(Key, Value)]) -> String {
                     .unwrap_or_default(),
             )
         };
-        let kind = match field("type").as_str() {
-            "updated" => "notice-success".to_string(),
-            kind @ ("error" | "success" | "warning" | "info") => format!("notice-{kind}"),
+        let kind = match field("type").trim() {
+            "updated" => "success".to_string(),
             kind => kind.to_string(),
         };
-        out.push_str(&format!(
-            "<div id='setting-error-{}' class='notice {} settings-error is-dismissible'> \n<p><strong>{}</strong></p></div> \n",
-            esc_attr(field("code").as_bytes()),
-            esc_attr(kind.as_bytes()),
-            field("message")
+        // A type of another name is a class, as before `wp_admin_notice()`.
+        let mut classes = Vec::new();
+        if ["error", "success", "warning", "info"].contains(&kind.as_str()) {
+            classes.push(format!("notice-{kind}"));
+        }
+        classes.push("is-dismissible".to_string());
+        classes.push("settings-error".to_string());
+        if !["error", "success", "warning", "info"].contains(&kind.as_str()) {
+            classes.extend(kind.split(' ').map(str::to_string));
+        }
+        let id = format!("setting-error-{}", esc_attr(field("code").as_bytes()));
+        let message = format!("<strong>{}</strong>", field("message"));
+        out.push_str(&crate::page::wp_admin_notice(
+            &message,
+            &id,
+            &classes.join(" "),
+            true,
+            "",
         ));
     }
     out

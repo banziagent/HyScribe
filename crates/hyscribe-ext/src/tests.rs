@@ -947,7 +947,7 @@ fn registers_in_init_only() -> Result<(), Fault> {
     let loaded = load(&["ext"], Limits::default())?;
     let extension = loaded.extensions.list().first().ok_or(Fault::Disabled)?;
     assert_eq!(extension.slug(), "ext");
-    assert_eq!(extension.hooks().len(), 113);
+    assert_eq!(extension.hooks().len(), 114);
     assert_eq!(
         extension.hooks().get(76),
         Some(&Hook {
@@ -1684,6 +1684,14 @@ fn answers_front_end_requests() -> Result<(), Fault> {
     let request = loaded.request(&site);
     assert_eq!(request.rules(), extension.rules());
     assert_eq!(request.query_vars(), added);
+    // The post types are the extension's, for the random content requests
+    // that look at the ones registered.
+    let kinds: Vec<String> = request
+        .post_types()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(kinds, ["ext_item", "ext_note"]);
     let denied = |hooks: &str| format!("Err(SdkError::Denied(\"answered on {hooks} only\"))");
     let init = r#"Err(SdkError::Denied("registered in init only"))"#;
     let off = [

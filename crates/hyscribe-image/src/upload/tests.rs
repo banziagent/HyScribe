@@ -159,8 +159,23 @@ fn vets_a_type_by_the_real_one() {
     // Audio and video fit their own major type only.
     assert!(stands("audio/mpeg", "audio/x-wav"));
     assert!(stands("video/mp4", "video/quicktime"));
-    assert!(!stands("audio/mpeg", "video/mp4"));
     assert!(!stands("application/pdf", "audio/x-wav"));
+    // WordPress 7.2: audio in an MP4 or 3GPP container is not refused for
+    // MP3 files, and for no other type.
+    assert!(stands("audio/mpeg", "video/mp4"));
+    assert!(stands("audio/mpeg", "video/3gpp"));
+    assert!(!stands("audio/mpeg", "video/quicktime"));
+    assert!(!stands("audio/ogg", "video/mp4"));
+    assert!(!stands("audio/x-wav", "video/3gpp"));
+    assert!(!stands("application/pdf", "video/mp4"));
+    // TrueType fonts are `font/ttf` or `font/sfnt`, in either spelling.
+    for real in ["font/ttf", "font/sfnt"] {
+        assert!(stands("font/ttf", real), "{real}");
+        assert!(stands("font/sfnt", real), "{real}");
+        assert!(!stands("font/woff", real), "{real}");
+        assert!(!stands("application/pdf", real), "{real}");
+    }
+    assert!(!stands("font/ttf", "font/woff"));
     // Text, CSV and RTF fit the types WordPress lists.
     for kind in [
         "text/plain",

@@ -14,6 +14,7 @@ use hyscribe_render::{comment_avatar, number_format, wp_trim_words};
 
 use crate::admin_bar::{BarSite, Browser};
 use crate::comments::{comment_classes, comment_reply, comment_views, editor_footer};
+use crate::icons::wp_get_icon;
 use crate::list_table::{view_list, wp_nonce_field};
 use crate::look::{porting_mailto, release_url};
 use crate::menu::Screen;
@@ -247,7 +248,7 @@ fn site_health(site: &dyn DashboardSite) -> String {
 }
 
 /// The Site Health widget up to its label's text.
-const SITE_HEALTH: &str = "\t<div class=\"health-check-widget\">\n\t\t<div class=\"health-check-widget-title-section site-health-progress-wrapper loading hide-if-no-js\">\n\t\t\t<div class=\"site-health-progress\">\n\t\t\t\t<svg aria-hidden=\"true\" focusable=\"false\" width=\"100%\" height=\"100%\" viewBox=\"0 0 200 200\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n\t\t\t\t\t<circle r=\"90\" cx=\"100\" cy=\"100\" fill=\"transparent\" stroke-dasharray=\"565.48\" stroke-dashoffset=\"0\"></circle>\n\t\t\t\t\t<circle id=\"bar\" r=\"90\" cx=\"100\" cy=\"100\" fill=\"transparent\" stroke-dasharray=\"565.48\" stroke-dashoffset=\"0\"></circle>\n\t\t\t\t</svg>\n\t\t\t</div>\n\t\t\t<div class=\"site-health-progress-label\">\n";
+const SITE_HEALTH: &str = "\t<div class=\"health-check-widget\">\n\t\t<div class=\"health-check-widget-title-section site-health-progress-wrapper loading\">\n\t\t\t<div class=\"site-health-progress\">\n\t\t\t\t<svg aria-hidden=\"true\" focusable=\"false\" width=\"100%\" height=\"100%\" viewBox=\"0 0 200 200\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n\t\t\t\t\t<circle r=\"90\" cx=\"100\" cy=\"100\" fill=\"transparent\" stroke-dasharray=\"565.48\" stroke-dashoffset=\"0\"></circle>\n\t\t\t\t\t<circle id=\"bar\" r=\"90\" cx=\"100\" cy=\"100\" fill=\"transparent\" stroke-dasharray=\"565.48\" stroke-dashoffset=\"0\"></circle>\n\t\t\t\t</svg>\n\t\t\t</div>\n\t\t\t<div class=\"site-health-progress-label\">\n";
 
 /// `wp_dashboard_right_now()`, At a Glance.
 fn right_now(site: &dyn DashboardSite) -> String {
@@ -265,19 +266,30 @@ fn right_now(site: &dyn DashboardSite) -> String {
             number_format(count),
             if count == 1 { singular } else { plural }
         );
+        let icon = wp_get_icon(
+            if post_type == "post" {
+                "core-admin/pin"
+            } else {
+                "core-admin/page"
+            },
+            20,
+            "",
+            "",
+        );
         if site.can(cap) {
             let url = BarSite::admin_url(
                 site,
                 &format!("edit.php?post_status=publish&post_type={post_type}"),
             );
             out.push_str(&format!(
-                "<li class=\"{post_type}-count\"><a href=\"{}\">{}</a></li>",
+                "<li class=\"{post_type}-count\"><a href=\"{}\">{icon}{}</a></li>",
                 String::from_utf8_lossy(&esc_url(url.as_bytes())),
                 esc_html(text.as_bytes())
             ));
         } else {
             out.push_str(&format!(
-                "<li class=\"{post_type}-count\"><span>{text}</span></li>"
+                "<li class=\"{post_type}-count\"><span>{icon}{}</span></li>",
+                esc_html(text.as_bytes())
             ));
         }
     }
@@ -295,10 +307,12 @@ fn right_now(site: &dyn DashboardSite) -> String {
         };
         let hidden = if moderated == 0 { " hidden" } else { "" };
         out.push_str(&format!(
-            "\t\t<li class=\"comment-count\">\n\t\t\t<a href=\"{}\">{} {comments}</a>\n\t\t</li>\n\t\t\t\t<li class=\"comment-mod-count{hidden}\">\n\t\t\t<a href=\"{}?comment_status=moderated\" class=\"comments-in-moderation-text\">{} {pending} in moderation</a>\n\t\t</li>\n\t\t",
+            "\t\t<li class=\"comment-count\">\n\t\t\t<a href=\"{}\">{}<span class=\"comments-count-text\">{} {comments}</span></a>\n\t\t</li>\n\t\t\t\t<li class=\"comment-mod-count{hidden}\">\n\t\t\t<a href=\"{}?comment_status=moderated\">{}<span class=\"comments-in-moderation-text\">{} {pending} in moderation</span></a>\n\t\t</li>\n\t\t",
             link("edit-comments.php"),
+            wp_get_icon("core-admin/comment", 20, "", ""),
             number_format(approved),
             link("edit-comments.php"),
+            wp_get_icon("core-admin/post-comments", 20, "", ""),
             number_format(moderated)
         ));
     }
@@ -325,8 +339,9 @@ fn right_now(site: &dyn DashboardSite) -> String {
     let public = !is_empty_string(&site.option("blog_public").unwrap_or_default());
     if site.can("manage_options") && !public {
         out.push_str(&format!(
-            "<p class='search-engines-info'><a href='{}'>Search engines discouraged</a></p>",
-            link("options-reading.php")
+            "<p class='search-engines-info'><a href='{}'>{}Search engines discouraged</a></p>",
+            link("options-reading.php"),
+            wp_get_icon("core-admin/info", 20, "", "")
         ));
     }
     out.push_str("\t</div>\n\t");
@@ -687,7 +702,7 @@ pub fn quick_press(
 fn recent_drafts(site: &dyn DashboardSite) -> String {
     let drafts = site.drafts();
     if drafts.is_empty() {
-        return String::new();
+        return "<div class=\"no-drafts\"><p>There are no recent drafts.</p></div>".into();
     }
     let mut out = String::from("<div class=\"drafts\">");
     if drafts.len() > 3 {
@@ -921,7 +936,15 @@ pub fn dashboard(site: &dyn DashboardSite, request: &Request) -> Option<String> 
     }
     let screen_options = SCREEN_OPTIONS
         .replace("%labels%", &labels)
-        .replace("%nonce%", &site.nonce("screen-options-nonce"));
+        .replace("%nonce%", &site.nonce("screen-options-nonce"))
+        .replace(
+            "%reordering%",
+            if crate::page::meta_box_reordering(site) {
+                " checked='checked'"
+            } else {
+                ""
+            },
+        );
     // `WP_List_Table::_js_vars()` of each comments list table the Activity
     // widget made: the counts' and the reply form's.
     let tables = if data.comments.is_empty() {
@@ -1018,7 +1041,7 @@ fn dashboard_page(
         "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/dashboard-screen/\">Documentation on Dashboard</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p><p><a href=\"https://wordpress.org/documentation/wordpress-version/version-{}/\">Version {version}</a></p>",
         version.replace('.', "-")
     );
-    let admin_footer = "<script>list_args = {\"class\":\"WP_Comments_List_Table\",\"screen\":{\"id\":\"dashboard\",\"base\":\"dashboard\"}};</script>\n".repeat(tables);
+    let admin_footer = "<script>\nvar list_args = {\"class\":\"WP_Comments_List_Table\",\"screen\":{\"id\":\"dashboard\",\"base\":\"dashboard\"}};\n</script>\n".repeat(tables);
     let (styles, scripts, script_data) = dashboard_assets(site, request.browser);
     let footer_scripts = if tables > 0 {
         editor_footer(site)

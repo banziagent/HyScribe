@@ -13,7 +13,6 @@ use hyscribe_mail::admin_email_changed;
 use hyscribe_phpser::{
     Key, Value, add_query_arg, addslashes, hash_equals, lookup, md5, php_trim, stripslashes,
 };
-use hyscribe_render::permalinks::home_path;
 use hyscribe_write::Error;
 use hyscribe_write::options::{
     Autoload, INVALID_ZONE, delete_option, get_option, is_zone, sanitize_option, set_transient,
@@ -22,10 +21,9 @@ use hyscribe_write::options::{
 use hyscribe_write::posts::{PostArgs, wp_insert_post};
 
 use super::dashboard::context;
-use super::{Acting, Ajax, Saving, read, text};
+use super::{Acting, Saving, read, text};
 use crate::mail::{MailSite, Queued};
 use crate::redirect::wp_validate_redirect;
-use crate::rewrite::{Settings, rules};
 
 /// `WP_Privacy_Policy_Content::get_default_content()`, `%s` the home URL.
 const POLICY: &str = include_str!("privacy-policy.html");
@@ -319,40 +317,7 @@ async fn https_migration(write: &mut Write<'_>, old: &Value, new: &Value) -> Res
     Ok(())
 }
 
-/// `flush_rewrite_rules()`'s `rewrite_rules` option. The `.htaccess` it
-/// also writes on Apache is not written.
-pub(in crate::admin) async fn flush_rewrite_rules(write: &mut Write<'_>) -> Result<(), Error> {
-    let mut option = async |name| -> Result<String, Error> {
-        Ok(text(&get_option(write, name).await?.to_php_string()))
-    };
-    let structure = option("permalink_structure").await?;
-    let category_base = option("category_base").await?;
-    let tag_base = option("tag_base").await?;
-    let page_on_front = option("page_on_front").await?;
-    let home = option("home").await?;
-    let settings = Settings {
-        structure: &structure,
-        category_base: &category_base,
-        tag_base: &tag_base,
-        page_on_front: &page_on_front,
-        home_path: home_path(&home),
-        added: &[],
-    };
-    let rules = rules(&settings).into_iter().map(|(regex, query)| {
-        (
-            Key::String(regex.into_bytes()),
-            Value::String(query.into_bytes()),
-        )
-    });
-    let rules: Vec<(Key, Value)> = rules.collect();
-    let value = if structure.is_empty() {
-        Value::String(Vec::new())
-    } else {
-        Value::Array(rules)
-    };
-    update_option(write, "rewrite_rules", &value, None).await?;
-    Ok(())
-}
+pub(in crate::admin) use hyscribe_write::rewrite::flush_rewrite_rules;
 
 /// `$_POST[ $option ]` as `options.php` saves it: trimmed before it is
 /// unslashed, unless an array; `null` when not sent.
@@ -541,7 +506,7 @@ pub(super) fn adminhash<'a>(
                 admin_email_changed_notice(write, (asked, site), &old).await?;
                 delete_option(write, "adminhash").await?;
                 delete_option(write, "new_admin_email").await?;
-                redirect = "options-general.php?updated=true";
+                redirect = "options-general.php?updated=true&admin_email_updated=true";
             }
         }
         Ok(Answer::Redirect(admin_url(write, redirect).await?))
@@ -565,12 +530,17 @@ pub(super) fn dismiss<'a>(
 /// A base or structure as `options-permalink.php` takes it from the slashed
 /// `$_POST`: without `#`, from a single `/`, unless empty.
 fn permalink_field(value: &Value) -> Result<Value, Error> {
-    let Some(given) = value.as_bytes() else {
-        return Err(Error::Unported("an array as a permalink setting"));
-    };
+    value
+        .as_bytes()
+        .map(permalink_text)
+        .ok_or(Error::Unported("an array as a permalink setting"))
+}
+
+/// A permalink setting's text, slashed and cleaned as `permalink_structure`'s.
+fn permalink_text(given: &[u8]) -> Value {
     let given = addslashes(given);
     if Value::String(given.clone()).is_empty() {
-        return Ok(Value::String(given));
+        return Value::String(given);
     }
     let mut out = vec![b'/'];
     for b in given.into_iter().filter(|&b| b != b'#') {
@@ -578,7 +548,7 @@ fn permalink_field(value: &Value) -> Result<Value, Error> {
             out.push(b);
         }
     }
-    Ok(Value::String(out))
+    Value::String(out)
 }
 
 /// The Permalinks screen's save of its structure and bases, sent back with
@@ -612,6 +582,11 @@ pub(super) fn permalinks<'a>(
             if let Some(value) = field(base) {
                 changes.push((base, permalink_field(value)?));
             }
+        }
+        // The random base, when random content redirects are on and it is text.
+        let random = field("wp_random_base").and_then(Value::as_bytes);
+        if let Some(value) = random.filter(|_| crate::random_enabled()) {
+            changes.push(("wp_random_base", permalink_text(value)));
         }
         for (option, value) in changes {
             if get_option(write, option).await? != value {
@@ -652,21 +627,6 @@ pub(super) fn create_privacy_page<'a>(
         update_option(write, "wp_page_for_privacy_policy", &option, None).await?;
         let to = admin_url(write, &format!("post.php?post={id}&action=edit")).await?;
         Ok(Answer::Redirect(to))
-    })
-}
-
-/// `wp_ajax_wp_compression_test()`'s `no` and `yes`, once checked: the
-/// result kept as `can_compress_scripts`, autoloaded, then `wp_die( 0 )`.
-pub(super) fn can_compress_scripts<'a>(
-    write: &'a mut Write<'_>,
-    asked: &'a Asked<'a>,
-    _: &'a dyn Acting,
-) -> Saving<'a, Ajax> {
-    Box::pin(async move {
-        let can = asked.get("test").and_then(Value::as_bytes) == Some(&b"yes"[..]);
-        let value = Value::Int(i64::from(can));
-        update_option(write, "can_compress_scripts", &value, Some(Autoload::On)).await?;
-        Ok(Ajax::Script("0".into()))
     })
 }
 

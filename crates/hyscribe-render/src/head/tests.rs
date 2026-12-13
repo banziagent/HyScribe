@@ -421,7 +421,7 @@ fn page_heads_match_php() {
             php.replace_range(start..end, "");
         }
         let php = php.replace(
-            "WordPress 7.1.5",
+            "WordPress 7.2",
             &format!("HyScribe {}", env!("CARGO_PKG_VERSION")),
         );
         let title_start = php.find("<title>").unwrap() + 7;
@@ -523,8 +523,9 @@ fn block_style_css_follows_its_block_stylesheet() {
         &assets,
         &crate::head::DocumentTitle::of_site("T"),
     );
-    let php = "<style id=\"wp-block-list-inline-css\">\nol,ul{box-sizing:border-box}:root :where(.wp-block-list.has-background){padding:1.25em 2.375em}\n\n\t\t\t\tul.is-style-checkmark-list {\n\t\t\t\t\tlist-style-type: \"\\2713\";\n\t\t\t\t}\n\n\t\t\t\tul.is-style-checkmark-list li {\n\t\t\t\t\tpadding-inline-start: 1ch;\n\t\t\t\t}\n/*# sourceURL=wp-block-list-inline-css */\n</style>\n";
-    assert!(String::from_utf8(head).unwrap().contains(php));
+    let php = "<style id=\"wp-block-list-inline-css\">\nol,ul{box-sizing:border-box}:root :where(.wp-block-list.has-background){padding:var(--wp--style--block-background-padding,1.25em 2.375em)}\n\n\t\t\t\tul.is-style-checkmark-list {\n\t\t\t\t\tlist-style-type: \"\\2713\";\n\t\t\t\t}\n\n\t\t\t\tul.is-style-checkmark-list li {\n\t\t\t\t\tpadding-inline-start: 1ch;\n\t\t\t\t}\n/*# sourceURL=wp-block-list-inline-css */\n</style>\n";
+    let head = String::from_utf8(head).unwrap();
+    assert!(head.contains(php), "{head}");
 }
 
 /// A stylesheet left out of the inline budget links from the site's
@@ -713,7 +714,7 @@ fn script_module_data_matches_php() {
             queue: &renderer.assets.modules,
         };
         assert_eq!(
-            String::from_utf8_lossy(&modules.data(&renderer.assets.state)),
+            String::from_utf8_lossy(&modules.data(&renderer.assets.config, &renderer.assets.state)),
             String::from_utf8_lossy(&unhex(fields[2])),
             "{}",
             String::from_utf8_lossy(&markup)
@@ -737,22 +738,108 @@ fn script_module_data_needs_the_interactivity_api() {
             registry: &registry,
             queue: &queue,
         }
-        .data(&state)
+        .data(&[], &state)
     };
     assert_eq!(data(&["@wordpress/a11y"]), [] as [u8; 0]);
     assert_ne!(data(&["@wordpress/interactivity"]), [] as [u8; 0]);
+}
+
+/// A page that loads the router (the query block's view imports it) prints
+/// its messages after the state, and the `@wordpress/a11y` module it imports
+/// brings its live regions into the footer; a page without them prints
+/// neither.
+#[test]
+fn the_router_brings_its_messages_and_the_a11y_regions() {
+    let registry = registered_modules("http://s.test");
+    let state = [(
+        hyscribe_phpser::Key::String(b"core/router".to_vec()),
+        Value::Array(vec![(
+            hyscribe_phpser::Key::String(b"url".to_vec()),
+            Value::String(b"http://s.test/".to_vec()),
+        )]),
+    )];
+    let queue = vec!["@wordpress/block-library/query/view".to_string()];
+    let data = Modules {
+        registry: &registry,
+        queue: &queue,
+    }
+    .data(&[], &state);
+    let data = String::from_utf8(data).unwrap();
+    assert!(data.contains(r#"id="wp-script-module-data-@wordpress/interactivity""#));
+    assert!(
+        data.contains(
+            r#"{"i18n":{"loading":"Loading page, please wait.","loaded":"Page Loaded."}}"#
+        )
+    );
+    let plain = vec!["@wordpress/interactivity".to_string()];
+    let data = Modules {
+        registry: &registry,
+        queue: &plain,
+    }
+    .data(&[], &state);
+    assert!(!String::from_utf8(data).unwrap().contains("i18n"));
+    let assets = |modules: Vec<String>| Assets {
+        modules,
+        ..Assets::default()
+    };
+    let regions = footer::a11y_container("http://s.test", &assets(queue));
+    assert!(
+        String::from_utf8(regions)
+            .unwrap()
+            .contains("a11y-speak-polite")
+    );
+    assert!(footer::a11y_container("http://s.test", &assets(plain)).is_empty());
+}
+
+/// The router's footer markup follows the state data, only on a page with a
+/// router region.
+#[test]
+fn the_router_region_adds_the_loading_bar_to_the_footer() {
+    let site = oracle_site();
+    let mut assets = Assets::default();
+    let plain = String::from_utf8(footer::footer_actions(&site, "http://s.test", &assets)).unwrap();
+    assert!(!plain.contains("wp-interactivity-router-loading-bar"));
+    assets.router_region = true;
+    let with = String::from_utf8(footer::footer_actions(&site, "http://s.test", &assets)).unwrap();
+    assert!(with.ends_with(ROUTER_MARKUP), "{with}");
+    assert!(with.contains("wp-interactivity-router-loading-bar"));
+    let regions = |id: &str| {
+        let assets = Assets {
+            modules: vec![id.to_string()],
+            ..Assets::default()
+        };
+        footer::a11y_container("http://s.test", &assets)
+    };
+    assert!(!regions("@wordpress/block-library/query/view").is_empty());
+    // A module with imports that do not include the a11y module.
+    let registry = registered_modules("http://s.test");
+    let without = registry
+        .iter()
+        .find(|m| {
+            let queue = vec![m.id.clone()];
+            let deps = Modules {
+                registry: &registry,
+                queue: &queue,
+            }
+            .dependencies(&queue, false);
+            !deps.is_empty() && !deps.iter().any(|d| d == "@wordpress/a11y")
+        })
+        .expect("a module with other imports only");
+    assert!(regions(&without.id).is_empty());
 }
 
 /// Classic scripts' imports in the admin: each once, registered ones only.
 #[test]
 fn the_admin_import_map() {
     let worker = "@wordpress/vips/worker".to_string();
-    let map = admin_script_modules("http://h", &[worker.clone(), "x".into(), worker], &[]);
+    let (map, a11y) =
+        admin_script_modules("http://h", &[worker.clone(), "x".into(), worker], &[], &[]);
+    assert!(!a11y);
     let map = String::from_utf8(map).unwrap();
     assert_eq!(map.matches("vips/worker").count(), 2, "{map}");
     assert_eq!(
-        admin_script_modules("http://h", &["x".into()], &[]),
-        [] as [u8; 0]
+        admin_script_modules("http://h", &["x".into()], &[], &[]),
+        (Vec::new(), false)
     );
 }
 
@@ -763,8 +850,8 @@ fn the_admin_import_map_follows_imports() {
         "@wordpress/block-editor/utils/fit-text-frontend".to_string(),
         "@wordpress/interactivity".into(),
     ];
-    let one = String::from_utf8(admin_script_modules("http://h", &ids[..1], &[])).unwrap();
-    let both = String::from_utf8(admin_script_modules("http://h", &ids, &[])).unwrap();
+    let one = String::from_utf8(admin_script_modules("http://h", &ids[..1], &[], &[]).0).unwrap();
+    let both = String::from_utf8(admin_script_modules("http://h", &ids, &[], &[]).0).unwrap();
     assert_eq!(one, both);
     assert_eq!(
         one.matches("@wordpress/interactivity\"").count(),
@@ -782,7 +869,7 @@ fn the_admin_prints_enqueued_modules() {
         "@wordpress/latex-to-mathml/loader".to_string(),
         "nope".to_string(),
     ];
-    let printed = String::from_utf8(admin_script_modules("http://h", &[], &queue)).unwrap();
+    let printed = String::from_utf8(admin_script_modules("http://h", &[], &queue, &[]).0).unwrap();
     let id = "id=\"@wordpress/latex-to-mathml/loader-js-module\"";
     assert_eq!(printed.matches(id).count(), 1, "{printed}");
     assert!(!printed.contains("nope"), "{printed}");
@@ -1056,4 +1143,81 @@ fn script_text_escapes_only_whole_tags() {
     assert_eq!(script_text(b"<scripts x"), b"<scripts x");
     assert_eq!(script_text(b"<abcdef>"), b"<abcdef>");
     assert_eq!(script_text(b"1 < 2 <"), b"1 < 2 <");
+}
+
+/// The lightbox overlay is kept from the first image, and goes ahead of the
+/// router's markup only when no router region came first.
+#[test]
+fn the_overlay_is_added_once() {
+    let mut assets = Assets::default();
+    assets.add_overlay(|| b"first".to_vec());
+    assets.add_overlay(|| unreachable!());
+    assert_eq!(assets.overlay.as_deref(), Some(&b"first"[..]));
+    assert!(assets.overlay_first);
+    let mut after_router = Assets {
+        router_region: true,
+        ..Assets::default()
+    };
+    after_router.add_overlay(Vec::new);
+    assert!(!after_router.overlay_first);
+}
+
+/// The admin prints the screen reader regions for a page that loads the
+/// `@wordpress/a11y` module: as an enqueued module, or in its import map
+/// because a script's module dependency imports it.
+#[test]
+fn the_admin_knows_when_the_a11y_module_loads() {
+    let a11y = "@wordpress/a11y".to_string();
+    assert!(admin_script_modules("http://h", &[], std::slice::from_ref(&a11y), &[]).1);
+    assert!(admin_script_modules("http://h", std::slice::from_ref(&a11y), &[], &[]).1);
+    let fields = "@wordpress/core-fields/page".to_string();
+    let (map, loaded) = admin_script_modules("http://h", &[fields], &[], &[]);
+    assert!(loaded, "{}", String::from_utf8_lossy(&map));
+    assert!(A11Y_REGIONS.contains("a11y-speak-polite"));
+}
+
+/// A screen's own modules join the registry; the one it enqueues prints after
+/// the import map with a link to preload each module it imports statically.
+#[test]
+fn the_admin_registers_a_screen_s_own_modules() {
+    let own = [
+        PageModule {
+            id: "page".into(),
+            src: "/build/page.js".into(),
+            version: None,
+            dependencies: vec![
+                ("@wordpress/route".into(), "static".into()),
+                ("later".into(), "dynamic".into()),
+            ],
+            data: Some(Value::Array(vec![(
+                Key::String(b"a".to_vec()),
+                Value::Bool(true),
+            )])),
+        },
+        PageModule {
+            id: "later".into(),
+            src: "/build/later.js".into(),
+            version: Some("v1".into()),
+            dependencies: Vec::new(),
+            data: None,
+        },
+    ];
+    let (printed, a11y) = admin_script_modules("http://h", &[], &["page".to_string()], &own);
+    let printed = String::from_utf8(printed).unwrap();
+    assert!(!a11y);
+    assert!(
+        printed.contains("\"later\":\"http://h/build/later.js?ver=v1\""),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("id=\"page-js-module\" src=\"http://h/build/page.js?ver=7.2\""),
+        "{printed}"
+    );
+    assert!(printed.contains("<link rel=\"modulepreload\" href=\"http://h/wp-includes/js/dist/script-modules/route/index.min.js"), "{printed}");
+    assert_eq!(
+        printed.matches("<link rel=\"modulepreload\"").count(),
+        1,
+        "{printed}"
+    );
+    assert!(printed.contains("<script id=\"wp-script-module-data-page\" type=\"application/json\">\n{\"a\":true}\n</script>"), "{printed}");
 }

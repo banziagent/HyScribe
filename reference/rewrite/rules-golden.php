@@ -19,7 +19,10 @@ if ( ! empty( $argv[4] ) ) {
 }
 $GLOBALS['wp_filter'] = array();
 foreach ( $options as $name => $value ) {
-	$GLOBALS['wp_filter'][ "pre_option_$name" ][10][] = array(
+	// The taxonomy bases come in as the database holds them, so get_option()
+	// runs its own filter over them (_wp_filter_taxonomy_base()).
+	$hook = in_array( $name, array( 'category_base', 'tag_base' ), true ) ? "option_$name" : "pre_option_$name";
+	$GLOBALS['wp_filter'][ $hook ][5][] = array(
 		'function'      => fn() => $value,
 		'accepted_args' => 1,
 	);

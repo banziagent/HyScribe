@@ -211,7 +211,7 @@ pub async fn sanitize_option(
             }
             value
         }
-        "permalink_structure" | "category_base" | "tag_base" => {
+        "permalink_structure" | "category_base" | "tag_base" | "wp_random_base" => {
             let url = esc_url_raw(&strip_invalid(&text(&value)?));
             let url = String::from_utf8_lossy(&url).replace("http://", "");
             if option == "permalink_structure" && !url.is_empty() && !has_tag(url.as_bytes()) {
@@ -221,7 +221,7 @@ pub async fn sanitize_option(
             }
             string(url.into_bytes())
         }
-        // WordPress 7.1.5 treats any value other than `page` as `posts`.
+        // WordPress 7.2 treats any value other than `page` as `posts`.
         "show_on_front" if value.as_bytes() != Some(b"page") => string(b"posts".to_vec()),
         "default_role" => {
             let role = text(&value)?;

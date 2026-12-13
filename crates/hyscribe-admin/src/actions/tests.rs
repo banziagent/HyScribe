@@ -861,6 +861,11 @@ fn ajax_actions() {
             "action=meta-box-order&_ajax_nonce=%nonce:meta-box-order%",
             501,
         ),
+        (
+            "action=meta-box-reordering&enabled=0&screenoptionnonce=%nonce:screen-options-nonce%",
+            501,
+        ),
+        ("action=meta-box-reordering&enabled=0", 403),
         ("action=delete-comment&id=9", 501),
         ("action=delete-comment&id=-1", 501),
         ("action=dim-comment&id=1&new=approved", 501),
@@ -1126,36 +1131,20 @@ fn plugin_actions() {
     );
 }
 
-/// The compression test is for who may manage options: the other roles get
-/// `wp_die( -1 )` before it, as `reference/compression-test/golden.sh`
-/// recorded; its nonce is checked once the test's headers are set.
+/// WordPress 7.2 removed the compression test: `wp-compression-test` is an
+/// action no handler answers, so every role gets `wp_die( 0 )` with 400,
+/// whatever `test` it carries (recorded by `reference/compression-test`'s
+/// last run).
 #[test]
-fn the_compression_test_is_for_who_manages_options() {
-    let cases = include_str!("../../../../reference/compression-test/cases.list");
-    let golden = include_str!("../../../hyscribe-http/tests/golden/compression-test.tsv");
-    let mut refused = 0;
-    for case in cases.lines().filter(|line| !line.starts_with('#')) {
-        let [name, who, query, ..] = case.split('\t').collect::<Vec<_>>()[..] else {
-            panic!("{case}");
-        };
-        let row = golden
-            .lines()
-            .find(|row| row.starts_with(&format!("{name}\t")));
-        let f: Vec<&str> = row.unwrap().split('\t').collect();
-        let mut target = "admin-ajax.php?action=wp-compression-test".to_string();
-        if query != "-" {
-            target = format!("{target}&{query}");
-        }
-        match check(&role(who), &target, None, None).unwrap() {
-            Ok(()) => assert_eq!(who, "administrator", "{name}"),
-            Err(refusal) => {
-                assert_eq!(refusal.status.to_string(), f[1], "{name}");
-                assert_eq!(sent(&refusal), hyscribe_testkit::unhex(f[3]), "{name}");
-                refused += 1;
-            }
+fn the_compression_test_action_is_unknown() {
+    for who in ["administrator", "editor", "subscriber"] {
+        for query in ["test=1", "test=2", "test=yes&_ajax_nonce=x", ""] {
+            let target = format!("admin-ajax.php?action=wp-compression-test&{query}");
+            let refusal = check(&role(who), &target, None, None).unwrap().unwrap_err();
+            assert_eq!(refusal.status, 400, "{who} {query}");
+            assert_eq!(sent(&refusal), b"0", "{who} {query}");
         }
     }
-    assert_eq!(refused, 3);
 }
 
 /// `options.php` saves the group of a setting an extension registered, as

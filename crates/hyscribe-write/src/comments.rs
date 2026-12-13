@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Comments, from WordPress 7.1.3's `wp-includes/comment.php`:
+//! Comments, from WordPress 7.2's `wp-includes/comment.php`:
 //! `wp_insert_comment()`, `wp_new_comment()` without its request,
 //! `wp_update_comment()`, the status changes (`wp_set_comment_status()`,
 //! trash, spam and their undoing), `wp_delete_comment()` and comment counts.
@@ -15,7 +15,7 @@ mod fired;
 pub use fired::wp_comment;
 
 use hyscribe_db::{CommentFields, DbError, Meta, Write};
-use hyscribe_phpser::{Value, is_empty_string};
+use hyscribe_phpser::{Key, Value, is_empty_string, unserialize};
 use hyscribe_render::date::{Zone, format_unix, stored_unix};
 
 use crate::actions::{do_action, fired};
@@ -119,6 +119,7 @@ pub struct CommentEdit {
 
 const TRASH_STATUS: &str = "_wp_trash_meta_status";
 const TRASH_TIME: &str = "_wp_trash_meta_time";
+const TRASH_CHILDREN: &str = "_wp_trash_meta_children";
 
 /// `get_option( $name )`, empty when it is not set.
 async fn option(steps: &mut Steps<'_, '_, DbError>, name: &str) -> Vec<u8> {
@@ -414,8 +415,9 @@ async fn set_status(steps: &mut Steps<'_, '_, DbError>, id: u64, status: &str) -
 }
 
 /// `wp_trash_comment()`: the comment to the trash with its status and time
-/// kept in meta; a top level note takes its approved and held replying
-/// notes with it.
+/// kept in meta; a note takes its approved reactions with it, and a top
+/// level note its approved and held replying notes, which it records to
+/// restore with it.
 pub async fn trash_comment(
     write: &mut Write<'_>,
     context: Context<'_>,
@@ -435,12 +437,36 @@ async fn trash(steps: &mut Steps<'_, '_, DbError>, context: Context<'_>, id: u64
     let Some(comment) = put_away(steps, context, id, "trash").await else {
         return false;
     };
-    if comment.comment_type != "note" || comment.parent != 0 {
+    if comment.comment_type != "note" {
+        return true;
+    }
+    for reaction in step!(steps, reaction_ids(id, true)) {
+        Box::pin(trash(steps, context, reaction)).await;
+    }
+    if comment.parent != 0 {
         return true;
     }
     // The replies are approved or held, so each goes to the trash.
-    for child in step!(steps, child_note_ids(id)) {
-        put_away(steps, context, child, "trash").await;
+    let children = step!(steps, child_note_ids(id));
+    delete_meta(steps, id, TRASH_CHILDREN).await;
+    let list = (!children.is_empty()).then(|| {
+        let list = (0..).zip(&children).map(|(n, child)| {
+            (
+                Key::Int(n),
+                Value::Int(i64::try_from(*child).unwrap_or(i64::MAX)),
+            )
+        });
+        Value::Array(list.collect())
+    });
+    for list in list.into_iter() {
+        let add = async |w: &mut Write<'_>| {
+            add_metadata(w, Meta::Comment, id, TRASH_CHILDREN, &list, false).await
+        };
+        steps.run(add).await;
+    }
+    // A child listed here is neither trashed nor missing, so its trash cannot fail.
+    for child in children {
+        Box::pin(trash(steps, context, child)).await;
     }
     true
 }
@@ -481,20 +507,62 @@ async fn put_away(
     Some(comment)
 }
 
-/// `wp_untrash_comment()` and `wp_unspam_comment()`, which differ only in
-/// their hooks: the status kept in meta back, held if none, and the meta
-/// deleted.
+/// `wp_unspam_comment()`: the status kept in meta back, held if none, and
+/// the meta deleted.
 pub async fn restore_comment(write: &mut Write<'_>, id: u64) -> Result<bool, DbError> {
     let mut steps = Steps::new(write);
+    let restored = restore(&mut steps, id).await;
+    steps.finish(Ok(restored))
+}
+
+/// `wp_untrash_comment()`: as [`restore_comment`], then a top level note's
+/// replying notes trashed with it come back too.
+pub async fn untrash_comment(write: &mut Write<'_>, id: u64) -> Result<bool, DbError> {
+    let mut steps = Steps::new(write);
+    let restored = untrash(&mut steps, id).await;
+    steps.finish(Ok(restored))
+}
+
+async fn restore(steps: &mut Steps<'_, '_, DbError>, id: u64) -> bool {
     let kept = step!(steps, meta_value(Meta::Comment, id, TRASH_STATUS));
     let status = kept.filter(|status| !is_empty_string(status));
     let status = String::from_utf8_lossy(status.as_deref().unwrap_or(b"0")).into_owned();
-    let restored = set_status(&mut steps, id, &status).await;
+    let restored = set_status(steps, id, &status).await;
     if restored {
-        delete_meta(&mut steps, id, TRASH_TIME).await;
-        delete_meta(&mut steps, id, TRASH_STATUS).await;
+        delete_meta(steps, id, TRASH_TIME).await;
+        delete_meta(steps, id, TRASH_STATUS).await;
     }
-    steps.finish(Ok(restored))
+    restored
+}
+
+async fn untrash(steps: &mut Steps<'_, '_, DbError>, id: u64) -> bool {
+    let Some(comment) = step!(steps, comment(id)) else {
+        return false;
+    };
+    if !restore(steps, id).await {
+        return false;
+    }
+    if comment.comment_type != "note" || comment.parent != 0 {
+        return true;
+    }
+    let recorded = step!(steps, meta_value(Meta::Comment, id, TRASH_CHILDREN));
+    delete_meta(steps, id, TRASH_CHILDREN).await;
+    let Some(Value::Array(children)) = recorded.as_deref().and_then(unserialize) else {
+        return true;
+    };
+    let mut success = true;
+    for (_, child) in children {
+        let child = u64::try_from(child.to_int()).unwrap_or(0);
+        // A child deleted, moved or restored in the meantime is skipped.
+        let kept = step!(steps, comment(child));
+        let kept = kept.is_some_and(|kept| {
+            kept.comment_type == "note" && kept.parent == id && kept.approved == "trash"
+        });
+        if kept {
+            success &= Box::pin(untrash(steps, child)).await;
+        }
+    }
+    success
 }
 
 /// `delete_comment_meta( $id, $key )`.
@@ -506,8 +574,9 @@ async fn delete_meta(steps: &mut Steps<'_, '_, DbError>, id: u64, key: &str) {
 }
 
 /// `wp_delete_comment()`: a comment not in the trash or spam goes to the
-/// trash unless `force`; else its replies move up to its parent, its meta
-/// and the comment are deleted, and an approved one recounts its post.
+/// trash unless `force`; else a note's reactions are deleted, its replies
+/// move up to its parent, its meta and the comment are deleted, and an
+/// approved one recounts its post.
 pub async fn delete_comment(
     write: &mut Write<'_>,
     context: Context<'_>,
@@ -548,6 +617,12 @@ async fn delete(
     if to_trash && !matches!(comment.approved.as_str(), "trash" | "spam") {
         return trash(steps, context, id).await;
     }
+    // A note's reactions go with it, whatever their status, not up a level.
+    if comment.comment_type == "note" {
+        for reaction in step!(steps, reaction_ids(id, false)) {
+            Box::pin(delete(steps, context, reaction, (true, counted))).await;
+        }
+    }
     step!(steps, reparent_comments(id, comment.parent));
     steps
         .run(async |w| delete_object_meta(w, Meta::Comment, id).await)
@@ -579,7 +654,7 @@ async fn fire(steps: &mut Steps<'_, '_, DbError>, hook: &str, args: Vec<Value>) 
 }
 
 /// `wp_update_comment_count_now()`: the post's `comment_count` set to its
-/// approved comments, notes left out, counted again (ADR 0012), then its
+/// approved comments, notes and reactions left out, counted again (ADR 0012), then its
 /// actions given the post as it was read. Nothing for post 0 or a missing post.
 async fn update_count(steps: &mut Steps<'_, '_, DbError>, post: u64) {
     let read = steps.run(async |w| counted_post(w, post).await).await;

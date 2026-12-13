@@ -113,3 +113,106 @@ fn matches_php() {
     );
     assert!(golden.lines().count() > 30);
 }
+
+/// A site whose query returns its own post, as the `render` fuzz target's.
+struct Looping(WithPost);
+
+impl Site for Looping {
+    fn option(&self, name: &str) -> Option<Vec<u8>> {
+        self.0.option(name)
+    }
+    fn home_url(&self) -> Vec<u8> {
+        self.0.home_url()
+    }
+    fn post(&self, id: u64) -> Option<Post> {
+        self.0.post(id)
+    }
+    fn post_terms(&self, id: u64, taxonomy: &str) -> Vec<Term> {
+        self.0.post_terms(id, taxonomy)
+    }
+    fn post_meta(&self, id: u64, key: &str) -> Option<Vec<u8>> {
+        self.0.post_meta(id, key)
+    }
+    fn query(&self, _: &PostQuery) -> Vec<Post> {
+        vec![self.0.post.clone()]
+    }
+}
+
+/// The `render` fuzz target's footnote seed gets a query loop's post excerpt
+/// through the footnote marker removal, which the markers do not survive.
+#[test]
+fn the_fuzz_seed_reaches_the_footnote_loop() {
+    let seed = include_bytes!("../../../../fuzz/seeds/render/footnote-excerpt");
+    let content = seed.split(|b| *b == 0xFF).next().unwrap();
+    assert!(contains(content, b"data-fn"));
+    let base = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let post = Post {
+        id: 9000,
+        content: content.to_vec(),
+        excerpt: Vec::new(),
+        ..base.post(1).unwrap()
+    };
+    let site = Looping(WithPost { base, post });
+    let request = Request {
+        singular: true,
+        post: Some(9000),
+        queried_object_id: 9000,
+        posts: vec![site.0.post.clone()],
+        ..Request::default()
+    };
+    let html = crate::template::render_content(&twentytwentyfive(), &site, &request, content);
+    let html = String::from_utf8_lossy(&html);
+    assert!(html.contains("wp-block-post-excerpt__excerpt"), "{html}");
+    assert!(html.contains("Footnoted text and more words"), "{html}");
+}
+
+/// The excerpt block's more link, on the excerpt's line: a space separates
+/// it from an excerpt and nothing precedes it when the excerpt is empty
+/// (7.2).
+#[test]
+fn a_more_link_on_the_excerpt_line_has_a_space_only_after_an_excerpt() {
+    let theme = twentytwentyfive();
+    let markup = br#"<!-- wp:post-excerpt {"moreText":"More","showMoreOnNewLine":false} /-->"#;
+    let render = |content: &[u8]| {
+        let base = DefaultInstall {
+            home: b"http://127.0.0.1:8081".to_vec(),
+        };
+        let post = Post {
+            content: content.to_vec(),
+            excerpt: Vec::new(),
+            password: Vec::new(),
+            ..base.post(1).unwrap()
+        };
+        let site = WithPost { base, post };
+        let request = Request::default();
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        renderer.context.post_id = Some(site.post.id);
+        let block = &crate::blocks::parse_blocks(markup)[0];
+        String::from_utf8(renderer.post_excerpt(block)).unwrap()
+    };
+    let link = "<a class=\"wp-block-post-excerpt__more-link\" href=\"http://127.0.0.1:8081/?p=1\">More</a></p>";
+    assert!(
+        render(b"").contains(&format!("excerpt__excerpt\">{link}")),
+        "{}",
+        render(b"")
+    );
+    assert!(
+        render(b"Some words").contains(&format!("excerpt__excerpt\">Some words {link}")),
+        "{}",
+        render(b"Some words")
+    );
+}
+
+/// A footnote marker the content ends inside of is kept as it is.
+#[test]
+fn a_cut_off_footnote_marker_is_kept() {
+    use super::excerpt_remove_footnotes;
+    for content in [
+        &b"text<sup data-fn=\"a\" class=\"c\">"[..],
+        b"text<sup data-fn=\"a\" class=\"c\"><a href=\"#a\" id=\"b\">1</a>",
+    ] {
+        assert_eq!(excerpt_remove_footnotes(content), content);
+    }
+}

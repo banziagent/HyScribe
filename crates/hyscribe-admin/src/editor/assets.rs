@@ -28,7 +28,7 @@ pub(crate) fn block_style_css(theme: &Theme) -> Vec<(Key, Value)> {
 /// `__unstableResolvedAssets`: `wp-edit-blocks` and what it needs, the
 /// theme's fonts, and `wp-polyfill`.
 pub(crate) fn resolved_assets(site: &dyn PostsSite) -> Value {
-    let mut styles = Assets::new(false);
+    let mut styles = Assets::new();
     // A theme with `theme.json` has its own reset.
     styles.style_done("wp-reset-editor-styles");
     styles.enqueue_style("wp-edit-blocks");
@@ -43,7 +43,7 @@ pub(crate) fn resolved_assets(site: &dyn PostsSite) -> Value {
     }
     let mut printed = styles.print_admin_styles(site);
     printed.extend(site.font_faces(true));
-    let mut scripts = Assets::new(true);
+    let mut scripts = Assets::new();
     scripts.enqueue_script("wp-polyfill");
     let mut script = scripts.print_head_scripts(site);
     script.extend(scripts.print_footer_scripts(site));

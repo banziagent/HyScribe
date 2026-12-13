@@ -266,7 +266,9 @@ async fn logged_in_users_are_let_in() {
     let sessions = site.sessions.as_ref().unwrap();
     sessions.create(1, now() + 3600, &origin).unwrap();
     let page = page_of(get(&site, "/hs-admin/profile", "127.0.0.1:8081", &cookies).await).await;
-    assert!(page.contains("id=\"destroy-sessions\">Log Out Everywhere Else"));
+    assert!(page.contains(
+        "id=\"destroy-sessions\" aria-describedby=\"sessions-description\">Log Out Everywhere Else"
+    ));
     // After a save; a profile's referer is not ported.
     let page = page_of(
         get(
@@ -281,13 +283,15 @@ async fn logged_in_users_are_let_in() {
     assert!(page.contains("<p><strong>Profile updated.</strong></p></div><div class=\"notice notice-error\"><p></p></div>"));
     let path = "/hs-admin/user-new?update=add&user_id=1";
     let page = page_of(get(&site, path, "127.0.0.1:8081", &cookies).await).await;
-    assert!(page.contains("class=\"notice is-dismissible updated\"><p>User added.</p></div>"));
+    assert!(page.contains(
+        "class=\"notice is-dismissible updated\" id=\"message\"><p>User added.</p></div>"
+    ));
     assert!(page.contains("var userProfileL10n = {\"user_id\":\"1\""));
     // The profile of the user asked for, with the referer kept.
     let path = "/hs-admin/profile?user_id=1&wp_http_referer=%2Fhs-admin%2Fusers";
     let page = page_of(get(&site, path, "127.0.0.1:8081", &cookies).await).await;
     assert!(page.contains("name=\"wp_http_referer\" value=\"/hs-admin/users\""));
-    assert!(page.contains("\t\t\t\t\tProfile\t\t\t</h1>"));
+    assert!(page.contains("\t\t\t\tProfile\t\t\t</h1>"));
     // The Discussion, Media, Permalinks and Privacy settings, without
     // their arguments and actions.
     let list = include_str!("../../../hyscribe-admin/tests/golden/settings-more.tsv");
@@ -376,11 +380,11 @@ async fn logged_in_users_are_let_in() {
         assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED, "{path}");
     }
     // A link to a screen not ported shows a page saying so, which a browser
-    // does not save as a file: the menu's Fonts and Connectors, About.
+    // does not save as a file: the editors and the Customizer.
     for path in [
-        "/hs-admin/font-library",
-        "/hs-admin/options-connectors",
-        "/hs-admin/about",
+        "/hs-admin/customize",
+        "/hs-admin/theme-editor",
+        "/hs-admin/plugin-editor",
     ] {
         let response = get(&site, path, "127.0.0.1:8081", &cookies).await;
         assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED, "{path}");
@@ -967,6 +971,85 @@ async fn the_site_editor_s_redirects_and_refusals() {
         assert_eq!(page_of(response).await, php, "{}", f[0]);
     }
     assert_eq!(golden.lines().count(), 44);
+}
+
+/// `php` and `page` are the same but for their preloads, of which `page`
+/// has those it serves: the REST API has no plugins route.
+fn only_served_preloads(php: &str, page: &str) {
+    let split = |html: &'_ str| {
+        let (head, rest) = html.split_once("createPreloadingMiddleware( ").unwrap();
+        let (json, tail) = rest.split_once(" ) );\n").unwrap();
+        (
+            head.to_string(),
+            hyscribe_phpser::json_decode(json.as_bytes()).unwrap(),
+            tail.to_string(),
+        )
+    };
+    let (php_head, php_json, php_tail) = split(php);
+    let (head, json, tail) = split(page);
+    assert_eq!((head, tail), (php_head, php_tail));
+    let kept = |key: &str, ours: &hyscribe_phpser::Value, php: &hyscribe_phpser::Value| {
+        assert_eq!(Some(ours), php.get_str(key), "{key}");
+    };
+    let served: Vec<_> = json.as_array().unwrap().iter().collect();
+    // The root, the OPTIONS of the settings and the settings.
+    assert_eq!(served.len(), 3);
+    for (key, value) in served {
+        let name = String::from_utf8_lossy(&key.to_php_string()).into_owned();
+        if name == "OPTIONS" {
+            let (_, options) = value.as_array().unwrap().first().unwrap();
+            let settings = php_json
+                .get_str("OPTIONS")
+                .unwrap()
+                .get_str("/wp/v2/settings");
+            assert_eq!(Some(options), settings);
+        } else {
+            kept(&name, value, &php_json);
+        }
+    }
+}
+
+/// The About screens, the Font Library and Connectors as the administrator
+/// gets them over HTTP, and the refusals and the redirect of `freedoms.php`.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_about_and_boot_screens_are_php_s() {
+    let dir = tempfile::tempdir().unwrap();
+    let (site, cookies) = logged_in("wordpress", dir.path()).await;
+    let golden = include_str!("../../../hyscribe-admin/tests/golden/about.tsv");
+    let mut checked = 0;
+    for line in golden.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if f[0] != "administrator" || f[1] == "update-core.php" {
+            continue;
+        }
+        let path = hyscribe_testkit::hs_admin_page(&format!("/wp-admin/{}", f[1]));
+        let response = get(&site, &path, "127.0.0.1:8081", &cookies).await;
+        assert_eq!(response.status().as_str(), f[2], "{path}");
+        let php = String::from_utf8(hyscribe_testkit::unhex(f[4])).unwrap();
+        if f[2] == "301" {
+            assert_eq!(location(&response), hs(f[3]), "{path}");
+            continue;
+        }
+        let page = page_of(response).await;
+        // The oracle's plugins folder has Akismet, which no extension stands in for here.
+        let php = hyscribe_testkit::hs_admin_page(&php).replace(
+            "akismet.php\",\"isInstalled\":true",
+            "akismet.php\",\"isInstalled\":false",
+        );
+        let php = with_values(&php, &page);
+        if f[1] == "options-connectors.php" {
+            only_served_preloads(&php, &page);
+        } else {
+            assert_eq!(php, page, "{path}");
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 8);
+    // Core's refusal of the update screen, which file changes are off for.
+    let response = get(&site, "/hs-admin/update-core", "127.0.0.1:8081", &cookies).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let page = page_of(response).await;
+    assert!(page.contains("Sorry, you are not allowed to access this page."));
 }
 
 /// A user without the screen's capability gets `wp_die()`'s refusal.
@@ -1741,7 +1824,6 @@ async fn the_user_s_data() {
     };
     let mut terms = site("wordpress_terms").await;
     Arc::make_mut(&mut terms.options).insert("_transient_x".into(), b"v".to_vec());
-    Arc::make_mut(&mut terms.options).insert("can_compress_scripts".into(), b"1".to_vec());
     let ttd = site("wordpress_ttd").await;
     let handle = Handle::current();
     tokio::task::spawn_blocking(move || {
@@ -1768,7 +1850,6 @@ async fn the_user_s_data() {
                 .starts_with(b"a:2:{s:4:\"core\"")
         );
         assert_eq!(first.transient("x").as_deref(), Some(&b"v"[..]));
-        assert!(first.compression_tested());
         assert_eq!(admin(&terms, &reads, 7).user_id(), 7);
         // Another user's, though they did not log in.
         assert!(first.user_can(1, "edit_users") && !first.user_can(99, "read"));
@@ -3038,7 +3119,7 @@ async fn the_permalinks_screen_refreshes_the_rules() {
     assert_eq!(rules().await, "");
     let viewed = send(&site, "GET", permalinks, &cookies, None).await;
     assert_eq!(viewed.status(), StatusCode::OK);
-    assert!(rules().await.starts_with("a:94:{"));
+    assert!(rules().await.starts_with("a:97:{"));
 }
 
 /// `page` from the heading of section `id` to its table's end.
@@ -3145,6 +3226,7 @@ async fn the_site_health_info_tab_shows_the_page_cache() {
 mod clean_urls;
 mod comment_saves;
 mod folder;
+mod isolation;
 mod list_search;
 mod passwords;
 mod revisions;

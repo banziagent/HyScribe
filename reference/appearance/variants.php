@@ -3,7 +3,7 @@
 //
 // Must-use plugin for reference/appearance/golden.sh, through filters only.
 // Every request sees the themes and plugins a HyScribe installation has:
-// the embedded block themes (the fixture child of 10.3 among them), the x36
+// the embedded block themes (Ipsum and the fixture child of 10.3 among them), the x36
 // variants also two installed classic themes, and no PHP plugin (the image's Akismet and
 // Hello Dolly, and these must-use plugins, are hidden). a5auto turns on the
 // theme's automatic updates; a5nooptions and a5noswitch (g9nooptions and
@@ -20,6 +20,7 @@ add_filter(
 			'twentytwentyfour'  => true,
 			'twentytwentythree' => true,
 			'twentytwentytwo'   => true,
+			'ipsum'             => true,
 			'hyscribe-fixture-child' => true,
 		);
 		// The x36 variants have the classic themes of reference/appearance/classic installed.

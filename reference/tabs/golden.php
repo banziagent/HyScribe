@@ -3,8 +3,7 @@
 //
 // Prints tabs blocks rendered in order in one request, as the tab panels'
 // counters carry over between them. Lines are
-//   counter<TAB>hex(markup)<TAB>hex(html)
-// where counter is the last number wp_unique_id() gave before the case.
+//   hex(markup)<TAB>hex(html)
 // Nothing is written.
 
 define( 'DISABLE_WP_CRON', true );
@@ -38,6 +37,5 @@ $markups = array(
 	'<!-- wp:tab-panel --><section id="0" class="wp-block-tab-panel"></section><!-- /wp:tab-panel -->',
 );
 foreach ( $markups as $markup ) {
-	$counter = (int) wp_unique_id();
-	echo $counter, "\t", bin2hex( $markup ), "\t", bin2hex( render_block( parse_blocks( $markup )[0] ) ), "\n";
+	echo bin2hex( $markup ), "\t", bin2hex( render_block( parse_blocks( $markup )[0] ) ), "\n";
 }

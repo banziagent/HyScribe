@@ -193,3 +193,63 @@ fn own_pages_match_php() {
     );
     assert_eq!(count, 312);
 }
+
+/// A query with enhanced pagination marks its pagination links and numbers
+/// for the client router, as PHP does; one without leaves them plain.
+#[test]
+fn enhanced_pagination_marks_the_links_and_numbers() {
+    let theme = twentytwentyfive();
+    let site = DefaultInstall {
+        home: b"http://example.test".to_vec(),
+    };
+    let request = Request {
+        uri: b"/".to_vec(),
+        paged: 2,
+        max_pages: 3,
+        found_posts: 3,
+        ..site.request("")
+    };
+    let page = |enhanced: &str| {
+        let markup = format!(
+            r#"<!-- wp:query {{"queryId":0{enhanced},"query":{{"inherit":true}}}} --><div><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-pagination --><!-- wp:query-pagination-numbers /--><!-- wp:query-pagination-next /--><!-- /wp:query-pagination --></div><!-- /wp:query -->"#
+        );
+        String::from_utf8(render_content(&theme, &site, &request, markup.as_bytes())).unwrap()
+    };
+    let enhanced = page(r#","enhancedPagination":true"#);
+    assert!(
+        enhanced.contains(r#"<a data-wp-key="index-0" data-wp-on--click="core/query::actions.navigate" class="page-numbers""#),
+        "{enhanced}"
+    );
+    assert!(
+        enhanced.contains(r#"<span data-wp-key="index-1" aria-current="page""#),
+        "{enhanced}"
+    );
+    assert!(enhanced.contains(r#"data-wp-key="index-2""#));
+    assert!(enhanced.contains(r#"data-wp-key="query-pagination-next" data-wp-on--click="core/query::actions.navigate" data-wp-on--mouseenter="core/query::actions.prefetch" data-wp-watch="core/query::callbacks.prefetch""#));
+    let plain = page("");
+    assert!(plain.contains("page-numbers"));
+    assert!(
+        !plain.contains("data-wp-key=\"index")
+            && !plain.contains("query-pagination-next\" data-wp")
+    );
+}
+
+/// On the last page the next link is empty and has nothing to mark.
+#[test]
+fn enhanced_pagination_marks_no_link_on_the_last_page() {
+    let theme = twentytwentyfive();
+    let site = DefaultInstall {
+        home: b"http://example.test".to_vec(),
+    };
+    let request = Request {
+        uri: b"/".to_vec(),
+        paged: 3,
+        max_pages: 3,
+        found_posts: 3,
+        ..site.request("")
+    };
+    let markup = r#"<!-- wp:query {"queryId":0,"enhancedPagination":true,"query":{"inherit":true}} --><div><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-pagination --><!-- wp:query-pagination-next /--><!-- /wp:query-pagination --></div><!-- /wp:query -->"#;
+    let page =
+        String::from_utf8(render_content(&theme, &site, &request, markup.as_bytes())).unwrap();
+    assert!(!page.contains("query-pagination-next"), "{page}");
+}

@@ -6,6 +6,7 @@
 use crate::{Mail, Site, mail, wp_specialchars_decode};
 use hyscribe_kses::url_host;
 use hyscribe_phpser::is_empty_string;
+use hyscribe_render::formatting::is_email;
 use hyscribe_render::number_format;
 
 /// The comment a notice is about, as stored.
@@ -58,13 +59,59 @@ pub struct PostAuthor<'a> {
     pub can_edit_parent: bool,
 }
 
+/// WordPress 7.2's `$isolate_header_value`: runs of CR and LF become one
+/// space and the ends are trimmed, so a comment's author fields cannot end the
+/// header or line they are placed in and add headers or lines of their own.
+fn isolate(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len());
+    let mut in_break = false;
+    for &byte in value {
+        if byte == b'\r' || byte == b'\n' {
+            if !in_break {
+                out.push(b' ');
+            }
+            in_break = true;
+        } else {
+            out.push(byte);
+            in_break = false;
+        }
+    }
+    let is_pad = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = out
+        .iter()
+        .position(|byte| !is_pad(byte))
+        .unwrap_or(out.len());
+    let end = out
+        .iter()
+        .rposition(|byte| !is_pad(byte))
+        .map_or(start, |end| end + 1);
+    out.get(start..end).unwrap_or_default().to_vec()
+}
+
+/// The comment with its author, address and URL isolated (see [`isolate`]).
+struct Isolated {
+    author: Vec<u8>,
+    email: Vec<u8>,
+    url: Vec<u8>,
+}
+
+impl Isolated {
+    fn of(comment: &Comment<'_>) -> Self {
+        Self {
+            author: isolate(comment.author),
+            email: isolate(comment.author_email),
+            url: isolate(comment.author_url),
+        }
+    }
+}
+
 /// The line naming who wrote the comment: `Website` for a trackback or
 /// pingback, `Author` otherwise.
-fn author_line(comment: &Comment<'_>, label: &[u8]) -> Vec<u8> {
+fn author_line(comment: &Comment<'_>, author: &[u8], label: &[u8]) -> Vec<u8> {
     [
         label,
         b": ",
-        comment.author,
+        author,
         b" (IP address: ",
         comment.author_ip,
         b", ",
@@ -131,14 +178,15 @@ pub fn notify_postauthor(
             && current_user != post.author
             && author.can_read
     })?;
+    let who = Isolated::of(comment);
     let title = site.title();
     let content = wp_specialchars_decode(comment.content, false);
     let host = url_host(site.home).unwrap_or_default();
     let host = host.strip_prefix(b"www.").unwrap_or(&host);
-    let from = if comment.author.is_empty() {
+    let from = if who.author.is_empty() {
         &title[..]
     } else {
-        comment.author
+        &who.author
     };
     let mut headers = [
         &b"From: \""[..],
@@ -148,9 +196,9 @@ pub fn notify_postauthor(
         b">\nContent-Type: text/plain; charset=\"UTF-8\"\n",
     ]
     .concat();
-    if !comment.author_email.is_empty() {
-        let email = comment.author_email;
-        let reply_to = if comment.author.is_empty() {
+    if is_email(&who.email) {
+        let email = &who.email[..];
+        let reply_to = if who.author.is_empty() {
             [&b"Reply-To: "[..], email, b"\n"].concat()
         } else {
             [&b"Reply-To: \""[..], email, b"\" <", email, b">\n"].concat()
@@ -165,9 +213,9 @@ pub fn notify_postauthor(
             &b"New "[..],
             kind,
             &on_post,
-            &author_line(comment, b"Website"),
+            &author_line(comment, &who.author, b"Website"),
             b"URL: ",
-            comment.author_url,
+            &who.url,
             b"\r\nComment: \r\n",
             &content,
             b"\r\n\r\nYou can see all ",
@@ -185,9 +233,9 @@ pub fn notify_postauthor(
         let message = [
             &b"New note"[..],
             &on_post,
-            &author_line(comment, b"Author"),
+            &author_line(comment, &who.author, b"Author"),
             b"Email: ",
-            comment.author_email,
+            &who.email,
             b"\r\nNote: \r\n",
             text,
             b"\r\n\r\nYou can see all notes on this post here:\r\n",
@@ -198,11 +246,11 @@ pub fn notify_postauthor(
         let mut message = [
             &b"New comment"[..],
             &on_post,
-            &author_line(comment, b"Author"),
+            &author_line(comment, &who.author, b"Author"),
             b"Email: ",
-            comment.author_email,
+            &who.email,
             b"\r\nURL: ",
-            comment.author_url,
+            &who.url,
             b"\r\n",
         ]
         .concat();
@@ -257,6 +305,7 @@ pub fn notify_moderator(
     waiting: u64,
     trash: bool,
 ) -> Vec<Mail> {
+    let who = Isolated::of(comment);
     let mut emails = vec![site.admin_email];
     if let Some(author) = author.filter(|author| {
         author.can_edit_comment
@@ -281,9 +330,9 @@ pub fn notify_moderator(
     if let Some((_, kind)) = kind {
         message.extend(
             [
-                &author_line(comment, b"Website")[..],
+                &author_line(comment, &who.author, b"Website")[..],
                 b"URL: ",
-                comment.author_url,
+                &who.url,
                 b"\r\n",
                 kind,
                 b" excerpt: \r\n",
@@ -293,11 +342,11 @@ pub fn notify_moderator(
     } else {
         message.extend(
             [
-                &author_line(comment, b"Author")[..],
+                &author_line(comment, &who.author, b"Author")[..],
                 b"Email: ",
-                comment.author_email,
+                &who.email,
                 b"\r\nURL: ",
-                comment.author_url,
+                &who.url,
                 b"\r\n",
             ]
             .concat(),
@@ -351,3 +400,6 @@ pub fn notify_moderator(
         .map(|email| mail(email, subject.clone(), message.clone()))
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

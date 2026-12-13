@@ -1,13 +1,13 @@
 # The rows PHP WordPress writes for the action untrash-post (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:54:44 to 2026-12-04 02:54:44 UTC.
-# %wp_posts:1% is 12.
-# %wp_posts:2% is 13.
+# %now% and %unix% stand for times from 2026-12-11 16:48:59 to 2026-12-11 16:48:59 UTC.
+# %wp_posts:1% is 11.
+# %wp_posts:2% is 12.
 # %wp_postmeta:1% is 12.
 # %wp_postmeta:2% is 13.
 # %wp_postmeta:3% is 14.
 # %wp_postmeta:4% is 15.
 # %wp_postmeta:5% is 16.
-# %wp_options:1% is 133.
+# %wp_options:1% is 134.
 wp_postmeta	%wp_postmeta:3%	-	meta_id	%wp_postmeta:3%
 wp_postmeta	%wp_postmeta:3%	-	meta_key	_wp_trash_meta_status
 wp_postmeta	%wp_postmeta:3%	-	meta_value	publish

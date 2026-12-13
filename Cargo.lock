@@ -1094,6 +1094,8 @@ version = "0.2.5"
 dependencies = [
  "hyscribe-assets",
  "hyscribe-auth",
+ "hyscribe-html",
+ "hyscribe-image",
  "hyscribe-kses",
  "hyscribe-model",
  "hyscribe-phpser",
@@ -1373,6 +1375,7 @@ dependencies = [
  "hyscribe-phpser",
  "miniz_oxide",
  "ring",
+ "rustix",
  "rustls",
  "sqlx",
  "tokio",

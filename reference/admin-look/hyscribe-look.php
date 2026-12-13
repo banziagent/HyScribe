@@ -118,7 +118,7 @@ add_action(
 	},
 	11
 );
-// No links to the screens hs-admin answers 501 for (Fonts, the Customizer,
+// No links to the screens hs-admin answers 501 for (Add Theme, the Customizer,
 // a classic theme's site editor, its widgets, menus, background and header):
 // the toolbar's nodes and the Appearance submenu's items, which the Themes
 // screen's buttons are made from. The welcome panel's Customizer link is
@@ -138,7 +138,7 @@ add_action(
 		global $submenu;
 		foreach ( $submenu['themes.php'] ?? array() as $at => $item ) {
 			$classic_editor = 'site-editor.php' === $item[2] && ! wp_is_block_theme();
-			if ( $classic_editor || in_array( $item[2], array( 'font-library.php', 'site-editor.php?p=/pattern', 'widgets.php', 'nav-menus.php', 'custom-header', 'custom-background' ), true ) || str_starts_with( $item[2], 'customize.php' ) ) {
+			if ( $classic_editor || in_array( $item[2], array( 'site-editor.php?p=/pattern', 'widgets.php', 'nav-menus.php', 'custom-header', 'custom-background' ), true ) || str_starts_with( $item[2], 'customize.php' ) ) {
 				unset( $submenu['themes.php'][ $at ] );
 			}
 		}

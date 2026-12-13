@@ -8,9 +8,10 @@
 //! A note is approved without `wp_allow_comment()`. A visitor's create is
 //! refused, as `rest_allow_anonymous_comments` refuses it by default.
 
+use hyscribe_model::{CommentOrder, CommentQuery, CommentRow};
 use hyscribe_phpser::{Key, Value, lookup, php_trim};
 
-use super::{ROUTE, get_comment, prepare};
+use super::{ROUTE, find, get_comment, prepare};
 use crate::Context;
 use crate::posts::write::{Outcome, Plan, Write, Writing, date_with_gmt, invalid};
 use crate::request::{Arg, Params, Sanitize, arg, force_arg, typed};
@@ -56,6 +57,8 @@ pub struct CommentSave {
     pub kses: bool,
     /// A note, which is approved without `wp_allow_comment()`.
     pub note: bool,
+    /// A reaction (7.2), approved the same way, its content the emoji's key.
+    pub reaction: bool,
     /// What the comment's `meta` writes after its status, `null` to delete
     /// it: `_wp_note_status`.
     pub meta: Vec<(&'static str, Value)>,
@@ -90,9 +93,9 @@ pub(super) fn save_args(create: bool) -> Vec<Arg> {
     let string = r#"{"type":"string"}"#;
     let date = r#"{"type":"string","format":"date-time"}"#;
     let id = if create {
-        r#"{"type":"integer","default":0}"#
+        r#"{"type":"integer","minimum":0,"default":0}"#
     } else {
-        r#"{"type":"integer"}"#
+        r#"{"type":"integer","minimum":0}"#
     };
     let value = |name, schema| arg(name, schema, true, Sanitize::Value);
     vec![
@@ -255,6 +258,125 @@ fn max_lengths(save: &CommentSave) -> Result<(), RestError> {
     Ok(())
 }
 
+/// The hex keys of the emoji a reaction accepts.
+const REACTION_KEYS: [&[u8]; 7] = [
+    b"1f44d", b"2795", b"2764", b"1f389", b"1f604", b"1f440", b"1f680",
+];
+
+fn parent_error(message: &str) -> RestError {
+    invalid("rest_comment_invalid_parent", message)
+}
+
+/// `check_note_parent()`: a note on the same post, `post` 0 being any.
+pub(super) fn note_parent(context: &Context, parent: u64, post: u64) -> Result<(), RestError> {
+    match find(context, parent) {
+        Some(row)
+            if row.comment.comment_type == b"note"
+                && (post == 0 || post == row.comment.post_id) =>
+        {
+            Ok(())
+        }
+        _ => Err(parent_error(
+            "A note reply must be attached to a note on the same post.",
+        )),
+    }
+}
+
+/// `is_thread_resolved()`: whether the root of the note's thread is
+/// approved, which resolving a thread does.
+pub(super) fn thread_resolved(context: &Context, note: CommentRow) -> bool {
+    let mut visited = vec![note.comment.id];
+    let mut root = note;
+    while root.comment.parent != 0 {
+        match find(context, root.comment.parent) {
+            Some(ancestor) if !visited.contains(&ancestor.comment.id) => {
+                visited.push(ancestor.comment.id);
+                root = ancestor;
+            }
+            _ => break,
+        }
+    }
+    root.approved == "1"
+}
+
+/// A reaction's content as `create_item()` reads it: a string, or the
+/// `raw` of an object.
+fn raw_content(params: &Params) -> Vec<u8> {
+    match params.get("content") {
+        Some(Value::String(content)) => content.clone(),
+        Some(Value::Array(parts)) => match lookup(parts, "raw") {
+            Some(Value::String(raw)) => raw.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// `create_item()`'s checks of a reaction, in PHP's order: the emoji's key
+/// it is stored as.
+fn reaction_key(context: &Context, params: &Params) -> Result<Vec<u8>, RestError> {
+    let id = |name| params.get(name).map_or(0, |id| id.to_int().unsigned_abs());
+    let (parent, post) = (id("parent"), id("post"));
+    if parent == 0 {
+        return Err(parent_error("A reaction must have a parent note."));
+    }
+    let Some(note) = find(context, parent).filter(|row| row.comment.comment_type == b"note") else {
+        return Err(parent_error("A reaction must be attached to a note."));
+    };
+    if post != 0 && post != note.comment.post_id {
+        return Err(parent_error(
+            "A reaction must be attached to a note on the same post.",
+        ));
+    }
+    if matches!(note.approved.as_str(), "trash" | "spam") {
+        return Err(parent_error(
+            "A reaction cannot be added to a trashed or spam note.",
+        ));
+    }
+    if thread_resolved(context, note) {
+        return Err(parent_error(
+            "A reaction cannot be added to a resolved note.",
+        ));
+    }
+    let content = hyscribe_kses::wp_strip_all_tags(&raw_content(params), false);
+    let key = php_trim(&content).to_vec();
+    if !REACTION_KEYS.contains(&key.as_slice()) {
+        return Err(invalid(
+            "rest_comment_invalid_reaction",
+            "Invalid reaction emoji.",
+        ));
+    }
+    let status = params.get("status").map(Value::to_php_string);
+    if status.is_some_and(|status| !matches!(status.as_slice(), b"approve" | b"approved" | b"1")) {
+        let message = "A reaction cannot be created with that status.";
+        return Err(invalid("rest_comment_invalid_status", message));
+    }
+    let existing = CommentQuery {
+        approved: Some(vec!["1".into()]),
+        types: vec!["reaction".into()],
+        parents: vec![parent],
+        posts: vec![post],
+        authors: vec![context.user],
+        order: vec![(CommentOrder::Id, false)],
+        ..CommentQuery::default()
+    };
+    let duplicate = context.site.comments(&existing).into_iter().any(|row| {
+        php_trim(&hyscribe_kses::wp_strip_all_tags(
+            &row.comment.content,
+            false,
+        )) == key.as_slice()
+    });
+    if duplicate {
+        let message = "You have already reacted with this emoji.";
+        return Err(RestError::status(
+            "rest_comment_duplicate_reaction",
+            message,
+            409,
+        ));
+    }
+    Ok(key)
+}
+
 /// `create_item()` up to `wp_allow_comment()`, which is written with it.
 fn plan_create(context: &Context, params: &Params) -> Result<Plan, RestError> {
     if params.get("id").is_some_and(|id| !id.is_empty()) {
@@ -264,13 +386,34 @@ fn plan_create(context: &Context, params: &Params) -> Result<Plan, RestError> {
         ));
     }
     let kind = params.text("type");
-    if !Value::String(kind.clone()).is_empty() && kind != b"comment" && kind != b"note" {
+    let known = matches!(kind.as_slice(), b"comment" | b"note" | b"reaction");
+    if !Value::String(kind.clone()).is_empty() && !known {
         let message = "Cannot create a comment with that type.";
         return Err(invalid("rest_invalid_comment_type", message));
     }
+    if kind == b"note" {
+        let id = |name| params.get(name).map_or(0, |id| id.to_int().unsigned_abs());
+        if id("parent") != 0 {
+            note_parent(context, id("parent"), id("post"))?;
+        }
+    }
+    let reaction = (kind == b"reaction")
+        .then(|| reaction_key(context, params))
+        .transpose()?;
     // Its type, none or `comment`, is stored as `comment`.
     let mut save = prepared(context, params)?;
     save.note = kind == b"note";
+    if let Some(key) = reaction {
+        // Pinned to the current user, whatever the request carried.
+        let user = context.site.user(context.user).unwrap_or_default();
+        save.reaction = true;
+        save.content = Some(key);
+        save.status = None;
+        save.user_id = Some(user.id);
+        save.author = Some(user.display_name);
+        save.author_email = Some(user.email);
+        save.author_url = Some(user.url);
+    }
     save.content = Some(save.content.unwrap_or_default());
     content_allowed(&save, save.note && resolves(params))?;
     let empty = |field: &Option<Vec<u8>>| {
@@ -323,8 +466,11 @@ fn plan_update(context: &Context, params: &Params) -> Result<Plan, RestError> {
         let message = "Sorry, you are not allowed to change the comment type.";
         return Err(RestError::status("rest_comment_invalid_type", message, 404));
     }
+    if comment.comment_type == b"note" {
+        super::note_move(context, params, comment)?;
+    }
     // Re-sending the current author changes nothing: the author's details
-    // are not refreshed from their account (WordPress 7.1.5).
+    // are not refreshed from their account (WordPress 7.2).
     let mut params = params.clone();
     let current = i64::try_from(comment.user_id).ok();
     if params.get("author").map(Value::to_int) == current {

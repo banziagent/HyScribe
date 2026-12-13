@@ -80,8 +80,27 @@ fn labels(taxonomy: &str) -> Option<Labels> {
             singular: "Format",
             no_terms: "No tags",
         },
+        "nav_menu" => other("Navigation Menus", "Navigation Menu", "No tags"),
+        "link_category" => other("Link Categories", "Link Category", "No tags"),
+        "wp_theme" => other("Themes", "Theme", "No tags"),
+        "wp_template_part_area" => other("Template Part Areas", "Template Part Area", "No tags"),
+        "wp_pattern_category" => other(
+            "Pattern Categories",
+            "Pattern Category",
+            "No pattern categories",
+        ),
         _ => return None,
     })
+}
+
+/// The labels of a taxonomy core registers without a query variable.
+fn other(name: &'static str, singular: &'static str, no_terms: &'static str) -> Labels {
+    Labels {
+        query_var: "",
+        name,
+        singular,
+        no_terms,
+    }
 }
 
 /// The terms `get_terms()` finds for the block, by name.
@@ -105,21 +124,22 @@ impl Renderer<'_> {
             .map(Value::to_php_string)
             .unwrap_or_default();
         let taxonomy = String::from_utf8_lossy(&taxonomy).into_owned();
+        // A block of a taxonomy there is not renders nothing.
+        let Some(labels) = labels(&taxonomy) else {
+            return Vec::new();
+        };
         let site = self.context.site;
         let show_count = on("showPostCounts");
-        let listed = labels(&taxonomy).map(|labels| {
-            let hierarchical = on("showHierarchy");
-            let (hide_empty, top_only) = (!on("showEmpty"), on("showOnlyTopLevel"));
-            let listing = terms(
-                site,
-                &taxonomy,
-                hierarchical,
-                hide_empty,
-                top_only,
-                show_count,
-            );
-            (labels, listing)
-        });
+        let hierarchical = on("showHierarchy");
+        let (hide_empty, top_only) = (!on("showEmpty"), on("showOnlyTopLevel"));
+        let listing = terms(
+            site,
+            &taxonomy,
+            hierarchical,
+            hide_empty,
+            top_only,
+            show_count,
+        );
         let dropdown = on("displayAsDropdown");
         let class = format!(
             "wp-block-categories-{} wp-block-categories-taxonomy-{taxonomy}",
@@ -137,32 +157,26 @@ impl Renderer<'_> {
             };
             let label = match attributes.get_str("label").filter(|v| !v.is_empty()) {
                 Some(label) => wp_kses_post(&label.to_php_string(), &self.context.upload_host()),
-                None => listed
-                    .as_ref()
-                    .map_or("", |(l, _)| l.name)
-                    .as_bytes()
-                    .to_vec(),
+                None => labels.name.as_bytes().to_vec(),
             };
-            let select = listed.as_ref().map_or_else(Vec::new, |(labels, listing)| {
-                let selected = self.selected_term(&taxonomy, labels.query_var);
-                let source = "build_dropdown_script_block_core_categories";
-                let none = format!("Select {}", labels.singular);
-                let slug = |term: &Term| term.slug.clone();
-                [
-                    dropdown_select(
-                        &id,
-                        labels.query_var,
-                        &none,
-                        listing,
-                        show_count,
-                        &slug,
-                        &selected,
-                    ),
-                    dropdown_script(site, SCRIPT, source, &id).into_bytes(),
-                    b"\n".to_vec(),
-                ]
-                .concat()
-            });
+            let selected = self.selected_term(&taxonomy, labels.query_var);
+            let source = "build_dropdown_script_block_core_categories";
+            let none = format!("Select {}", labels.singular);
+            let slug = |term: &Term| term.slug.clone();
+            let select = [
+                dropdown_select(
+                    &id,
+                    labels.query_var,
+                    &none,
+                    &listing,
+                    show_count,
+                    &slug,
+                    &selected,
+                ),
+                dropdown_script(site, SCRIPT, source, &id).into_bytes(),
+                b"\n".to_vec(),
+            ]
+            .concat();
             return [
                 format!("<div {wrapper}><label class=\"wp-block-categories__label{hidden}\" for=\"{}\">", esc_attr(id.as_bytes())).as_bytes(),
                 &label,
@@ -172,9 +186,7 @@ impl Renderer<'_> {
             ]
             .concat();
         }
-        let items = listed.as_ref().map_or_else(Vec::new, |(labels, listing)| {
-            self.category_list(&taxonomy, labels.no_terms, listing, show_count)
-        });
+        let items = self.category_list(&taxonomy, labels.no_terms, &listing, show_count);
         let enhanced = self
             .context
             .query

@@ -27,7 +27,8 @@ use classic::Link;
 mod block_styles;
 pub mod classic;
 mod embed;
-mod footer;
+pub(crate) mod footer;
+pub use footer::A11Y_REGIONS;
 mod title;
 
 use block_styles::{BLOCK_STYLES, THEME_STYLES};
@@ -43,6 +44,20 @@ pub(crate) const WP_VERSION: &str = include_str!("../../../wordpress/VERSION");
 const COMMON_SRC: &str = "/wp-includes/css/dist/block-library/common.min.css";
 
 /// `wp-img-auto-sizes-contain`'s inline CSS.
+/// The Interactivity API's router, a dynamic dependency of the query block's
+/// view.
+const ROUTER_MODULE: &str = "@wordpress/interactivity-router";
+
+/// The handle of the router's loading bar styles, which the first
+/// `data-wp-router-region` of a request enqueues.
+pub(crate) const ROUTER_STYLE: &str = "wp-interactivity-router-animations";
+
+/// `WP_Interactivity_API::get_router_animation_styles()`.
+const ROUTER_CSS: &str = include_str!("head/router-animations.css");
+
+/// `WP_Interactivity_API::print_router_markup()`, on `wp_footer`.
+const ROUTER_MARKUP: &str = include_str!("head/router-markup.html");
+
 const AUTO_SIZES_CSS: &str =
     "img:is([sizes=auto i],[sizes^=\"auto,\" i]){contain-intrinsic-size:3000px 1500px}";
 
@@ -79,10 +94,22 @@ pub struct Assets {
     pub(crate) modules: Vec<String>,
     /// The inline CSS of `block-style-variation-styles`.
     pub(crate) variations: Vec<String>,
+    /// The inline CSS of `wp-block-custom-css`.
+    pub(crate) custom_css: Vec<String>,
     /// Script handles, in the order they were enqueued.
     pub(crate) scripts: Vec<String>,
     /// The Interactivity API's server state, by store namespace.
     pub(crate) state: Vec<(Key, Value)>,
+    /// The Interactivity API's configuration, by store namespace.
+    pub(crate) config: Vec<(Key, Value)>,
+    /// What the image block's lightbox prints in the footer, once: the
+    /// overlay, put in the footer by the first lightbox of the request.
+    pub(crate) overlay: Option<Vec<u8>>,
+    /// The overlay was added to the footer before the router's markup.
+    pub(crate) overlay_first: bool,
+    /// A `data-wp-router-region` was processed, which adds the router's
+    /// markup to the footer: `has_processed_router_region`.
+    pub(crate) router_region: bool,
     /// The template was empty, so no skip link is enqueued.
     pub(crate) no_template: bool,
     /// The duotone presets' custom properties, added to the global styles.
@@ -117,6 +144,25 @@ impl Assets {
             Value::Array(state),
         );
         self.state = array_replace_recursive(std::mem::take(&mut self.state), vec![entry]);
+    }
+
+    /// `wp_interactivity_config( $namespace, $config )`: merged into what
+    /// the namespace holds.
+    pub(crate) fn interactivity_config(&mut self, namespace: &str, config: Vec<(Key, Value)>) {
+        let entry = (
+            Key::String(namespace.as_bytes().to_vec()),
+            Value::Array(config),
+        );
+        self.config = array_replace_recursive(std::mem::take(&mut self.config), vec![entry]);
+    }
+
+    /// `add_action( 'wp_footer', 'block_core_image_print_lightbox_overlay' )`:
+    /// the overlay's markup, kept from the first image with a lightbox.
+    pub(crate) fn add_overlay(&mut self, markup: impl FnOnce() -> Vec<u8>) {
+        if self.overlay.is_none() {
+            self.overlay_first = !self.router_region;
+            self.overlay = Some(markup());
+        }
     }
 }
 
@@ -430,16 +476,24 @@ impl Head<'_> {
             global.after.push(assets.global_presets.clone());
         }
         let emoji = Style::inline("wp-emoji-styles", EMOJI_CSS);
-        if assets.variations.is_empty() {
+        if assets.variations.is_empty() && assets.custom_css.is_empty() {
             queue.extend([emoji, library, global]);
         } else {
-            // The variation styles, enqueued before emoji styles, print
-            // after what they depend on.
-            let variations = Style {
-                after: assets.variations.clone(),
-                ..Style::inline("block-style-variation-styles", "")
-            };
-            queue.extend([library, global, variations, emoji]);
+            // The variation styles and the custom CSS, enqueued before emoji
+            // styles, print after what they depend on.
+            queue.extend([library, global]);
+            for (handle, after) in [
+                ("block-style-variation-styles", &assets.variations),
+                ("wp-block-custom-css", &assets.custom_css),
+            ] {
+                if !after.is_empty() {
+                    queue.push(Style {
+                        after: after.clone(),
+                        ..Style::inline(handle, "")
+                    });
+                }
+            }
+            queue.push(emoji);
         }
         queue.push(Style::inline(
             "core-block-supports",
@@ -772,8 +826,9 @@ fn font_face(face: &Value, family: &[u8], theme_uri: &dyn Fn(&str) -> String) ->
                 .as_array()
                 .unwrap_or_default()
                 .iter()
-                .flat_map(|(k, v)| [k.to_php_string(), b" ".to_vec(), v.to_php_string()].concat())
-                .collect(),
+                .map(|(k, v)| [&b"\""[..], &k.to_php_string(), b"\" ", &v.to_php_string()].concat())
+                .collect::<Vec<_>>()
+                .join(&b", "[..]),
             _ => value.to_php_string(),
         };
         if !is_empty_string(&value) {
@@ -887,6 +942,9 @@ fn trim_quotes(text: &[u8]) -> &[u8] {
 /// A style a rendered block enqueued, by its handle: a core block's
 /// stylesheet, or nothing for a block without one.
 fn block_style(handle: &str, siteurl: &str) -> Style {
+    if handle == ROUTER_STYLE {
+        return Style::inline(handle, ROUTER_CSS);
+    }
     // MediaElement's two stylesheets, linked: `wp_audio_shortcode()` and
     // `wp_video_shortcode()` enqueue them.
     match handle {
@@ -1443,6 +1501,14 @@ impl Modules<'_> {
                 out.extend(self.script(module));
             }
         }
+        out.extend(self.preloads());
+        out
+    }
+
+    /// `print_script_module_preloads()`: a link for each module the queued
+    /// ones import statically and that is not queued itself.
+    fn preloads(&self) -> Vec<u8> {
+        let mut out = Vec::new();
         for id in self.sorted(self.queue, true) {
             if self.queue.contains(&id) {
                 continue;
@@ -1489,20 +1555,52 @@ impl Modules<'_> {
 
     /// `print_script_module_data()`: the Interactivity API's server state,
     /// for a page that loads it; namespaces with an empty state are left
-    /// out.
-    fn data(&self, state: &[(Key, Value)]) -> Vec<u8> {
+    /// out. The router, which a query block with enhanced pagination loads
+    /// on a client side navigation, brings its translated messages.
+    fn data(&self, config: &[(Key, Value)], state: &[(Key, Value)]) -> Vec<u8> {
         let id = "@wordpress/interactivity";
-        let loaded = self.queue.iter().any(|q| q == id)
-            || self.dependencies(self.queue, false).iter().any(|d| d == id);
-        let state: Vec<(Key, Value)> = state
-            .iter()
-            .filter(|(_, value)| !value.is_empty())
-            .cloned()
-            .collect();
-        if !loaded || state.is_empty() {
+        let loaded_ids = self.dependencies(self.queue, false);
+        let loaded = self.queue.iter().any(|q| q == id) || loaded_ids.iter().any(|d| d == id);
+        let kept = |entries: &[(Key, Value)]| -> Vec<(Key, Value)> {
+            entries
+                .iter()
+                .filter(|(_, value)| !value.is_empty())
+                .cloned()
+                .collect()
+        };
+        let (config, state) = (kept(config), kept(state));
+        if !loaded || (state.is_empty() && config.is_empty()) {
             return Vec::new();
         }
-        let data = Value::Array(vec![(Key::String(b"state".to_vec()), Value::Array(state))]);
+        let data = Value::Array(
+            [("config", config), ("state", state)]
+                .into_iter()
+                .filter(|(_, entries)| !entries.is_empty())
+                .map(|(name, entries)| {
+                    (Key::String(name.as_bytes().to_vec()), Value::Array(entries))
+                })
+                .collect(),
+        );
+        let mut out = Self::data_tag(id, &data);
+        if loaded_ids.iter().any(|d| d == ROUTER_MODULE) {
+            let messages = Value::Array(vec![
+                (
+                    Key::String(b"loading".to_vec()),
+                    Value::String(b"Loading page, please wait.".to_vec()),
+                ),
+                (
+                    Key::String(b"loaded".to_vec()),
+                    Value::String(b"Page Loaded.".to_vec()),
+                ),
+            ]);
+            let data = Value::Array(vec![(Key::String(b"i18n".to_vec()), messages)]);
+            out.extend(Self::data_tag(ROUTER_MODULE, &data));
+        }
+        out
+    }
+
+    /// A module's data, as `print_script_module_data()` prints it.
+    fn data_tag(id: &str, data: &Value) -> Vec<u8> {
         tag(
             b"script",
             &[
@@ -1513,7 +1611,7 @@ impl Modules<'_> {
                 (b"type", Some(b"application/json")),
             ],
             Some(&inline_script(
-                &hyscribe_phpser::json_encode_script_data(&data).unwrap_or_default(),
+                &hyscribe_phpser::json_encode_script_data(data).unwrap_or_default(),
             )),
         )
     }
@@ -1613,9 +1711,31 @@ pub fn tag(name: &[u8], attributes: &[(&[u8], Option<&[u8]>)], text: Option<&[u8
 
 /// The admin's `print_import_map()`: the registered modules classic scripts
 /// import, those `queue` enqueues need, and what they import; then the
-/// script modules of `queue`, as the admin's footer prints them.
-pub fn admin_script_modules(siteurl: &str, imports: &[String], queue: &[String]) -> Vec<u8> {
-    let registry = registered_modules(siteurl);
+/// script modules of `queue`, as the admin's footer prints them; and
+/// whether `@wordpress/a11y` is among the modules the page loads, which
+/// decides whether `print_a11y_script_module_html()` prints its regions.
+pub fn admin_script_modules(
+    siteurl: &str,
+    imports: &[String],
+    queue: &[String],
+    own: &[PageModule],
+) -> (Vec<u8>, bool) {
+    let mut registry = registered_modules(siteurl);
+    registry.extend(own.iter().map(|module| {
+        Module {
+            id: module.id.clone(),
+            src: format!("{siteurl}{}", module.src),
+            version: module
+                .version
+                .as_ref()
+                .map_or(Value::Bool(false), |version| {
+                    Value::String(version.clone().into_bytes())
+                }),
+            dependencies: module.dependencies.clone(),
+            in_footer: false,
+            fetchpriority: "auto".into(),
+        }
+    }));
     let modules = Modules {
         registry: &registry,
         queue,
@@ -1632,14 +1752,42 @@ pub fn admin_script_modules(siteurl: &str, imports: &[String], queue: &[String])
         }
     }
     let mut out = modules.import_map(&ids);
+    let a11y = [queue, &ids]
+        .iter()
+        .any(|list| list.iter().any(|id| id == A11Y));
     // The admin prints every enqueued module in its footer.
     for id in modules.sorted(queue, false) {
         if let Some(module) = modules.module(&id).filter(|_| queue.contains(&id)) {
             out.extend(modules.script(module));
         }
     }
-    out
+    out.extend(modules.preloads());
+    for module in own.iter().filter(|module| queue.contains(&module.id)) {
+        if let Some(data) = &module.data {
+            out.extend(Modules::data_tag(&module.id, data));
+        }
+    }
+    (out, a11y)
 }
+
+/// A script module a screen registers for itself with
+/// `wp_register_script_module()`, as the screens of WordPress's boot package
+/// do for each route.
+pub struct PageModule {
+    /// The module's ID.
+    pub id: String,
+    /// Its source below the site URL, `/wp-includes/build/...`.
+    pub src: String,
+    /// Its version, none for the WordPress version.
+    pub version: Option<String>,
+    /// Each dependency's ID and import type, `static` or `dynamic`.
+    pub dependencies: Vec<(String, String)>,
+    /// What `wp_script_module_data()` gives the module, printed with it.
+    pub data: Option<Value>,
+}
+
+/// The module the screen reader regions belong to.
+const A11Y: &str = "@wordpress/a11y";
 
 /// `wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES )`:
 /// PHP's default encoding with slashes left alone and `<` and `>` as

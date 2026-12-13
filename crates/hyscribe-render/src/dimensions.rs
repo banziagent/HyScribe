@@ -12,7 +12,7 @@ use crate::style::get_styles;
 use crate::supports::skips_serialization;
 
 /// `wp_is_explicit_aspect_ratio_value()`.
-fn explicit(ratio: Option<&Value>) -> bool {
+pub(crate) fn explicit(ratio: Option<&Value>) -> bool {
     let ratio = ratio.filter(|ratio| **ratio != Value::Null);
     ratio.is_some_and(|ratio| {
         let ratio = php_trim(&ratio.to_php_string()).to_ascii_lowercase();

@@ -33,7 +33,9 @@ pub use excerpt::{the_excerpt, wp_trim_words};
 pub use navigation::{
     Classic, Fallback, NavMenu, NavMenuArgs, Printed, navigation_fallback, wp_nav_menu,
 };
+mod custom_css;
 pub mod feed;
+mod figure;
 mod file_block;
 #[cfg(test)]
 #[path = "tests/fixture.rs"]
@@ -46,6 +48,7 @@ mod interactivity;
 pub mod kses;
 mod latest_posts;
 mod layout;
+mod lightbox;
 pub mod link;
 mod media;
 mod media_text;
@@ -54,11 +57,13 @@ pub mod outbound;
 mod pages;
 pub mod permalinks;
 mod playlist;
+mod position;
 pub mod post;
 mod query_loop;
 mod query_pagination;
 pub mod registry;
 pub mod rest;
+pub mod rewrite_rules;
 mod rss;
 mod search;
 pub mod shortcode;
@@ -67,6 +72,7 @@ pub mod site;
 pub mod site_templates;
 pub mod sitemap;
 mod social_link;
+mod states;
 pub mod style;
 pub mod supports;
 mod tabs;

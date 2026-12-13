@@ -35,7 +35,7 @@ The compatibility report lists each such difference for the site being scanned.
 | Plugin tables | Left untouched unless a port owns them; ports must use the original plugin's schema |
 | Charset | utf8mb4 and legacy utf8/latin1 sites; never re-encode stored data |
 | Serialized values | PHP `serialize` format read and written byte-exactly, including string byte lengths and nested objects (`O:`) preserved as opaque values |
-| Schema version | Supported from WordPress 7.0. `db_version` option read and mapped to a release; below 7.0 the wizard asks the user to upgrade with PHP WordPress first; refuse to write to unknown newer versions |
+| Schema version | Supported from WordPress 7.0: `db_version` 61833 (7.0 and 7.1) and 64486 (7.2). A 61833 database is served as PHP 7.2 serves it and upgraded to 64486 by hs-admin's Database Update Required screen or `hyscribe upgrade` (ADR 0003, 2026-12-11 amendment), after which switching back needs PHP 7.2 or later; below 7.0 the wizard asks the user to upgrade with PHP WordPress first; refuse to write to unknown other versions |
 | Options | autoload semantics (`yes`/`no` and the newer `on`/`off`/`auto` values), transients, site transients |
 | Dates | `post_date` and `post_date_gmt` pairs kept consistent with `gmt_offset` / `timezone_string` |
 | GUIDs | `guid` column preserved and generated the WordPress way for new posts |
@@ -51,6 +51,7 @@ The compatibility report lists each such difference for the site being scanned.
 | Embeds | oEmbed results cached in postmeta (`_oembed_*`) reused as stored |
 | Sanitization | kses-equivalent allowed HTML per role/capability |
 | Excerpts | `the_excerpt` rules, `<!--more-->` and `<!--nextpage-->` |
+| Abilities API | `/wp-abilities/v1` with the core abilities for the site, the current user, settings, users and content; `core/get-environment-info` answers 501, as HyScribe claims neither a PHP version nor a PHP driver's server info |
 
 ## URLs and HTTP
 

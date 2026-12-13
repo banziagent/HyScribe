@@ -15,6 +15,8 @@ use crate::schema::{Checked, Refusal, sanitize_value_from_schema, validate_value
 /// The parameters by where they come from.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Params {
+    /// The request's method.
+    pub(crate) method: String,
     /// The regex of the route matched.
     pub(crate) route: &'static str,
     /// The JSON body's, for a JSON content type.
@@ -390,7 +392,8 @@ pub(crate) fn force_arg() -> Arg {
 }
 
 /// `absint( ( $page - 1 ) * $per_page )`: the product of PHP's integers,
-/// which becomes a float past the largest integer and wraps when cast back.
+/// which becomes a float past the largest integer, and `absint()` of 7.2
+/// caps it at the largest integer.
 pub(crate) fn page_offset(page: u64, per_page: u64) -> u64 {
     let before = page.saturating_sub(1);
     match before
@@ -404,13 +407,29 @@ pub(crate) fn page_offset(page: u64, per_page: u64) -> u64 {
     }
 }
 
+/// `(int) ( ( $page - 1 ) * $per_page )`: the offset as the controllers read
+/// it back for the page it falls on, which wraps where the product
+/// overflowed.
+pub(crate) fn page_offset_cast(page: u64, per_page: u64) -> i64 {
+    let before = page.saturating_sub(1);
+    match before
+        .checked_mul(per_page)
+        .and_then(|offset| i64::try_from(offset).ok())
+    {
+        Some(offset) => offset,
+        None => Value::Float(hyscribe_phpser::Float::from_f64(
+            before as f64 * per_page as f64,
+        ))
+        .to_int(),
+    }
+}
+
 /// `(int) ceil( ( $offset / $per_page ) + 1 )`, the page an offset falls on:
 /// PHP's `/` gives an integer for an even division and a float otherwise,
 /// the sum is a float where it overflows, and `ceil()` takes it as one, so
 /// the page loses digits past 2^53 and wraps to a negative number past the
 /// largest integer.
-pub(crate) fn page_of_offset(offset: u64, per_page: u64) -> i64 {
-    let offset = i64::try_from(offset).unwrap_or(i64::MAX);
+pub(crate) fn page_of_offset(offset: i64, per_page: u64) -> i64 {
     let per_page = i64::try_from(per_page).unwrap_or(i64::MAX);
     let sum = if offset % per_page == 0 {
         let whole = offset / per_page;
@@ -455,7 +474,7 @@ pub(crate) fn content_type(header: Option<&[u8]>) -> Option<Vec<u8>> {
     value.contains(&b'/').then(|| php_trim(&value).to_vec())
 }
 
-/// `wp_is_json_media_type()` of WordPress 7.1.5: `application/json`, or a
+/// `wp_is_json_media_type()` of WordPress 7.2: `application/json`, or a
 /// `+json` subtype, with `+oembed` or not, after the start, white space or a comma.
 pub fn is_json_media_type(media: &[u8]) -> bool {
     // PCRE's `\s`, and its class `[\w!#\$&\-\^\.\+]`.

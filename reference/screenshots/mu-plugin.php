@@ -13,7 +13,7 @@
 add_filter( 'all_plugins', '__return_empty_array' );
 add_filter( 'show_advanced_plugins', '__return_false' );
 add_filter( 'wp_prepare_themes_for_js', function ( $themes ) {
-	return array_intersect_key( $themes, array_flip( array( 'twentytwentyfive', 'twentytwentyfour', 'twentytwentythree', 'twentytwentytwo' ) ) );
+	return array_intersect_key( $themes, array_flip( array( 'ipsum', 'twentytwentyfive', 'twentytwentyfour', 'twentytwentythree', 'twentytwentytwo' ) ) );
 } );
 add_filter( 'pre_site_transient_available_translations', function () {
 	return array(

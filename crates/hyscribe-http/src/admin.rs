@@ -9,10 +9,12 @@ use std::sync::Arc;
 
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::Response;
+use hyscribe_admin::about::{Tab, about};
 use hyscribe_admin::actions::{ActionSite, Asked, Body, Refusal, admin_ajax};
 use hyscribe_admin::admin_bar::{BarSite, Browser};
 use hyscribe_admin::appearance::{Notice as ThemesNotice, themes};
 use hyscribe_admin::assets::Urls;
+use hyscribe_admin::boot::Boot;
 use hyscribe_admin::comments::{
     CommentArgs, CommentEditSite, CommentQuery, CommentsSite, MODERATED, comment_edit,
     comment_order, edit_comments,
@@ -60,15 +62,16 @@ use crate::login::{
 use crate::redirect::wp_sanitize_redirect;
 use crate::{Site, now};
 
-mod compression;
 mod install;
 mod media;
 pub(crate) mod saves;
 pub(crate) mod toolbar;
+mod upgrade;
 mod uploads;
 mod views;
 
 pub(crate) use install::takes_package;
+pub(crate) use upgrade::next_load;
 
 /// Whether `path` is an hs-admin screen: its files have an extension and
 /// are served, or missing, as Apache serves `wp-admin`'s.
@@ -174,11 +177,16 @@ fn not_ported() -> Response {
 /// A `302` to `location`, as `wp_redirect()` sends it, naming hs-admin's
 /// screens without `.php` (ADR 0008).
 fn redirect(headers: Vec<(header::HeaderName, String)>, location: &[u8]) -> Response {
-    response(
-        StatusCode::FOUND,
-        redirecting(headers, location),
-        Vec::new(),
-    )
+    redirect_with(StatusCode::FOUND, headers, location)
+}
+
+/// [`redirect`] with the `status` `wp_redirect( $location, $status )` is given.
+fn redirect_with(
+    status: StatusCode,
+    headers: Vec<(header::HeaderName, String)>,
+    location: &[u8],
+) -> Response {
+    response(status, redirecting(headers, location), Vec::new())
 }
 
 /// `headers` with those `wp_redirect( $location )` sends.
@@ -621,12 +629,16 @@ impl Urls for Admin<'_> {
     fn fill(&self, text: &str) -> String {
         self.reads.fill(text)
     }
-    fn can_compress_scripts(&self) -> bool {
-        self.reads.can_compress_scripts()
-    }
 }
 
 impl PageSite for Admin<'_> {
+    fn plugin_files(&self) -> Vec<String> {
+        let (installed, _) = self.site.installed_plugins(self.reads.now);
+        installed.into_iter().map(|plugin| plugin.file).collect()
+    }
+    fn entity_modules(&self) -> Vec<String> {
+        crate::rest::entity_modules(self.reads, self.user.id)
+    }
     fn extension_assets(&self, assets: &mut hyscribe_admin::assets::Assets, styles: bool) {
         if let Some(running) = &self.site.running {
             running.theme.admin_assets(assets, styles);
@@ -650,9 +662,6 @@ impl PageSite for Admin<'_> {
     fn preferences(&self) -> Option<Vec<u8>> {
         let key = format!("{}persisted_preferences", self.site.db.prefix());
         self.reads.user_meta(self.user.id, &key)
-    }
-    fn compression_tested(&self) -> bool {
-        self.reads.reads.option("can_compress_scripts").is_some()
     }
     fn login_url(&self) -> String {
         LoginSite::login_url(self.reads, "")
@@ -1694,6 +1703,24 @@ fn block_editor_with(admin: &Admin, request: &Request, preloads: &Preloads) -> O
     Some(Answer::from_page(page))
 }
 
+/// The pairs of a query string, as `parse_str()` reads them.
+fn query_pairs(query: &str) -> Vec<(hyscribe_phpser::Key, Value)> {
+    parse_str(query.as_bytes())
+        .as_array()
+        .unwrap_or_default()
+        .to_vec()
+}
+
+/// The page of the boot screen `boot` once its preloads, which `preloads`
+/// answers, are; `None` before. The plugins route is not ported, so the
+/// Connectors screen goes without the preloads of its plugin records.
+fn boot_with(admin: &Admin, boot: Boot, request: &Request, preloads: &Preloads) -> Option<Answer> {
+    let paths = |plugins| hyscribe_admin::boot::preload_paths(boot, plugins);
+    let preloads = preloads(&paths(true)).or_else(|| preloads(&paths(false)))?;
+    let page = hyscribe_admin::boot::boot_page(admin, boot, &preloads, request);
+    Some(Answer::from_page(page))
+}
+
 /// The site editor's page `query` asks for, once its view found or wrote
 /// the theme's global styles post and every preload is answered; `None`
 /// before.
@@ -1712,7 +1739,7 @@ fn site_editor_with(
     let styles = admin.styles?;
     let post = context_post(admin, query)?;
     let stylesheet = admin.site.option("stylesheet");
-    let paths = preload_paths(post.as_ref(), styles, &stylesheet);
+    let paths = preload_paths(post.as_ref(), styles, &stylesheet, query);
     let preloads = preloads(&paths)?;
     let page = site_editor_page(admin, post.as_ref(), &preloads, request);
     Some(Answer::from_page(page))
@@ -1735,14 +1762,30 @@ fn screen(
     }
     let canonical =
         String::from_utf8_lossy(&remove_query_arg(&REMOVABLE, url.as_bytes())).into_owned();
+    let raw = String::from_utf8_lossy(&stripslashes(request_uri.as_bytes())).into_owned();
+    let query = raw.split_once('?').map_or("", |(_, query)| query);
+    // `wp_set_up_cross_origin_isolation()`, on the screen's `load-` action.
+    let isolated = isolation_screen(admin, screen, query).filter(|isolated| {
+        // `is_ssl()`: the request's own scheme.
+        let secure = origin.starts_with("https://");
+        let request = hyscribe_admin::isolation::Request {
+            client_side_media: hyscribe_admin::isolation::client_side_media(secure, origin),
+            user_agent: browser.user_agent,
+            can_upload: admin.can("upload_files"),
+            query,
+        };
+        hyscribe_admin::isolation::sends_header(*isolated, &request)
+    });
+    let browser = &Browser {
+        isolated: isolated.is_some(),
+        ..*browser
+    };
     let request = Request {
         canonical: &canonical,
         origin,
         uri: request_uri,
         browser,
     };
-    let raw = String::from_utf8_lossy(&stripslashes(request_uri.as_bytes())).into_owned();
-    let query = raw.split_once('?').map_or("", |(_, query)| query);
     if let Some(response) = extension_screen(admin, screen, query, &request) {
         return Some(response);
     }
@@ -1772,6 +1815,29 @@ fn screen(
                 _ => settings_more::privacy,
             };
             screen(admin, &request)
+        }
+        "/hs-admin/about" => Answer::from_page(about(admin, Tab::About, &request)),
+        "/hs-admin/credits" => Answer::from_page(about(admin, Tab::Credits, &request)),
+        "/hs-admin/freedoms" => {
+            // `freedoms.php` sends the old privacy notice link to its screen.
+            if lookup(&query_pairs(query), "privacy-notice").is_some() {
+                let to = BarSite::admin_url(admin, "privacy.php");
+                let status = StatusCode::MOVED_PERMANENTLY;
+                return Some(redirect_with(status, screen_headers(), to.as_bytes()));
+            }
+            Answer::from_page(about(admin, Tab::Freedoms, &request))
+        }
+        "/hs-admin/privacy" => Answer::from_page(about(admin, Tab::Privacy, &request)),
+        "/hs-admin/contribute" => Answer::from_page(about(admin, Tab::Contribute, &request)),
+        // Neither is isolated, and one whose preloads are not ported is not served.
+        "/hs-admin/font-library" | "/hs-admin/options-connectors" => {
+            let boot = if path == "/hs-admin/font-library" {
+                Boot::FontLibrary
+            } else {
+                Boot::Connectors
+            };
+            let preloads = rest_preloads(admin, &request);
+            return boot_with(admin, boot, &request, &preloads).map(|answer| served(admin, answer));
         }
         "/hs-admin/tools" => Answer::from_page(tools::tools(admin, &request)),
         // Their actions are not ported.
@@ -1918,7 +1984,58 @@ fn screen(
         }
         _ => return None,
     };
-    Some(served(admin, answer))
+    let mut response = served(admin, answer);
+    if isolated.is_some() {
+        response.headers_mut().insert(
+            header::HeaderName::from_static(hyscribe_admin::isolation::HEADER),
+            HeaderValue::from_static(hyscribe_admin::isolation::VALUE),
+        );
+    }
+    Some(response)
+}
+
+/// The screen of the three that WordPress 7.2 may isolate, if `screen` is
+/// one (`wp_set_up_cross_origin_isolation()`).
+fn isolation_screen(
+    admin: &Admin,
+    screen: &str,
+    query: &str,
+) -> Option<hyscribe_admin::isolation::Screen> {
+    use hyscribe_admin::isolation::Screen;
+    match screen {
+        "media-new" => Some(Screen::MediaNew),
+        // Where the block editor edits the post: its screen is the editor's
+        // from the load action on.
+        "post" | "post-new" => {
+            let get = hyscribe_phpser::parse_str(query.as_bytes());
+            let post_type = if screen == "post" {
+                let id = get.get_str("post").map_or(0, Value::to_int);
+                u64::try_from(id)
+                    .ok()
+                    .and_then(|id| admin.full_post(id))
+                    .map(|post| post.post_type)
+            } else {
+                Some(match get.get_str("post_type") {
+                    Some(Value::String(kind)) => String::from_utf8_lossy(kind).into_owned(),
+                    _ => "post".into(),
+                })
+            };
+            post_type
+                .filter(|kind| kind == "post" || kind == "page")
+                .map(|_| Screen::Editor)
+        }
+        "upload" => {
+            let args = LibraryArgs::parse(query)?;
+            let grid = hyscribe_admin::media::library_mode(admin, &args) == "grid";
+            Some(Screen::Library { grid })
+        }
+        // `admin.php` turns away a user the menu does not let in before the
+        // screen's `load-` action runs.
+        "site-editor" if admin.can("edit_theme_options") => Some(Screen::SiteEditor {
+            block_theme: hyscribe_admin::page::has_block_theme(admin),
+        }),
+        _ => None,
+    }
 }
 
 /// The response that serves a screen's answer.
@@ -2093,7 +2210,7 @@ fn action_request<'a>(
 }
 
 /// `admin-ajax.php`'s own actions, which a plugin's hooks never answer.
-const CORE_AJAX: &str = "fetch-list ajax-tag-search wp-compression-test imgedit-preview oembed-cache \
+const CORE_AJAX: &str = "fetch-list ajax-tag-search imgedit-preview oembed-cache \
     autocomplete-user dashboard-widgets logged-in rest-nonce oembed-cache delete-comment delete-tag \
     delete-link delete-meta delete-post trash-post untrash-post delete-page dim-comment add-link-category \
     add-tag get-tagcloud get-comments replyto-comment edit-comment add-menu-item add-meta add-user \
@@ -2184,9 +2301,6 @@ fn ajax_answer(
             }
             let action = hyscribe_admin::actions::action("admin-ajax", &asked);
             match admin_ajax(Some(&admin), &asked) {
-                Ok(()) if action == b"wp-compression-test" => {
-                    return compression::test(&admin, &asked, asking.headers);
-                }
                 // `wp_ajax_rest_nonce()`: `exit( wp_create_nonce( 'wp_rest' ) )`.
                 Ok(()) if action == b"rest-nonce" => {
                     let nonce = PageSite::nonce(&admin, "wp_rest").into_bytes();
@@ -2257,6 +2371,16 @@ fn answer(site: &Site, asking: &Asking, now: i64, handle: Handle) -> Response {
         let globals = crate::extensions::globals(site, held, (uri, form), Value::Array(Vec::new()));
         running.superglobals.set((globals, Vec::new()));
     }
+    if upgrade::is(uri.path()) {
+        let get = parse_str(uri.query().unwrap_or_default().as_bytes());
+        // Its page reads nothing from the database, so there is no read to finish.
+        return upgrade::screen(site, &reads, asking, entries(Some(&get)));
+    }
+    if uri.path() != "/hs-admin/admin-ajax"
+        && let Some(upgrading) = upgrade::gate(site, asking)
+    {
+        return upgrading;
+    }
     if uri.path() == "/hs-admin/admin-ajax" {
         let answer = ajax_answer(site, asking, &mut reads, &cookies);
         return match reads.reads.finish() {
@@ -2323,6 +2447,7 @@ fn answer(site: &Site, asking: &Asking, now: i64, handle: Handle) -> Response {
                 let browser = Browser {
                     user_agent: header("user-agent").unwrap_or_default(),
                     mobile_hint: header("sec-ch-ua-mobile"),
+                    isolated: false,
                 };
                 let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
                 let url = text(&[scheme, &here].concat());

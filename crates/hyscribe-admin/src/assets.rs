@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The admin's styles and scripts as `WP_Styles` and `WP_Scripts` print
-//! them: dependencies first, the core files concatenated through
-//! `load-styles` and `load-scripts`, the rest as their own tags.
+//! them: dependencies first, every handle as its own tag (WordPress 7.2
+//! no longer concatenates).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
-use hyscribe_kses::{esc_attr, esc_url, esc_url_raw};
+use hyscribe_kses::{esc_attr, esc_url, esc_url_protocols, esc_url_raw};
+use hyscribe_model::hooks::apply_filters_among;
 use hyscribe_phpser::{Key, Value, json_decode, json_encode_localized, rawurlencode};
 use hyscribe_render::formatting::html_entity_decode_quotes;
 use hyscribe_render::head::tag;
+
+/// The script `wp_prefetch_admin_assets()` prints after the links, for
+/// browsers without `rel=prefetch`.
+const PREFETCH_FALLBACK: &str = include_str!("prefetch.js");
 
 /// What a request registers, with placeholders for its URLs and nonces.
 const REGISTRY: &[u8] = include_bytes!("../../../wordpress/wp-includes/registry.json");
@@ -26,9 +31,6 @@ pub trait Urls {
     fn admin_url(&self, path: &str) -> String;
     /// The registry's placeholders filled in for this request.
     fn fill(&self, text: &str) -> String;
-    /// `get_site_option( 'can_compress_scripts' )` is truthy, which
-    /// `script_concat_settings()` makes the loaders' `c=1`.
-    fn can_compress_scripts(&self) -> bool;
 }
 
 /// `preg_replace( '|https?://[^/]+|i', '', $url . '/' )`: a URL's path, for
@@ -70,6 +72,7 @@ pub fn admin_links(text: &str, placeholder: &str, base: &str) -> String {
 }
 
 /// A registered style or script.
+#[derive(Clone)]
 struct Item {
     /// A path or URL; `None` for an alias.
     src: Option<String>,
@@ -177,6 +180,12 @@ fn trim(text: &str) -> &str {
     text.trim_matches(['\n', '\r', ' '])
 }
 
+/// `wp_get_inline_script_tag( $javascript )`: a script tag with no attributes.
+pub(crate) fn inline_script(js: &str) -> String {
+    let text = format!("\n{}\n", trim(js));
+    String::from_utf8_lossy(&tag(b"script", &[], Some(text.as_bytes()))).into_owned()
+}
+
 /// A registered script's `extra` data under `key`, as text.
 pub(crate) fn registered_script_data(handle: &str, key: &str) -> String {
     registry()
@@ -232,37 +241,31 @@ struct Dependencies {
     to_do: Vec<(String, Arc<Item>)>,
     done: Vec<String>,
     groups: HashMap<String, i64>,
-    concat: String,
-    print_code: String,
-    print_html: String,
-    do_concat: bool,
+    /// What a request adds to the needs of a registered handle, by handle.
+    needs: HashMap<String, Vec<String>>,
 }
 
 /// A page's styles and scripts.
 pub struct Assets {
     styles: Dependencies,
     scripts: Dependencies,
-    concatenate: bool,
 }
 
-/// A front end page's, never concatenated.
 impl Default for Assets {
     fn default() -> Assets {
-        Assets::new(false)
+        Assets::new()
     }
 }
 
 impl Assets {
-    /// No styles or scripts yet; `concatenate` as `$concatenate_scripts`,
-    /// which the admin and the login page set.
-    pub fn new(concatenate: bool) -> Assets {
+    /// No styles or scripts yet.
+    pub fn new() -> Assets {
         Assets {
             styles: Dependencies::default(),
             scripts: Dependencies {
                 scripts: true,
                 ..Dependencies::default()
             },
-            concatenate,
         }
     }
 
@@ -271,11 +274,29 @@ impl Assets {
         self.styles.queue.push(handle.to_string());
     }
 
+    /// What `wp_default_styles()` adds to the styles `handle` needs for the
+    /// active theme.
+    pub fn style_needs(&mut self, handle: &str, dep: &str) {
+        self.styles
+            .needs
+            .entry(handle.to_string())
+            .or_default()
+            .push(dep.to_string());
+    }
+
     /// `wp_register_style( $handle, $src, array(), $ver )` of a file of the
     /// theme, `$src` a path under the site's address.
     pub fn register_style(&mut self, handle: &str, src: &str, ver: &str) {
         let item = made(src, &[], ver);
         self.styles.added.insert(handle.to_string(), item);
+    }
+
+    /// `wp_register_style( $handle, false, $deps, $ver )`: a style that is
+    /// only the group of the styles `deps`.
+    pub fn register_style_group(&mut self, handle: &str, deps: &[String], ver: &str) {
+        self.styles
+            .added
+            .insert(handle.to_string(), made("", deps, ver));
     }
 
     /// `wp_register_script( $handle, $src, $deps, $ver )` of a theme's or
@@ -286,6 +307,16 @@ impl Assets {
             let item = made(src, deps, ver);
             self.scripts.added.insert(handle.to_string(), item);
         }
+    }
+
+    /// `wp_register_script( $handle, '', $deps, $ver, true )`: a script of no
+    /// file, printed in the footer, for the code added to it.
+    pub fn register_footer_script(&mut self, handle: &str, deps: &[String], ver: &str) {
+        let item = Arc::new(Item {
+            footer: true,
+            ..(*made("", deps, ver)).clone()
+        });
+        self.scripts.added.insert(handle.to_string(), item);
     }
 
     /// Whether the script `handle` would need itself through `deps`, where
@@ -372,6 +403,34 @@ impl Assets {
             Value::String(script.as_bytes().to_vec()),
         ));
         self.set_script_data(handle, position, Value::Array(list));
+    }
+
+    /// `_wp_add_entity_modules_to_editor_script()`'s addition to the
+    /// `module_dependencies` of `handle`: each of `modules` as a dynamic
+    /// import, unless it is declared already.
+    pub fn add_module_dependencies(&mut self, handle: &str, modules: &[String]) {
+        let mut list = self
+            .scripts
+            .data(handle, "module_dependencies")
+            .and_then(Value::as_array)
+            .unwrap_or_default()
+            .to_vec();
+        let declared = |list: &[(Key, Value)], id: &str| {
+            list.iter().any(|(_, module)| {
+                module.get_str("id").unwrap_or(module).to_php_string() == id.as_bytes()
+            })
+        };
+        let before = list.len();
+        for id in modules {
+            if !declared(&list, id) {
+                let entry = [("id", id.as_str()), ("import", "dynamic")]
+                    .map(|(key, value)| (Key::String(key.into()), Value::String(value.into())));
+                list.push((Key::Int(list.len() as i64), Value::Array(entry.to_vec())));
+            }
+        }
+        if list.len() > before {
+            self.set_script_data(handle, "module_dependencies", Value::Array(list));
+        }
     }
 
     /// `wp_enqueue_script()` of a registered handle.
@@ -474,7 +533,13 @@ impl Assets {
     /// order `WP_Script_Modules::get_import_map()` finds them.
     pub fn module_dependencies(&self) -> Vec<String> {
         let scripts = &self.scripts;
-        let mut handles: Vec<String> = scripts.queue.iter().chain(&scripts.done).cloned().collect();
+        let mut handles: Vec<String> = scripts
+            .queue
+            .iter()
+            .chain(scripts.to_do.iter().map(|(handle, _)| handle))
+            .chain(&scripts.done)
+            .cloned()
+            .collect();
         let mut processed: Vec<String> = Vec::new();
         let mut found = Vec::new();
         while let Some(handle) = handles.pop() {
@@ -498,10 +563,7 @@ impl Assets {
     /// `print_admin_styles()`, and `print_late_styles()` after it.
     pub fn print_admin_styles(&mut self, urls: &dyn Urls) -> Vec<u8> {
         let mut out = Vec::new();
-        self.styles.do_concat = self.concatenate;
         self.styles.do_items(urls, None, &mut out);
-        out.extend(self.styles.print_concatenated(urls));
-        self.styles.reset();
         out
     }
 
@@ -515,17 +577,127 @@ impl Assets {
         self.print_scripts(urls, 1)
     }
 
+    /// `wp_prefetch_admin_assets()`'s links and script: a `prefetch` link for
+    /// each handle the `roots` of scripts and of styles need that this page
+    /// has not printed or queued, then the `wp_prefetch_admin_assets` filter
+    /// over the list. `next_screen` is the screen they are for.
+    pub fn prefetch(
+        &self,
+        urls: &dyn Urls,
+        (scripts, styles): (&[&str], &[&str]),
+        next_screen: &str,
+    ) -> Vec<u8> {
+        if scripts.is_empty() && styles.is_empty() {
+            return Vec::new();
+        }
+        let mut resources = Vec::new();
+        for (dependencies, roots, kind) in [
+            (&self.scripts, scripts, "script"),
+            (&self.styles, styles, "style"),
+        ] {
+            if roots.is_empty() {
+                continue;
+            }
+            let roots: Vec<String> = roots.iter().map(ToString::to_string).collect();
+            // What this page has printed, or queued with what it needs.
+            let mut on_page: HashSet<String> = dependencies
+                .expand(&dependencies.queue)
+                .into_iter()
+                .map(|(handle, _)| handle)
+                .collect();
+            on_page.extend(dependencies.done.iter().cloned());
+            for (handle, item) in dependencies.expand(&roots) {
+                // An alias prints nothing, nor does a handle the page has or a
+                // conditional one.
+                let Some(src) = &item.src else {
+                    continue;
+                };
+                if on_page.contains(&handle) || dependencies.data(&handle, "conditional").is_some()
+                {
+                    continue;
+                }
+                let href = dependencies.versioned(urls, &item, src, esc_url);
+                resources.push((String::from_utf8_lossy(&href).into_owned(), kind));
+            }
+        }
+        let list = resources
+            .into_iter()
+            .map(|(href, kind)| {
+                let fields = vec![
+                    (
+                        Key::String(b"href".to_vec()),
+                        Value::String(href.into_bytes()),
+                    ),
+                    (
+                        Key::String(b"as".to_vec()),
+                        Value::String(kind.as_bytes().to_vec()),
+                    ),
+                ];
+                Value::Array(fields)
+            })
+            .enumerate()
+            .map(|(at, resource)| (Key::Int(at as i64), resource))
+            .collect();
+        let next = next_screen.to_string();
+        let filtered = apply_filters_among(
+            "wp_prefetch_admin_assets",
+            Value::Array(list),
+            &[&next],
+            Vec::new(),
+        );
+        let mut printed: Vec<Vec<u8>> = Vec::new();
+        let mut out = String::new();
+        for (_, resource) in filtered.as_array().unwrap_or_default() {
+            let (Some(href), Some(kind)) = (
+                resource.get_str("href").and_then(Value::as_bytes),
+                resource.get_str("as").and_then(Value::as_bytes),
+            ) else {
+                continue;
+            };
+            let href = esc_url_protocols(href, &["http", "https"]);
+            if href.is_empty() || kind.is_empty() || printed.contains(&href) {
+                continue;
+            }
+            out.push_str(&format!(
+                "<link rel='prefetch' href='{}' as='{}' />\n",
+                String::from_utf8_lossy(&href),
+                esc_attr(kind)
+            ));
+            printed.push(href);
+        }
+        if printed.is_empty() {
+            return Vec::new();
+        }
+        out.push_str(&inline_script(PREFETCH_FALLBACK.trim_end()));
+        out.into_bytes()
+    }
+
     fn print_scripts(&mut self, urls: &dyn Urls, group: i64) -> Vec<u8> {
         let mut out = Vec::new();
-        self.scripts.do_concat = self.concatenate;
         self.scripts.do_items(urls, Some(group), &mut out);
-        out.extend(self.scripts.print_concatenated(urls));
-        self.scripts.reset();
         out
     }
 }
 
 impl Dependencies {
+    /// `handles` and what they need, roots first, each once; a handle that
+    /// is not registered is dropped with what it needs.
+    fn expand(&self, handles: &[String]) -> Vec<(String, Arc<Item>)> {
+        let mut next: std::collections::VecDeque<String> = handles.iter().cloned().collect();
+        let mut found: Vec<(String, Arc<Item>)> = Vec::new();
+        while let Some(handle) = next.pop_front() {
+            if found.iter().any(|(seen, _)| *seen == handle) {
+                continue;
+            }
+            let Some(item) = self.item(&handle) else {
+                continue;
+            };
+            next.extend(item.deps.iter().cloned());
+            found.push((handle, item));
+        }
+        found
+    }
+
     /// What core or this request registered as `handle`.
     fn registered(&self, handle: &str) -> Option<&Arc<Item>> {
         registry()
@@ -534,7 +706,15 @@ impl Dependencies {
     }
 
     fn item(&self, handle: &str) -> Option<Arc<Item>> {
-        self.registered(handle).cloned().or_else(|| {
+        let item = self.registered(handle).cloned().map(|item| {
+            let Some(needs) = self.needs.get(handle) else {
+                return item;
+            };
+            let mut item = (*item).clone();
+            item.deps.extend(needs.iter().cloned());
+            Arc::new(item)
+        });
+        item.or_else(|| {
             let added = !self.scripts && self.extra.keys().any(|(h, _)| h == handle);
             let block_styles = self.scripts && handle == "wp-block-styles";
             (added || block_styles).then(|| alias(block_styles))
@@ -547,17 +727,6 @@ impl Dependencies {
             Some(value) => Some(value),
             None => self.registered(handle)?.extra.get_str(key),
         }
-    }
-
-    /// `reset()`; `WP_Styles` keeps its inline styles, which the late
-    /// styles print again.
-    fn reset(&mut self) {
-        self.do_concat = false;
-        self.concat.clear();
-        if self.scripts {
-            self.print_code.clear();
-        }
-        self.print_html.clear();
     }
 
     /// `set_group()`: a script's group from its registration, never later
@@ -642,15 +811,6 @@ impl Dependencies {
         }
     }
 
-    /// Where `$this->default_dirs` start, for a source to concatenate.
-    fn in_default_dir(&self, src: &str) -> bool {
-        if self.scripts {
-            src.starts_with("/wp-admin/js/") || src.starts_with("/wp-includes/js/")
-        } else {
-            src.starts_with("/wp-admin/") || src.starts_with("/wp-includes/css/")
-        }
-    }
-
     /// The version a tag carries, WordPress's for an empty one.
     fn version(item: &Item) -> &str {
         match item.ver.as_str() {
@@ -697,7 +857,7 @@ impl Dependencies {
                     "<link rel='stylesheet' id='{handle}-css' href='{}' media='all' />\n",
                     String::from_utf8_lossy(&href)
                 );
-                self.emit(out, link.as_bytes());
+                out.extend_from_slice(link.as_bytes());
             }
             return true;
         }
@@ -705,19 +865,13 @@ impl Dependencies {
             self.inline_style_tag(urls, handle, out);
             return true;
         };
-        if self.do_concat && self.in_default_dir(src) {
-            self.concat.push_str(&format!("{handle},"));
-            let inline = self.inline_style(urls, handle).unwrap_or_default();
-            self.print_code.push_str(&inline);
-            return true;
-        }
         let href = self.versioned(urls, item, src, esc_url);
         let link = format!(
             "<link rel='stylesheet' id='{}-css' href='{}' media='all' />\n",
             esc_attr(handle.as_bytes()),
             String::from_utf8_lossy(&href)
         );
-        self.emit(out, link.as_bytes());
+        out.extend_from_slice(link.as_bytes());
         self.inline_style_tag(urls, handle, out);
         true
     }
@@ -732,7 +886,7 @@ impl Dependencies {
                 &[(b"id", Some(id.as_bytes()))],
                 Some(text.as_bytes()),
             );
-            self.emit(out, &style);
+            out.extend(style);
         }
     }
 
@@ -744,23 +898,12 @@ impl Dependencies {
             .iter()
             .map(|(_, css)| urls.fill(&String::from_utf8_lossy(&css.to_php_string())))
             .collect();
-        if !self.do_concat {
-            let source = rawurlencode(format!("{handle}-inline-css").as_bytes());
-            lines.push(format!(
-                "/*# sourceURL={} */",
-                String::from_utf8_lossy(&source)
-            ));
-        }
+        let source = rawurlencode(format!("{handle}-inline-css").as_bytes());
+        lines.push(format!(
+            "/*# sourceURL={} */",
+            String::from_utf8_lossy(&source)
+        ));
         Some(lines.join("\n"))
-    }
-
-    /// Output that waits for the concatenated tag, or goes out now.
-    fn emit(&mut self, out: &mut Vec<u8>, markup: &[u8]) {
-        if self.do_concat {
-            self.print_html.push_str(&String::from_utf8_lossy(markup));
-        } else {
-            out.extend_from_slice(markup);
-        }
     }
 
     /// `get_inline_script_tag( $handle, $position )`.
@@ -833,25 +976,6 @@ impl Dependencies {
         }
         let before = self.inline_script_tag(urls, handle, "before");
         let after = self.inline_script_tag(urls, handle, "after");
-        if self.do_concat {
-            let concatenated = item
-                .src
-                .as_deref()
-                .is_some_and(|src| self.in_default_dir(src));
-            let stops =
-                !before.is_empty() || !after.is_empty() || item.textdomain || !strategy.is_empty();
-            if concatenated && stops {
-                out.extend(self.print_concatenated(urls));
-                self.reset();
-            } else if concatenated {
-                let extra = self.extra_script(urls, handle).unwrap_or_default();
-                self.print_code.push_str(&extra);
-                self.concat.push_str(&format!("{handle},"));
-                return true;
-            }
-        }
-        // Concatenation has always stopped by here: mediaelement, core's only
-        // data outside it, follows mediaelement-core's inline script.
         if let Some(extra) = self.extra_script(urls, handle) {
             let id = format!("{handle}-js-extra");
             let source = rawurlencode(id.as_bytes());
@@ -869,7 +993,7 @@ impl Dependencies {
         }
         // An alias prints its inline scripts alone.
         let Some(src) = &item.src else {
-            self.emit(out, &[&before[..], &after[..]].concat());
+            out.extend([&before[..], &after[..]].concat());
             return true;
         };
         let src = self.versioned(urls, item, src, esc_url_raw);
@@ -900,7 +1024,7 @@ impl Dependencies {
             Vec::new()
         };
         let markup = [translations, before, script, after].concat();
-        self.emit(out, &markup);
+        out.extend(markup);
         true
     }
 
@@ -1019,70 +1143,6 @@ impl Dependencies {
         }
         stored.insert(handle.to_string(), highest);
         Some(highest)
-    }
-
-    /// `_print_styles()` and `_print_scripts()`: the concatenated tag, in
-    /// chunks of 128 characters, then what waited for it.
-    fn print_concatenated(&mut self, urls: &dyn Urls) -> Vec<u8> {
-        let mut out = Vec::new();
-        let concat = self
-            .concat
-            .trim_matches(|c| c == ',' || c == ' ')
-            .to_string();
-        if !concat.is_empty() {
-            // `$zip`: `$compress_scripts` or `$compress_css`.
-            let zip = u8::from(urls.can_compress_scripts());
-            let chunks: String = concat
-                .as_bytes()
-                .chunks(128)
-                .enumerate()
-                .map(|(key, chunk)| {
-                    format!("&load%5Bchunk_{key}%5D={}", String::from_utf8_lossy(chunk))
-                })
-                .collect();
-            if self.scripts {
-                if !self.print_code.is_empty() {
-                    let source = rawurlencode(format!("js-inline-concat-{concat}").as_bytes());
-                    let code = format!(
-                        "{}\n//# sourceURL={}",
-                        self.print_code,
-                        String::from_utf8_lossy(&source)
-                    );
-                    let text = format!("\n{}\n", trim(&code));
-                    out.extend(tag(b"script", &[], Some(text.as_bytes())));
-                }
-                let src = format!(
-                    "{}?c={zip}{chunks}&ver={}",
-                    urls.admin_url("load-scripts.php"),
-                    VERSION.trim()
-                );
-                out.extend(tag(b"script", &[(b"src", Some(src.as_bytes()))], None));
-            } else {
-                let href = format!(
-                    "{}?c={zip}&dir=ltr{chunks}&ver={}",
-                    urls.admin_url("load-styles.php"),
-                    VERSION.trim()
-                );
-                out.extend(
-                    format!(
-                        "<link rel='stylesheet' href='{}' media='all' />\n",
-                        esc_attr(href.as_bytes())
-                    )
-                    .into_bytes(),
-                );
-                if !self.print_code.is_empty() {
-                    let source = rawurlencode(format!("css-inline-concat-{concat}").as_bytes());
-                    let text = format!(
-                        "\n{}\n/*# sourceURL={} */\n",
-                        self.print_code,
-                        String::from_utf8_lossy(&source)
-                    );
-                    out.extend(tag(b"style", &[], Some(text.as_bytes())));
-                }
-            }
-        }
-        out.extend(self.print_html.as_bytes());
-        out
     }
 }
 

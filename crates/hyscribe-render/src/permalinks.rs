@@ -35,14 +35,23 @@ pub struct PostParts {
     pub page_uri: String,
 }
 
+/// `_wp_filter_taxonomy_base()`, which `get_option()` runs over
+/// `category_base` and `tag_base`: a leading `/index.php/` and the slashes
+/// at both ends gone.
+fn filter_taxonomy_base(base: &str) -> &str {
+    base.strip_prefix("/index.php/")
+        .unwrap_or(base)
+        .trim_matches('/')
+}
+
 impl Permalinks {
     /// From the `permalink_structure`, `category_base` and `tag_base`
     /// options.
     pub fn new(structure: &str, category_base: &str, tag_base: &str) -> Permalinks {
         Permalinks {
             structure: structure.to_string(),
-            category_base: category_base.to_string(),
-            tag_base: tag_base.to_string(),
+            category_base: filter_taxonomy_base(category_base).to_string(),
+            tag_base: filter_taxonomy_base(tag_base).to_string(),
         }
     }
 
@@ -111,6 +120,24 @@ impl Permalinks {
             ""
         };
         format!("{}{date}{endian}", self.front())
+    }
+
+    /// The category taxonomy's rewrite slug, as `get_option()` answers
+    /// `category_base`.
+    pub fn category_slug(&self) -> &str {
+        match self.category_base.as_str() {
+            "" => "category",
+            base => base,
+        }
+    }
+
+    /// The tag taxonomy's rewrite slug, as `get_option()` answers
+    /// `tag_base`.
+    pub fn tag_slug(&self) -> &str {
+        match self.tag_base.as_str() {
+            "" => "tag",
+            base => base,
+        }
     }
 
     /// `get_extra_permastruct()` of a taxonomy's terms, as

@@ -59,6 +59,7 @@ fn matches_php() {
             attributes: &attributes,
             parent_layout: parent.as_ref(),
             first_chunk: (!first.is_empty()).then_some(first.as_slice()),
+            disable_styles: false,
         };
         let (html, rules) = render_layout(&block, &global, content.clone());
         let css = stylesheet(&rules);
@@ -170,4 +171,15 @@ fn group_inner_containers_are_restored() {
         group.contains("<div class=\"wp-block-group__inner-container"),
         "{group}"
     );
+}
+
+/// `wp_sanitize_block_gap_value()`: a float zero is `'0'` as an integer one
+/// is, any other number is rejected.
+#[test]
+fn float_gaps_are_zero_or_rejected() {
+    use hyscribe_phpser::Float;
+    let gap = |f: f64| sanitize_gap(Some(&Value::Float(Float::from_f64(f))));
+    assert_eq!(gap(0.0), string("0"));
+    assert_eq!(gap(-0.0), string("0"));
+    assert_eq!(gap(1.5), Value::Null);
 }

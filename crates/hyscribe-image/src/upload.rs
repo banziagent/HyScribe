@@ -96,9 +96,14 @@ fn stands(kind: &str, real: &str) -> bool {
     if nonspecific.contains(&real) {
         ["application", "video", "audio"].contains(&major(kind).as_str())
     } else if real.starts_with("video/") || real.starts_with("audio/") {
+        // WordPress 7.2 also lets MP3 (and audio only 3GPP) pass in an MP4
+        // or 3GPP container, which libmagic calls video.
         major(real) == major(kind)
+            || (kind == "audio/mpeg" && ["video/mp4", "video/3gpp"].contains(&real))
     } else {
         match real {
+            // libmagic 5.47 calls TrueType `font/ttf`, older ones `font/sfnt`.
+            "font/ttf" | "font/sfnt" => one_of(&["font/ttf", "font/sfnt"]),
             "text/plain" => one_of(&[
                 "text/plain",
                 "text/csv",

@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action comment-post-paged-reply-oldest (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:54:57 to 2026-12-04 02:54:57 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:14 to 2026-12-11 16:49:15 UTC.
 # %wp_comments:1% is 901.
 # %wp_comments:2% is 902.
 # %wp_comments:3% is 903.

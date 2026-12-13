@@ -328,7 +328,7 @@ async fn the_golden_messages_reach_the_relay() {
         assert!(told.lines.contains(&format!("RCPT TO:<{address}>")));
         sent += 1;
     }
-    assert_eq!((sent, refused), (75, 8));
+    assert_eq!((sent, refused), (95, 8));
     assert!(
         told.lock()
             .unwrap()

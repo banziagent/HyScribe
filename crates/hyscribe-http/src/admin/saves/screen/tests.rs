@@ -81,6 +81,23 @@ async fn the_scripts_saves_are_php_s() {
         success,
     )
     .await;
+    let one = || Ajax::Text("1".into());
+    let off = "enabled=0";
+    ajax(
+        "meta-box-reordering",
+        "admin-ajax-meta-box-reordering",
+        off,
+        one(),
+    )
+    .await;
+    let on = "enabled=1";
+    ajax(
+        "meta-box-reordering",
+        "admin-ajax-meta-box-reordering-on",
+        on,
+        one(),
+    )
+    .await;
 }
 
 /// The Screen Options form saves its option on every screen, and only it:

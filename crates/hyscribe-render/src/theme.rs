@@ -11,6 +11,8 @@ use std::sync::{Mutex, OnceLock};
 
 use hyscribe_phpser::{Key, Value, json_decode};
 use hyscribe_theme_json::{BlockType as Metadata, Sources};
+
+use crate::registry::BlockType;
 pub use hyscribe_theme_json::{GlobalStyles, THEME_SUPPORTS, ThemeSupport};
 
 /// A theme port's data, embedded at build time from its folder in
@@ -68,7 +70,7 @@ impl Data {
 include!(concat!(env!("OUT_DIR"), "/themes.rs"));
 
 /// The theme the site falls back to, `WP_DEFAULT_THEME`.
-pub const DEFAULT: &str = "twentytwentyfive";
+pub const DEFAULT: &str = "ipsum";
 
 /// The slugs of the embedded themes, in order.
 pub fn slugs() -> impl Iterator<Item = &'static str> {
@@ -203,6 +205,9 @@ pub struct Theme {
     pub(crate) post_formats: Vec<&'static str>,
     /// `registered.json` as decoded: what the theme registers.
     pub(crate) registered: Value,
+    /// The block types its `block_type_metadata` filter changes, as the
+    /// registry has them with the theme active.
+    pub(crate) block_types: HashMap<String, BlockType>,
     /// `patterns.json` as decoded: each pattern's title, content, and its
     /// description and categories where it has them.
     pub(crate) pattern_data: Value,
@@ -223,9 +228,16 @@ pub const POST_FORMATS: [&str; 10] = [
     "standard", "aside", "audio", "chat", "gallery", "image", "link", "quote", "status", "video",
 ];
 
-/// The default theme, Twenty Twenty-Five, as bundled with WordPress 7.1.5.
-pub fn twentytwentyfive() -> Theme {
+/// The default theme, Ipsum, as bundled with WordPress 7.2: what a site
+/// without a theme of its own is served with.
+pub fn default_theme() -> Theme {
     load(DEFAULT, None)
+}
+
+/// Twenty Twenty-Five, as bundled with WordPress 7.2: the theme of the sites
+/// upgraded from 7.0 and 7.1.
+pub fn twentytwentyfive() -> Theme {
+    load("twentytwentyfive", None)
 }
 
 /// The theme `slug`, an embedded one or else the default as WordPress
@@ -255,11 +267,11 @@ pub fn classic_global_styles(
     GlobalStyles::resolve_classic(&sources, support)
 }
 
-/// The default theme with `user` as the site's global styles and `styles`
+/// Twenty Twenty-Five with `user` as the site's global styles and `styles`
 /// registered after its own block styles.
 #[cfg(test)]
 pub(crate) fn twentytwentyfive_with(user: &[u8], styles: &[(String, String)]) -> Theme {
-    with_user_styles(DEFAULT, Some(user), styles)
+    with_user_styles("twentytwentyfive", Some(user), styles)
 }
 
 fn with_user_styles(slug: &str, user: Option<&[u8]>, styles: &[(String, String)]) -> Theme {
@@ -338,6 +350,7 @@ fn with_user_styles(slug: &str, user: Option<&[u8]>, styles: &[(String, String)]
         styles: own,
         post_formats: post_formats(data.registered),
         registered: json_decode(data.registered).unwrap_or_default(),
+        block_types: filtered_block_types(data.registered),
         pattern_data: json_decode(data.patterns).unwrap_or_default(),
         raw_variations: OnceLock::new(),
         variations: OnceLock::new(),
@@ -374,6 +387,22 @@ fn own_styles(data: &'static Data, parent: Option<&'static Data>) -> Vec<OwnStyl
                 theme: from.slug,
                 src,
             })
+        })
+        .collect()
+}
+
+/// The block types a theme's `block_type_metadata` filter changes, each with
+/// the `attributes` and `supports` the registry holds with the theme active.
+fn filtered_block_types(registered: &[u8]) -> HashMap<String, BlockType> {
+    let root = json_decode(registered).unwrap_or_default();
+    let changed = root.get_str("block_types").and_then(Value::as_array);
+    changed
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|(name, fields)| {
+            let name = String::from_utf8_lossy(&name.to_php_string()).into_owned();
+            let base = crate::registry::block_type(&name)?;
+            Some((name, base.filtered(fields)))
         })
         .collect()
 }
@@ -478,6 +507,41 @@ impl Theme {
         list.and_then(Value::as_array).unwrap_or_default()
     }
 
+    /// `get_default_block_template_types()` with the theme's
+    /// `default_template_types` filter: each type's slug, title and
+    /// description, in order, as the themes route gives them.
+    pub fn default_template_types(&self) -> Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+        let text = |entry: &Value, name: &str| {
+            entry
+                .get_str(name)
+                .map(Value::to_php_string)
+                .unwrap_or_default()
+        };
+        let types = self
+            .registered
+            .get_path(&["rest", "default_template_types"]);
+        types
+            .and_then(Value::as_array)
+            .unwrap_or_default()
+            .iter()
+            .map(|(_, entry)| {
+                (
+                    text(entry, "slug"),
+                    text(entry, "title"),
+                    text(entry, "description"),
+                )
+            })
+            .collect()
+    }
+
+    /// The registered block type `name` with the theme active: the core
+    /// registry's, as the theme's `block_type_metadata` filter changes it.
+    pub fn block_type(&self, name: &str) -> Option<&BlockType> {
+        self.block_types
+            .get(name)
+            .or_else(|| crate::registry::block_type(name))
+    }
+
     /// A theme pattern as exported: its title, content, and its description
     /// and categories where it has them.
     pub fn pattern_entry(&self, slug: &[u8]) -> Option<&Value> {
@@ -500,11 +564,21 @@ impl Theme {
         .collect()
     }
 
-    /// Whether the theme adds an editor stylesheet, `add_editor_style()`: its
-    /// theme support `editor-style`.
-    pub fn has_editor_style(&self) -> bool {
-        let mut features = self.registered("theme_features").iter();
-        features.any(|(_, feature)| feature.as_bytes() == Some(b"editor-style"))
+    /// The stylesheets the theme adds with `add_editor_style()`, as it names
+    /// them: Ipsum's `style.css` and `assets/css/editor-style.css`.
+    pub fn editor_style_files(&self) -> Vec<String> {
+        let files = self.registered("editor_styles").iter();
+        files
+            .map(|(_, file)| String::from_utf8_lossy(&file.to_php_string()).into_owned())
+            .collect()
+    }
+
+    /// `get_theme_file_path( $path )`'s file: the theme's own, else its
+    /// parent's.
+    pub fn file_bytes(&self, path: &str) -> Option<&'static [u8]> {
+        let own = self.data.file(path);
+        let found = own.or_else(|| self.parent.and_then(|parent| parent.file(path)));
+        found.map(|(_, bytes)| bytes)
     }
 
     /// The post formats `functions.php` adds theme support for.

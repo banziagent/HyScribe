@@ -425,7 +425,14 @@ pub fn apply_filters_among(
         .iter()
         .map(|arg| to_php(*arg))
         .collect::<Option<Vec<_>>>();
-    filters_among(hook, value, || given, core)
+    filters_among(hook, value, || given, core, true)
+}
+
+/// [`apply_filters_among`] without arguments for a filter whose caller only
+/// asks whether the answer is truthy, as `if ( apply_filters( ... ) )`
+/// does: an answer of any type is taken.
+pub fn apply_filters_among_untyped(hook: &str, value: Value, core: Vec<CoreFilter<'_>>) -> Value {
+    filters_among(hook, value, || Some(Vec::new()), core, false)
 }
 
 /// [`apply_filters_among`] with arguments that are made only when an
@@ -436,7 +443,7 @@ pub fn apply_filters_among_with(
     args: impl FnOnce() -> Vec<Value>,
     core: Vec<CoreFilter<'_>>,
 ) -> Value {
-    filters_among(hook, value, || Some(args()), core)
+    filters_among(hook, value, || Some(args()), core, true)
 }
 
 fn filters_among(
@@ -444,6 +451,7 @@ fn filters_among(
     value: Value,
     args: impl FnOnce() -> Option<Vec<Value>>,
     mut core: Vec<CoreFilter<'_>>,
+    typed: bool,
 ) -> Value {
     core.sort_by_key(|(priority, _)| *priority);
     let mut core = core.into_iter().peekable();
@@ -459,7 +467,7 @@ fn filters_among(
     };
     let mut kept = value.clone();
     let mut step = |upto: Option<i32>, answer: Value| {
-        if std::mem::discriminant(&answer) == std::mem::discriminant(&kept) {
+        if !typed || std::mem::discriminant(&answer) == std::mem::discriminant(&kept) {
             kept = answer;
         }
         kept = run(upto, std::mem::take(&mut kept));

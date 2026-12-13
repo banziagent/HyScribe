@@ -42,6 +42,28 @@ $cases = array(
 	array( $p( 'Secret' ), 'Secret excerpt', 'pw' ),
 	array( '', '' ),
 	array( $p( '' ), '' ),
+	// WordPress 7.2 reads footnote markers token by token and allows list items.
+	array( $p( 'a<SUP DATA-FN=x CLASS=y><A HREF=#z ID=z>7</A></SUP>b<sup data-fn class><a href id>8</a></sup>c<sup data-fn="1" class="c">&#32;<a href="#1" id="i">&#49;&#50;</a>&Tab;</sup>d' ), '' ),
+	array( $p( 'a<sup data-fn="1" class="c"> <a href="#1" id="i">1</a> x</sup>b<sup data-fn="2" class="c">x <a href="#2" id="i2">2</a></sup>c<sup data-fn="3" class="c"><a href="#3" id="i3">1<b>2</b></a></sup>d<sup data-fn="4" class="c"><a href="#4" id="i4">1 2</a></sup>e' ), '' ),
+	array( $p( 'a<sup data-fn="1"><a href="#1" id="i">1</a></sup>b<sup class="c" data-fn><a href="#1">1</a></sup>c<sup data-fn="1" class="c"><a id="i">1</a></sup>d<sup data-fn="1" class="c"><a href="#1" id="i">1</a>' ), '' ),
+	array( $p( 'a<sup data-fn="1" class="c"><sup data-fn="2" class="c"><a href="#2" id="i2">2</a></sup></sup>b<sup data-fn="3" class="c"><!-- c --><a href="#3" id="i3">3</a></sup>c<sup data-fn="4" class="c"><a href="#4" id="i4">4</a><!-- c --></sup>d' ), '' ),
+	array( $p( 'a<sup data-fn="1" class="c"><a href="#1" id="i">1</a>' ), '' ),
+	array( $p( 'a<sup data-fn="1" class="c"><a href="#1" id="i">1</a></sup' ), '' ),
+	array( $p( 'a<sup data-fn="1" class="c"> ' ), '' ),
+	array( $p( 'a<sup data-fn="1" class="c"><a href="#1" id="i">' ), '' ),
+	array( $p( 'a<sup data-fn="1" class="c"><a href="#1" id="i">1</a> </sup>b<sup data-fn="1" class="c"><a href="#1" id="i">1</a></sup>' ), '' ),
+	array( $p( '<sup data-fn="1" class="c"><a href="#1" id="i">1</a></sup>' ), '' ),
+	array( $p( 'data-fn without a marker, <sup data-fn>x</sup> and data-fn' ), '' ),
+	array( "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>One</li>\n<!-- /wp:list-item --><!-- wp:list-item -->\n<li>Two<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Nested</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n" . $p( 'After' ), '' ),
+	array( "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>One</li>\n<!-- /wp:list-item --><!-- wp:list-item {\"metadata\":{\"blockVisibility\":false}} -->\n<li>Hidden</li>\n<!-- /wp:list-item --><!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"x.png\" alt=\"\"/></figure>\n<!-- /wp:image --></ul>\n<!-- /wp:list -->", '' ),
+	array( "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>In group</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></div>\n<!-- /wp:group -->", '' ),
+	array( "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>In quote</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></blockquote>\n<!-- /wp:quote -->", '' ),
+	array( "<!-- wp:list-item -->\n<li>Alone</li>\n<!-- /wp:list-item -->", '' ),
+	array( $p( 'Order<sup class="fn" data-fn="a"><a id="x" href="#a">1</a></sup> kept<sup DATA-FN="b" CLASS="fn"><A HREF="#b" ID="b">22</A></SUP> here' ), '' ),
+	array( $p( 'Words<sup data-fn="a" class="fn">x<a href="#a" id="a">1</a></sup> and<sup data-fn="b" class="fn"><a href="#b" id="b">1</a>' ), '' ),
+	array( $p( 'Bare<sup data-fn class="fn"><a href="#" id="b">4</a></sup>, <sup data-fn="c" class="fn"><a href="#c">5</a></sup>, <sup data-fn="d" class="fn"> <!-- c --> <a href="#d" id="d">6</a></sup> and<sup data-fn="e" class="fn"><a href="#e" id="e">7 </a></sup> done' ), '' ),
+	array( "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>One</li>\n<!-- /wp:list-item --><!-- wp:list-item -->\n<li>Two<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Deep</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n" . $p( 'After' ), '' ),
+	array( "<!-- wp:group -->\n<div class=\"wp-block-group\"><!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>In group</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></div>\n<!-- /wp:group -->", '' ),
 );
 foreach ( $cases as $n => $case ) {
 	list( $content, $excerpt ) = $case;

@@ -13,7 +13,7 @@ use hyscribe_render::theme;
 
 use crate::admin_bar::BarSite;
 use crate::list_table::fill;
-use crate::menu::Screen;
+use crate::menu::{Screen, link};
 use crate::page::{HelpTab, Page, Request, admin_page, json, text};
 use crate::plugins::Plugin;
 use crate::posts::{Answer, PostsSite};
@@ -96,7 +96,15 @@ impl<'a> Listed<'a> {
             author_and_uri: field("authorAndUri"),
             tags: field("tags"),
             parent: theme::parent_name(slug),
-            screenshot: Some("png"),
+            // `WP_Theme::get_screenshot()` takes the first of these a theme has.
+            screenshot: Some(
+                installed::SCREENSHOTS
+                    .into_iter()
+                    .find(|extension| {
+                        theme::theme_file(slug, &format!("screenshot.{extension}")).is_some()
+                    })
+                    .unwrap_or("png"),
+            ),
             block: true,
             package: None,
         }
@@ -346,15 +354,15 @@ fn themes_notice(site: &dyn PostsSite, asked: Notice, installed: bool) -> String
         String::from_utf8_lossy(&url).into_owned()
     };
     if asked == Notice::Broken || !installed {
-        "<div id=\"message1\" class=\"notice is-dismissible updated\"><p>The active theme is broken. Reverting to the default theme.</p></div>".to_string()
+        "<div class=\"notice is-dismissible updated\" id=\"message1\"><p>The active theme is broken. Reverting to the default theme.</p></div>".to_string()
     } else if asked == Notice::Previewed {
         format!(
-            "<div id=\"message2\" class=\"notice is-dismissible updated\"><p>Settings saved and theme activated. <a href=\"{}\">Visit site</a></p></div>",
+            "<div class=\"notice is-dismissible updated\" id=\"message2\"><p>Settings saved and theme activated. <a href=\"{}\">Visit site</a></p></div>",
             visit()
         )
     } else if asked == Notice::Activated {
         format!(
-            "<div id=\"message2\" class=\"notice is-dismissible updated\"><p>New theme activated. <a href=\"{}\">Visit site</a></p></div>",
+            "<div class=\"notice is-dismissible updated\" id=\"message2\"><p>New theme activated. <a href=\"{}\">Visit site</a></p></div>",
             visit()
         )
     } else {
@@ -422,6 +430,16 @@ pub fn themes(site: &dyn PostsSite, request: &Request, asked: Notice) -> Answer 
             ("admin_path", json(&Value::String(admin_path))),
         ],
     );
+    // The Appearance submenu's items but the theme's own screens: Fonts. A
+    // classic theme's Patterns answer 501, so they have no button.
+    let actions = if options {
+        format!(
+            "<a class='button button-compact' href='{}'>Fonts</a>",
+            link("font-library.php")
+        )
+    } else {
+        String::new()
+    };
     let cron = site.option("cron").unwrap_or_default();
     let content = fill(
         THEMES,
@@ -439,6 +457,7 @@ pub fn themes(site: &dyn PostsSite, request: &Request, asked: Notice) -> Answer 
                     format!("\n{}", blocks.join("\n"))
                 },
             ),
+            ("actions", actions),
             ("auto_update", auto_update_message(&cron, site.clock().1)),
         ],
     ) + NOTICES

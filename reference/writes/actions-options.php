@@ -332,6 +332,7 @@ return array(
 					'permalink_structure' => 'archives//%post_id%#',
 					'category_base'       => 'topics/ ',
 					'tag_base'            => '#',
+					'wp_random_base'      => '//any#/base',
 					'_wpnonce'            => wp_create_nonce( 'update-permalink' ),
 				)
 			);

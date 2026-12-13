@@ -63,9 +63,14 @@ fn a_nameless_page_s_lookup() {
         post_type: "page".into(),
         ..Post::default()
     };
-    let paths = preload_paths(Some(&page), 4, "twentytwentyfive");
-    let last = paths.last().map(|(_, path)| path.as_str());
-    assert_eq!(last, Some("/wp/v2/templates/lookup?slug=page"));
+    let paths = preload_paths(Some(&page), 4, "twentytwentyfive", "");
+    let lookup = paths
+        .iter()
+        .find(|(_, path)| path.starts_with("/wp/v2/templates/lookup"));
+    assert_eq!(
+        lookup.map(|(_, path)| path.as_str()),
+        Some("/wp/v2/templates/lookup?slug=page")
+    );
 }
 
 /// The editor's page, and arguments that are not strings, are left to
@@ -102,10 +107,10 @@ fn golden_cases() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
 }
 
 /// The site of a case: another embedded theme active for a case ending in
-/// `-tt4` or `-tt3`.
+/// `-tt4`, `-tt3` or `-ip7`.
 fn site_of(case: &str) -> crate::tests::Role {
     let variant = match case.rsplit_once('-') {
-        Some((_, variant @ ("tt4" | "tt3"))) => variant,
+        Some((_, variant @ ("tt4" | "tt3" | "ip7"))) => variant,
         _ => "default",
     };
     crate::tests::Role(Box::leak(
@@ -118,6 +123,7 @@ fn query_of(case: &str, theme: &str) -> String {
     let case = case
         .strip_suffix("-tt4")
         .or(case.strip_suffix("-tt3"))
+        .or(case.strip_suffix("-ip7"))
         .unwrap_or(case);
     match case {
         "se-page" => "p=%2Fpage".into(),
@@ -166,7 +172,8 @@ fn the_pages_are_php_s() {
         );
         // The values the page prints, each masked as `parts.php` masks it.
         let mut custom = Settings::default();
-        for (key, value) in custom_settings(crate::tests::SITE, b"10".to_vec()) {
+        for (key, value) in custom_settings(crate::tests::SITE, b"10".to_vec(), site.active_theme())
+        {
             custom.set(key, value);
         }
         let settings = get_block_editor_settings(&site, custom, Editor::Site(post.as_ref()));
@@ -206,7 +213,7 @@ fn the_pages_are_php_s() {
             .split("/wp/v2/global-styles/")
             .nth(1)
             .and_then(|rest| rest.split(['?', ' ']).next()?.parse().ok());
-        let paths = preload_paths(post.as_ref(), styles.unwrap(), site.theme_slug());
+        let paths = preload_paths(post.as_ref(), styles.unwrap(), site.theme_slug(), query);
         let paths: Vec<String> = paths.iter().map(|(m, p)| format!("{m} {p}")).collect();
         let mut sorted: Vec<String> = paths.clone();
         // PHP's memo lists the `OPTIONS` paths first, at the first's place.
@@ -246,14 +253,18 @@ fn the_pages_are_php_s() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(cases.len(), 15);
+    assert_eq!(cases.len(), 18);
 }
 
 /// The settings `site-editor.php` adds are PHP's, in its order.
 #[test]
 fn custom_settings_are_php_s() {
     let golden = include_str!("../../tests/golden/site-editor.tsv");
-    let settings = custom_settings("http://127.0.0.1:8081", b"10".to_vec());
+    let settings = custom_settings(
+        "http://127.0.0.1:8081",
+        b"10".to_vec(),
+        &hyscribe_render::theme::twentytwentyfive(),
+    );
     for (key, value) in settings.iter().filter(|(key, _)| *key != "styles") {
         let prefix = format!("se-first\tsettings.{key}\t");
         let php = golden.lines().find_map(|line| line.strip_prefix(&prefix));
@@ -278,4 +289,59 @@ fn custom_settings_are_php_s() {
         .take_while(|key| *key != "__experimentalBlockBindingsSupportedAttributes")
         .collect();
     assert_eq!(keys, order);
+}
+
+/// The entity actions and fields 7.2 preloads for the post types of the
+/// post and of the screen, as the oracle's pages list them.
+#[test]
+fn entity_paths_follow_php_7_2() {
+    let page = Post {
+        id: 7,
+        post_type: "page".into(),
+        ..Post::default()
+    };
+    let entity = |post: Option<&Post>, query: &str| -> Vec<String> {
+        preload_paths(post, 4, "twentytwentyfive", query)
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| path.contains("/wp/v2/entity-"))
+            .collect()
+    };
+    assert!(entity(None, "").is_empty());
+    assert!(entity(None, "p=%2Fnope").is_empty());
+    assert_eq!(
+        entity(Some(&page), "p=%2Fpage%2F7"),
+        [
+            "/wp/v2/entity-actions?kind=postType&name=page",
+            "/wp/v2/entity-fields?kind=postType&name=page"
+        ]
+    );
+    // The screens of `p`: a template, the patterns screen's two types, and
+    // each only once next to the post's own.
+    assert_eq!(
+        entity(None, "p=%2Ftemplate"),
+        [
+            "/wp/v2/entity-actions?kind=postType&name=wp_template",
+            "/wp/v2/entity-fields?kind=postType&name=wp_template"
+        ]
+    );
+    for (screen, types) in [
+        ("wp_template", vec!["wp_template"]),
+        ("pattern", vec!["wp_block", "wp_template_part"]),
+        ("wp_block", vec!["wp_block"]),
+        ("wp_template_part", vec!["wp_template_part"]),
+    ] {
+        let found = entity(None, &format!("p=%2F{screen}%2Fsome"));
+        let expected: Vec<String> = ["actions", "fields"]
+            .iter()
+            .flat_map(|kind| {
+                types
+                    .iter()
+                    .map(move |t| format!("/wp/v2/entity-{kind}?kind=postType&name={t}"))
+            })
+            .collect();
+        assert_eq!(found, expected, "{screen}");
+    }
+    let twice = entity(Some(&page), "p=%2Fpage");
+    assert_eq!(twice.len(), 2);
 }

@@ -5,6 +5,7 @@
 // parser. Prints "hex(input)<TAB>hex(serialize(result))" lines, for JSON
 // followed by json_last_error() and json_last_error_msg():
 //   php golden.php json   > crates/hyscribe-phpser/tests/golden/json-decode.tsv
+//   php golden.php json-substitute > crates/hyscribe-phpser/tests/golden/json-decode-substitute.tsv
 //   php golden.php blocks <wordpress> > crates/hyscribe-render/tests/golden/parse-blocks.tsv
 // Run through reference/blocks/golden.sh. Cases are generated with a fixed
 // seed, so the output is stable.
@@ -107,6 +108,21 @@ function block_cases( $wordpress ) {
 		"<!--\x0c\x0cwp:a\x0c\x0c/-->",
 		"<!-- wp:a {\"x\":1}\r\n -->y<!-- /wp:a -->",
 		str_repeat( '<!-- wp:a {"x":', 50 ) . 'tail',
+		// WordPress 7.2 reads the document with WP_Block_Processor: a comment
+		// ends where an HTML parser ends it, whitespace after the JSON may be
+		// \f, attributes with invalid UTF-8 are substituted, and the blocks a
+		// document ends inside nest into one another.
+		'<!-- wp:a {"x":"-->"} -->y<!-- /wp:a -->', '<!-- wp:a {"x":"--!>"} /-->', '<!-- wp:a --!>', '<!-- wp:a /--!>', '<!-- wp:a -->x<!-- /wp:a --!><!-- /wp:a -->',
+		"<!-- wp:a {\"x\":1}\x0c-->y<!-- /wp:a -->", "<!-- wp:a {\"x\":1}\t\x0c\r\n/-->", "<!-- wp:a {\"x\":1}\x0c\x0b/-->",
+		"<!-- wp:a {\"x\":\"\xff\"} /-->", "<!-- wp:a {\"x\":\"\xe2\x82\"} /-->", "<!-- wp:a {\"x\":\"\xc0\x80\xed\xa0\x80\xf4\x90\x80\x80\xf0\x9f\x98\"} /-->",
+		"<!-- wp:a {\"\xff\":1} /-->", "<!-- wp:a {\"x\":\"\xf0\x9f\x98\x80\"} /-->", "<!-- wp:a {\"x\":\"\\ud83d\"} /-->",
+		'<!--><!-- wp:a /-->', '<!---><!-- wp:a /-->', '<!----><!-- wp:a /-->', '<!--x--!><!-- wp:a /-->', '<!--x-- y --><!-- wp:a /-->', '<!--x--->y<!-- wp:a /-->', '<!--x', '<!--x--',
+		'<!-- wp:a <!-- wp:b /-->', '<!-- wp:a <!-- /wp:a -->', '<!-- wp:a b -->', '<!-- wp:a b /-->', '<!-- wp:a {--> x', '<!-- wp:a {', '<!-- wp:a {} /', '<!-- wp:a/b', '<!-- wp:a/', '<!-- wp:a/b ',
+		'<!-- ', '<!-- w', '<!-- wp', '<!-- wp:', '<!-- /', '<!-- wp:a', '<!-- wp:a ', "<!--\n/wp:a\r-->", '<!-- wp:a -->x<!--', '<!-- wp:a -->x<!-', '<!-- wp:a -->x<', 'x<!-- wp:a /-->y<!', 'x<!-- wp:a /-->y<!-',
+		'lead<!-- wp:a -->1<!-- wp:b /-->2<!-- wp:c -->3', 'lead<!-- wp:a -->1<!-- wp:b -->2<!-- /wp:b -->3<!-- wp:c -->4', '<!-- wp:a --><!-- wp:b --><!-- wp:c -->',
+		'a<!-- wp:a -->b<!-- wp:b {"x":1} -->c<!-- wp:c /-->d', '<!-- wp:a -->x<!-- wp:b -->y<!-- /wp:b -->z<!-- wp:c -->w',
+		'<!-- wp:a {"x":1} -->y<!-- /wp:a {"z":2} -->', '<!-- wp:a -->y<!-- /wp:a /-->z', '<!-- wp:a/b {"x":1} /-->', '<!-- wp:a_1/b-2 /-->', '<!--  wp:a  {"x":1}  /-->',
+		'<!-- wp:a {"x":1} -->' . str_repeat( '<!-- wp:b -->', 10 ) . str_repeat( 'z<!-- /wp:b -->', 4 ),
 	);
 	// The default theme's templates, parts and patterns: real block markup.
 	foreach ( array( 'templates', 'parts', 'patterns' ) as $folder ) {
@@ -132,13 +148,24 @@ function block_cases( $wordpress ) {
 	return $cases;
 }
 
-if ( 'json' === $argv[1] ) {
+if ( 'json-substitute' === $argv[1] ) {
+	// What WP_Block_Processor decodes attributes with (WordPress 7.2).
+	foreach ( json_cases() as $case ) {
+		$result = json_decode( $case, null, 512, JSON_OBJECT_AS_ARRAY | JSON_INVALID_UTF8_SUBSTITUTE );
+		echo bin2hex( $case ), "\t", bin2hex( serialize( $result ) ), "\t", json_last_error(), "\t", json_last_error_msg(), "\n";
+	}
+} elseif ( 'json' === $argv[1] ) {
 	foreach ( json_cases() as $case ) {
 		$result = json_decode( $case, true );
 		echo bin2hex( $case ), "\t", bin2hex( serialize( $result ) ), "\t", json_last_error(), "\t", json_last_error_msg(), "\n";
 	}
 } else {
 	define( 'ABSPATH', rtrim( $argv[2], '/' ) . '/' );
+	// 7.2's parser walks the document with WP_Block_Processor and its
+	// WP_HTML_Span, which wp-settings.php loads first; the parsers of 7.0
+	// and 7.1 do without them.
+	require ABSPATH . 'wp-includes/html-api/class-wp-html-span.php';
+	require ABSPATH . 'wp-includes/class-wp-block-processor.php';
 	require ABSPATH . 'wp-includes/class-wp-block-parser.php';
 	foreach ( block_cases( $argv[2] ) as $case ) {
 		emit( $case, ( new WP_Block_Parser() )->parse( $case ) );
