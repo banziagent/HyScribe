@@ -195,3 +195,14 @@ fn contexts_with_many_keys_merge_in_linear_time() {
     let html = String::from_utf8(process_directives(markup.as_bytes()).html).unwrap();
     assert!(html.contains(r#"<b lang="9" title="7" "#));
 }
+
+/// An attribute that merely starts like a directive is no directive: the
+/// others are still read.
+#[test]
+fn an_attribute_that_is_not_a_directive_is_passed_over() {
+    let plain = br#"<div data-wp-interactive="t" data-wp-html="state.x">c</div>"#;
+    let marked = br#"<div data-wp-interactive="t" data-wp-html="state.x" data-wp-a.b="1">c</div>"#;
+    let expected = String::from_utf8(process_directives(plain).html).unwrap();
+    let ours = String::from_utf8(process_directives(marked).html).unwrap();
+    assert_eq!(ours.replace(" data-wp-a.b=\"1\"", ""), expected);
+}

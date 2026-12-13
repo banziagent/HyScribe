@@ -204,3 +204,15 @@ fn a_more_link_on_the_excerpt_line_has_a_space_only_after_an_excerpt() {
         render(b"Some words")
     );
 }
+
+/// A footnote marker the content ends inside of is kept as it is.
+#[test]
+fn a_cut_off_footnote_marker_is_kept() {
+    use super::excerpt_remove_footnotes;
+    for content in [
+        &b"text<sup data-fn=\"a\" class=\"c\">"[..],
+        b"text<sup data-fn=\"a\" class=\"c\"><a href=\"#a\" id=\"b\">1</a>",
+    ] {
+        assert_eq!(excerpt_remove_footnotes(content), content);
+    }
+}

@@ -40,10 +40,7 @@ impl Renderer<'_> {
         if !tags.next_tag(None, None) {
             return html;
         }
-        let state_class = match tags.get_attribute(b"class") {
-            Some(Attribute::Value(classes)) => find_state_class(&classes),
-            _ => None,
-        };
+        let state_class = state_class_of(&mut tags);
         let custom_css_class = tags
             .class_list()
             .into_iter()
@@ -87,11 +84,7 @@ impl Renderer<'_> {
                 tags.add_class(class);
             }
             let Some(class) = &state_class else { continue };
-            let held = matches!(
-                tags.get_attribute(b"class"),
-                Some(Attribute::Value(classes)) if find_state_class(&classes).is_some()
-            );
-            if !held {
+            if state_class_of(&mut tags).is_none() {
                 tags.add_class(class);
             }
         }
@@ -119,14 +112,21 @@ fn array_replace(base: &Value, replacements: &Value) -> Value {
     Value::Array(merged)
 }
 
+/// The state class of the class attribute of the tag the processor is on.
+fn state_class_of(tags: &mut TagProcessor) -> Option<Vec<u8>> {
+    match tags.get_attribute(b"class") {
+        Some(Attribute::Value(classes)) => find_state_class(&classes),
+        _ => None,
+    }
+}
+
 /// The first `wp-states-` class of eight lower case hex digits, as the
 /// pattern `\bwp-states-[a-f0-9]{8}\b` finds it.
 fn find_state_class(classes: &[u8]) -> Option<Vec<u8>> {
     const PREFIX: &[u8] = b"wp-states-";
     let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
     let len = PREFIX.len() + 8;
-    (0..classes.len().saturating_sub(len - 1)).find_map(|start| {
-        let found = classes.get(start..start + len)?;
+    classes.windows(len).enumerate().find_map(|(start, found)| {
         let digits = found.strip_prefix(PREFIX)?;
         let boundary_before = start
             .checked_sub(1)

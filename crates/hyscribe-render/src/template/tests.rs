@@ -656,6 +656,9 @@ fn fit_text_marks_the_first_tag() {
     assert_eq!(valued.matches("data-wp-interactive").count(), 1);
     let empty = render(&theme, "<!-- wp:heading {\"fitText\":true} /-->");
     assert!(empty.is_empty());
+    // Output with no tag has nothing to mark.
+    let bare = render(&theme, "<!-- wp:heading {\"fitText\":true} -->Hi<!-- /wp:heading -->");
+    assert!(!bare.contains("has-fit-text"), "{bare}");
     let off = render(
         &theme,
         "<!-- wp:heading {\"fitText\":false} --><h2>Hi</h2><!-- /wp:heading -->",
@@ -677,4 +680,22 @@ fn a_comments_block_without_comments_skips_its_inner_blocks() {
     let mut renderer = Renderer::new(&theme, &DefaultInstall, &request);
     renderer.render(legacy);
     assert_eq!(renderer.unique_id, 0);
+}
+
+/// A block with a position the theme allows gets a container class counted
+/// with the page's unique IDs.
+#[test]
+fn a_position_gets_a_container_class() {
+    let user = br#"{"version":3,"isGlobalStylesUserThemeJSON":true,"settings":{"position":{"sticky":true}}}"#;
+    let theme = crate::theme::twentytwentyfive_with(user, &[]);
+    let request = Request::default();
+    let mut renderer = Renderer::new(&theme, &DefaultInstall, &request);
+    renderer.unique_id = 7;
+    let html = renderer.render(
+        b"<!-- wp:group {\"style\":{\"position\":{\"type\":\"sticky\",\"top\":\"0px\"}}} --><div class=\"wp-block-group\"></div><!-- /wp:group -->",
+    );
+    let html = String::from_utf8(html).unwrap();
+    assert!(html.contains("is-position-sticky"), "{html}");
+    assert!(html.contains("wp-container-8"), "{html}");
+    assert_eq!(renderer.unique_id, 8);
 }

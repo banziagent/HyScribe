@@ -114,6 +114,9 @@ impl PageSite for Fake {
     fn font_faces(&self, _: bool) -> Vec<u8> {
         Vec::new()
     }
+    fn installed_themes(&self) -> Vec<crate::appearance::InstalledTheme> {
+        Vec::new()
+    }
 }
 
 fn site() -> Fake {
@@ -465,4 +468,14 @@ fn meta_box_reordering_is_on_unless_disabled() {
         assert!(meta_box_reordering(&on));
         assert!(!render(&on, &page(&[], "", "")).contains("meta-box-reordering-disabled"));
     }
+}
+
+/// `wp_admin_notice()` lists each class once, even one given twice or one the
+/// notice has already.
+#[test]
+fn a_class_is_listed_once() {
+    assert_eq!(
+        admin_notice("m", "", "notice  updated updated", false),
+        "<div class=\"notice updated\">m</div>"
+    );
 }

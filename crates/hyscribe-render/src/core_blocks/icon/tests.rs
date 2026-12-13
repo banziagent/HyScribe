@@ -55,3 +55,11 @@ fn styles_merge_after_the_svg_own() {
     assert_eq!(merge_style(b"", b"color:red;"), b"color:red;");
     assert_eq!(merge_style(b" ;; ", b"color:red;"), b"color:red;");
 }
+
+/// An SVG with no `style` attribute has no style of its own to keep.
+#[test]
+fn an_svg_without_style_has_none_of_its_own() {
+    let mut tags = hyscribe_html::TagProcessor::new(&b"<svg></svg>"[..]);
+    tags.next_tag(Some(b"SVG"), None);
+    assert!(super::style_of(&mut tags).is_empty());
+}

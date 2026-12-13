@@ -53,7 +53,7 @@ mod attachment_page;
 mod canonical;
 mod comment_post;
 mod extensions;
-pub use extensions::uninstall;
+pub use extensions::{Cron, cron_extensions, uninstall};
 mod feed;
 mod files;
 mod front;
@@ -124,6 +124,17 @@ const URL_CONSTANTS: [(&str, &str); 2] = [("home", "WP_HOME"), ("siteurl", "WP_S
 /// on, as the `wp_enable_random_content_redirect` filter leaves them.
 pub(crate) fn random_enabled() -> bool {
     hyscribe_model::hooks::apply_filters("wp_enable_random_content_redirect", true, &[])
+}
+
+/// The random rules' `build`, run where a callback of an extension on one of
+/// their hooks may wait for the request's reads.
+fn built_where_callbacks_may_block(build: &dyn Fn() -> Arc<rewrite::Rewriter>) -> Arc<rewrite::Rewriter> {
+    let hooks = ["random_rewrite_rules", "wp_enable_random_content_redirect"];
+    if hooks.into_iter().any(hyscribe_model::hooks::has_action) {
+        tokio::task::block_in_place(build)
+    } else {
+        build()
+    }
 }
 
 /// What a request needs: the database and the options WordPress loads on
@@ -232,6 +243,24 @@ type ClassicStyled = (
 /// The address a connection comes from.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Peer(pub(crate) std::net::IpAddr);
+
+/// Keys and salts as `wp_salt()` reads the constants.
+fn constants_of<'a>(
+    salts: &'a [(&'static str, hyscribe_config::Secret)],
+) -> Vec<(&'static str, &'a [u8])> {
+    let salts = salts.iter();
+    salts
+        .map(|(name, secret)| (*name, secret.expose().as_bytes()))
+        .collect()
+}
+
+/// The configured `SECRET_KEY` of `salts` where `wp_salt()` takes it.
+pub fn secret_key(
+    salts: &[(&'static str, hyscribe_config::Secret)],
+) -> Option<hyscribe_config::Secret> {
+    let key = hyscribe_auth::secret_key(&constants_of(salts))?;
+    Some(hyscribe_config::Secret::new(String::from_utf8_lossy(key)))
+}
 
 /// An installation before [`Site::with_install`]: `.env`'s defaults.
 pub(crate) fn unconfigured() -> Arc<Install> {
@@ -618,16 +647,12 @@ impl Site {
 
     /// The configured keys and salts, as `wp_salt()` reads the constants.
     fn salt_constants(&self) -> Vec<(&str, &[u8])> {
-        let salts = self.salts.iter();
-        salts
-            .map(|(name, secret)| (*name, secret.expose().as_bytes()))
-            .collect()
+        constants_of(&self.salts)
     }
 
     /// The configured `SECRET_KEY` where `wp_salt()` takes it.
     fn secret_key(&self) -> Option<hyscribe_config::Secret> {
-        let key = hyscribe_auth::secret_key(&self.salt_constants())?;
-        Some(hyscribe_config::Secret::new(String::from_utf8_lossy(key)))
+        secret_key(&self.salts)
     }
 
     /// The permalink options.
@@ -667,12 +692,7 @@ impl Site {
         // The extensions' filters on the random rules run in the request's scope.
         let rewriter = match running {
             Some(running) => hyscribe_model::hooks::scoped(&extensions::dispatch(running), || {
-                let hooks = ["random_rewrite_rules", "wp_enable_random_content_redirect"];
-                if hooks.into_iter().any(hyscribe_model::hooks::has_action) {
-                    tokio::task::block_in_place(build)
-                } else {
-                    build()
-                }
+                built_where_callbacks_may_block(&build)
             }),
             None => build(),
         };
@@ -1035,11 +1055,15 @@ async fn current(
             if let Some(running) = &running {
                 running.theme.read_from(&site.0);
             }
-            let setup = running.is_some();
+            let setup = running.clone();
             let served = async move {
-                if setup {
-                    extensions::after_setup_theme();
-                }
+                let site = match setup {
+                    Some(running) => {
+                        extensions::after_setup_theme();
+                        switched(site, running).await
+                    }
+                    None => site,
+                };
                 page(site, method, uri, headers, query, peer, body).await
             };
             let response =
@@ -1052,6 +1076,31 @@ async fn current(
         }
         Err(err) => html(database_error(&site, &err)),
     }
+}
+
+/// The site once `check_theme_switched()` followed up a switch to an
+/// installed theme, with the menus and sidebars its setup registered.
+async fn switched(site: State<Arc<Site>>, running: extensions::Running) -> State<Arc<Site>> {
+    let (menus, sidebars) = running.theme.registered();
+    let sidebars: Vec<String> = sidebars
+        .iter()
+        .map(|sidebar| String::from_utf8_lossy(&sidebar.id).into_owned())
+        .collect();
+    let registered = hyscribe_write::themes::Registered {
+        menus: &menus,
+        sidebars: &sidebars,
+    };
+    let Some(fresh) = admin::saves::themes::set_up(&site.0, registered).await else {
+        return site;
+    };
+    let mut fresh = Site {
+        running: Some(running.clone()),
+        ..fresh
+    };
+    fresh.build_rewriter();
+    let fresh = State(Arc::new(fresh));
+    running.theme.read_from(&fresh.0);
+    fresh
 }
 
 /// The longest request line (method, URL and protocol with their spaces)

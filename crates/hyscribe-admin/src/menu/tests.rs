@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use hyscribe_testkit::unhex;
+use hyscribe_testkit::{unbuilt_links, unhex};
 
 use super::*;
 use crate::tests::Role;
@@ -166,7 +166,7 @@ fn the_admin_menu_is_php_s() {
         let (screen, caps) = screen(&user, f[1]);
         let allowed = caps.is_empty() || caps.iter().any(|cap| user.can(cap));
         let ours = admin_menu(&user, &screen, Look::Block).filter(|_| allowed);
-        let php = String::from_utf8(unhex(f[3])).unwrap();
+        let php = unbuilt_links(&String::from_utf8(unhex(f[3])).unwrap());
         match (f[2], ours) {
             ("403", None) => {}
             ("200", Some(ours)) if ours == hs_admin(&php) => {}
@@ -681,26 +681,13 @@ fn the_menu_image_follows_the_icon() {
 }
 
 #[test]
-fn add_theme_is_offered_to_those_who_may_install() {
-    let mut menu = Registry::default();
-    menu.appearance(&Role("administrator"), Look::Block);
-    let sub = menu.submenu.get("themes.php");
-    let names: Vec<_> = sub.iter().map(|s| s.title.as_str()).collect();
-    assert_eq!(names, ["Themes ", "Add Theme", "Editor", "Fonts"]);
-    assert_eq!(sub[1].class, "hide-if-no-js");
-}
-
-#[test]
-fn a_classic_theme_customizes_before_its_fonts() {
-    let mut menu = Registry::default();
-    menu.appearance(
-        &Role("administrator"),
-        Look::Classic("customize.php", false),
-    );
-    let sub = menu.submenu.get("themes.php");
-    let names: Vec<_> = sub.iter().map(|s| s.title.as_str()).collect();
-    assert_eq!(
-        names,
-        ["Themes ", "Add Theme", "Patterns", "Fonts", "Customize"]
-    );
+fn appearance_leaves_out_the_screens_answered_501() {
+    let titles = |look| {
+        let mut menu = Registry::default();
+        menu.appearance(&Role("administrator"), look);
+        let sub = menu.submenu.get("themes.php");
+        sub.iter().map(|s| s.title.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(Look::Block), ["Themes ", "Editor", "Fonts"]);
+    assert_eq!(titles(Look::Classic(false)), ["Themes ", "Fonts"]);
 }

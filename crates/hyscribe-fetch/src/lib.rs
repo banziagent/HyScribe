@@ -31,7 +31,7 @@ use rustls::pki_types::ServerName;
 use tokio::time::{Instant, timeout_at};
 use tokio_rustls::TlsConnector;
 
-use address::is_public;
+pub use address::is_public;
 pub use net::{Boxed, Net, System, host_certificates, host_roots};
 pub use rustls::RootCertStore;
 pub use url::{Target, make_absolute_url, validate_url};
@@ -523,7 +523,10 @@ async fn save(
         return Err(Saving::Download(Download::Status(status)));
     }
     // A failed write is reported once the body is read, as the size is.
-    let mut file = OpenOptions::new().write(true).create_new(true).open(to);
+    let mut options = OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.write(true).create_new(true).open(to);
     let mut hash = digest::Context::new(&digest::SHA256);
     let mut body = response.into_body();
     let mut read = 0;

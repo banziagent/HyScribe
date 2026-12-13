@@ -77,3 +77,31 @@ fn markup_in_custom_css_is_refused() {
     assert!(!has_tag(b"<"));
     assert!(!has_tag(b"</ "));
 }
+
+/// A rule that leaves nothing after nesting adds nothing beside the others.
+#[test]
+fn an_entry_without_rules_is_left_out() {
+    let entry = |css| Entry {
+        css,
+        pseudo: None,
+        media_query: None,
+    };
+    let processed = process(&[entry(b"&"), entry(b"color: red"), entry(b"0")], ".x");
+    assert_eq!(processed, ":root :where(.x){color: red}");
+}
+
+/// Two blocks with the same custom CSS add its stylesheet once.
+#[test]
+fn the_same_custom_css_is_added_once() {
+    use crate::fixture::DefaultInstall;
+    use crate::site::Request;
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let site = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let block = r#"<!-- wp:paragraph {"style":{"css":"color: red"}} --><p>a</p><!-- /wp:paragraph -->"#;
+    let mut renderer = Renderer::new(&theme, &site, &request);
+    renderer.render(format!("{block}{block}").as_bytes());
+    assert_eq!(renderer.assets.custom_css.len(), 1);
+}

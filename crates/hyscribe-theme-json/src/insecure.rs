@@ -149,7 +149,8 @@ impl Remover<'_> {
     }
 
     /// The viewport states of a node or variation, re-added from `input`
-    /// into `output`, with the pseudo-classes of `block`.
+    /// into `output`, with the pseudo-classes of `block`; the schema keeps no
+    /// inner blocks in a state.
     fn states(&self, input: &Value, output: &mut Value, block: Option<&str>) {
         for state in &self.states {
             if !php::isset(php::get(input, &[state])) {
@@ -160,10 +161,6 @@ impl Remover<'_> {
             if php::isset(php::get(&state_input, &["elements"])) {
                 let elements = self.elements(&at(&state_input, &["elements"]));
                 php::set(&mut state_output, &["elements"], elements);
-            }
-            if php::isset(php::get(&state_input, &["blocks"])) {
-                let blocks = self.inner_blocks(&at(&state_input, &["blocks"]));
-                php::set(&mut state_output, &["blocks"], blocks);
             }
             let pseudo = block.map_or(&[][..], |block| lookup(&BLOCK_PSEUDO, block));
             self.pseudo(&state_input, &mut state_output, pseudo);
