@@ -1810,6 +1810,16 @@ fn comments_are_created_as_php_creates_them() {
     let named =
         format!(r#"{{"post":1,"content":"x","author_name":"{long}","author_email":"a@b.test"}}"#);
     refused(&named, 400, "comment_author_column_length");
+    // A date and an agent given are kept, and empty ones are not.
+    let dated =
+        r#"{"post":1,"content":"x","date":"2026-11-01T10:00:00","author_user_agent":"Bot/1"}"#;
+    let blank = r#"{"post":1,"content":"x","date":"","author_user_agent":""}"#;
+    let saved = |body: &str| match create(admin, body).0 {
+        Some(Write::Comment(save)) => (save.date.is_some(), save.agent),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(saved(dated), (true, Some(b"Bot/1".to_vec())));
+    assert_eq!(saved(blank), (false, None));
     let note = r#"{"type":"note","post":1,"content":"x"}"#;
     let (plan, status, text) = create(admin, note);
     assert!(plan.is_some() && status == 201, "{text}");
