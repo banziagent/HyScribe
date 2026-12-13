@@ -110,16 +110,16 @@ For your own plugin, `cargo build --release --target wasm32-wasip2` on a crate w
 
 ## What it can do
 
-[v0.2.5](https://github.com/hyscaler/HyScribe/releases/tag/v0.2.5) (2026-12-10) is the current release; it follows v0.2.4 (2026-12-08), v0.2.3 (2026-12-05), v0.2.2 (2026-12-04), v0.2.1 (2026-12-03), v0.2.0 (2026-12-02) and v0.1.0 (2026-11-26, the first). v0.2.0 added archives for macOS and Windows, a container image, the extension SDK with sandboxed grants and CPU time limits, database access for extensions with their own tables, and uploads up to `UPLOAD_MAX_SIZE`. v0.2.1 supports MySQL 8.4 as MariaDB's equal, with TLS to the database, and shows the toolbar to a logged in user on block themes. v0.2.2 is a security release: it serves and is checked against WordPress 7.1.5, with the security fixes of WordPress 7.1.4 and 7.1.5 ported, and a site installed with 7.1.3 keeps working unchanged. v0.2.3 is the speed release: an object cache of database reads in memory (`OBJECT_CACHE`, ADR 0026), a page cache of visitors' pages on disk (`PAGE_CACHE`, ADR 0027), mimalloc as the allocator of the Linux musl builds in its secure mode (ADR 0028), fewer and better indexed database queries per page, less CPU per request on the slow routes, static files served before the site loads, and a fix for the scripts hs-admin prints. It also moves the extension host to wasmtime 50.0.4 for its security fixes. Both caches are on by default in primary mode and off in shadow mode, where PHP WordPress writes; `OBJECT_CACHE_SIZE`, `OBJECT_CACHE_TTL`, `PAGE_CACHE_TTL` and `PAGE_CACHE_MAX_SIZE` bound them, `OBJECT_CACHE=off` and `PAGE_CACHE=off` turn them off, and `hyscribe cache flush` empties them after a write made to the database by other means ([docs/operators/configuration.md](docs/operators/configuration.md)). On the default WordPress install it drops in against the same database, serves it, writes to it through hs-admin and the REST API with the same checks as PHP, and hands it back to PHP WordPress with no check failing. v0.2.4 is the plugin API release: HyScribe SDK 0.8, save actions and content reads for extensions, a database account per extension, the toolbar and the comment form's hooks on classic themes' pages, the Site Health Ajax checks, the themes list over REST, and more MP4 and QuickTime uploads. It also updates serde_json for two security advisories published since v0.2.3. v0.2.5 opens the hosted registry at `https://registry.hyscribe.org/` to installs by name, signs its key list with one compiled-in root key, lets administrators install plugins from hs-admin's Add Plugins behind `EXTENSION_BROWSER_INSTALL`, and fixes the footer's compression test, Site Health's empty tab, `generate-password`, a draft's comments and the Users list's links to author archives. The acceptance runs are recorded in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+[v0.2.6](https://github.com/hyscaler/HyScribe/releases/tag/v0.2.6) (2026-12-XX) is the current release; it follows v0.2.5 (2026-12-10), v0.2.4 (2026-12-08), v0.2.3 (2026-12-05), v0.2.2 (2026-12-04), v0.2.1 (2026-12-03), v0.2.0 (2026-12-02) and v0.1.0 (2026-11-26, the first). v0.2.0 added archives for macOS and Windows, a container image, the extension SDK with sandboxed grants and CPU time limits, database access for extensions with their own tables, and uploads up to `UPLOAD_MAX_SIZE`. v0.2.1 supports MySQL 8.4 as MariaDB's equal, with TLS to the database, and shows the toolbar to a logged in user on block themes. v0.2.2 is a security release: it serves and is checked against WordPress 7.1.5, with the security fixes of WordPress 7.1.4 and 7.1.5 ported, and a site installed with 7.1.3 keeps working unchanged. v0.2.3 is the speed release: an object cache of database reads in memory (`OBJECT_CACHE`, ADR 0026), a page cache of visitors' pages on disk (`PAGE_CACHE`, ADR 0027), mimalloc as the allocator of the Linux musl builds in its secure mode (ADR 0028), fewer and better indexed database queries per page, less CPU per request on the slow routes, static files served before the site loads, and a fix for the scripts hs-admin prints. It also moves the extension host to wasmtime 50.0.4 for its security fixes. Both caches are on by default in primary mode and off in shadow mode, where PHP WordPress writes; `OBJECT_CACHE_SIZE`, `OBJECT_CACHE_TTL`, `PAGE_CACHE_TTL` and `PAGE_CACHE_MAX_SIZE` bound them, `OBJECT_CACHE=off` and `PAGE_CACHE=off` turn them off, and `hyscribe cache flush` empties them after a write made to the database by other means ([docs/operators/configuration.md](docs/operators/configuration.md)). On the default WordPress install it drops in against the same database, serves it, writes to it through hs-admin and the REST API with the same checks as PHP, and hands it back to PHP WordPress with no check failing. v0.2.4 is the plugin API release: HyScribe SDK 0.8, save actions and content reads for extensions, a database account per extension, the toolbar and the comment form's hooks on classic themes' pages, the Site Health Ajax checks, the themes list over REST, and more MP4 and QuickTime uploads. It also updates serde_json for two security advisories published since v0.2.3. v0.2.5 opens the hosted registry at `https://registry.hyscribe.org/` to installs by name, signs its key list with one compiled-in root key, lets administrators install plugins from hs-admin's Add Plugins behind `EXTENSION_BROWSER_INSTALL`, and fixes the footer's compression test, Site Health's empty tab, `generate-password`, a draft's comments and the Users list's links to author archives. v0.2.6 is the WordPress 7.2 release: it serves and is checked against WordPress 7.2, with its default theme Ipsum, its admin screens (Fonts, Connectors, About), its sitemaps, feeds and getID3, and stays compatible back to WordPress 7.0, so a site upgraded from 7.0 or 7.1 keeps working. The Themes screen lists installed classic themes and gives the refusals, notices and links PHP gives, extensions can schedule and run cron events and read options in `init`, every file and folder an installation writes gets an explicit private mode, and WordPress 7.2's kses, cover block and oEmbed handling, upload folders and lock files are hardened. The acceptance runs are recorded in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 Legend: ✅ working today, ❌ not supported.
 
 | Area | Status | What you get |
 | --- | --- | --- |
-| Drop in on an existing site | ✅ | One binary and a setup wizard serve a WordPress 7.0 or 7.1 site from its database and `wp-content`, with no schema change |
+| Drop in on an existing site | ✅ | One binary and a setup wizard serve a WordPress 7.0, 7.1 or 7.2 site from its database and `wp-content`, with no schema change |
 | Pages match PHP WordPress | ✅ | On the default install, pages match PHP WordPress byte for byte |
 | Switch back to PHP WordPress | ✅ | The database stays readable by PHP WordPress; checked by its own test suite |
-| Block themes | ✅ | Twenty Twenty-Two to Twenty-Five are built in and switch from Appearance; a site on another theme is served with Twenty Twenty-Five |
+| Block themes | ✅ | Ipsum and Twenty Twenty-Two to Twenty-Five are built in and switch from Appearance; a site on another theme is served with Ipsum |
 | Blocks and formatting | ✅ | Core blocks, global styles and WordPress's text formatting, checked against PHP |
 | hs-admin (`/hs-admin/`) | ✅ | The default install's screens: posts, pages, media, comments, categories and tags, users, settings |
 | Block editor and site editor | ✅ | Writing and editing posts and pages; templates, template parts, patterns and global styles |
@@ -134,7 +134,7 @@ Legend: ✅ working today, ❌ not supported.
 
 ## Quickstart
 
-Linux (x86_64 or arm64), macOS 11 and later (Apple Silicon or Intel) and Windows 10 and later (x86_64). You need an existing WordPress 7.0 or 7.1 site's database (MariaDB or MySQL) and its `wp-content` folder; try it on a copy.
+Linux (x86_64 or arm64), macOS 11 and later (Apple Silicon or Intel) and Windows 10 and later (x86_64). You need an existing WordPress 7.0, 7.1 or 7.2 site's database (MariaDB or MySQL) and its `wp-content` folder; try it on a copy.
 
 ```bash
 # Linux: linux-amd64 or linux-arm64. macOS: darwin-arm64 (Apple Silicon) or darwin-amd64 (Intel)
@@ -165,7 +165,7 @@ The operator documentation, also shipped in the archive as `hyscribe/docs/`, cov
 
 ## Coming from WordPress
 
-- **Your themes:** the block themes Twenty Twenty-Two to Twenty Twenty-Five are built in. A site on another theme is served with Twenty Twenty-Five, and classic themes are served only in part.
+- **Your themes:** the block themes Ipsum and Twenty Twenty-Two to Twenty Twenty-Five are built in. A site on another theme is served with Ipsum, and classic themes are served only in part.
 - **Your plugins:** PHP plugins do not run, because there is no PHP. A plugin needs a port to the extension runtime. [Eleven popular plugins are ported in part](https://github.com/hyscaler/HyScribe-Extensions/releases/tag/v0.2.4), as signed packages.
 - **Need a custom theme or plugin ported?** Write to [contact@hyscribe.com](mailto:contact@hyscribe.com).
 - **Changed your mind?** Stop HyScribe and start PHP WordPress on the same database. [Switching a site over and back](docs/operators/switching.md) has the steps.
@@ -223,7 +223,7 @@ Not as they are. WordPress's PHP plugins never run on HyScribe. Plugins are port
 <summary><b>Which WordPress versions and themes?</b></summary>
 <br>
 
-Sites on WordPress 7.0 or 7.1. The block themes Twenty Twenty-Two to Twenty Twenty-Five are built in; classic themes are served only in part.
+Sites on WordPress 7.0, 7.1 or 7.2. The block themes Ipsum and Twenty Twenty-Two to Twenty Twenty-Five are built in; classic themes are served only in part.
 
 </details>
 
@@ -251,14 +251,14 @@ Rust throughout: one static binary serves the site, hs-admin and the REST API ov
 ## Build from source
 
 ```
-reference/default-install/db.sh up        # MariaDB with a fresh WordPress 7.1 install
+reference/default-install/db.sh up        # MariaDB with a fresh WordPress 7.2 install
 cargo build --release -p hyscribe
 mkdir -p try && cp target/release/hyscribe try/
 printf 'DB_HOST=127.0.0.1\nDB_PORT=33061\nDB_NAME=wordpress\nDB_USER=wordpress\nDB_PASSWORD=reference-only\nWP_HOME=http://127.0.0.1:8080\n' > try/.env
 chmod 600 try/.env && try/hyscribe service start   # then open http://127.0.0.1:8080/
 ```
 
-The build downloads the pinned WordPress release from wordpress.org with `curl` and unpacks its `wp-includes` with `tar`, after checking its SHA-256, so the build host needs both and network access. For an offline build, point `HYSCRIBE_WORDPRESS_TARBALL` at a copy of `wordpress-7.1.5.tar.gz`.
+The build downloads the pinned WordPress release from wordpress.org with `curl` and unpacks its `wp-includes` with `tar`, after checking its SHA-256, so the build host needs both and network access. For an offline build, point `HYSCRIBE_WORDPRESS_TARBALL` at a copy of `wordpress-7.2.tar.gz`.
 
 ## Development
 
