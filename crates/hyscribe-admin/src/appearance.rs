@@ -13,7 +13,7 @@ use hyscribe_render::theme;
 
 use crate::admin_bar::BarSite;
 use crate::list_table::fill;
-use crate::menu::Screen;
+use crate::menu::{Screen, link};
 use crate::page::{HelpTab, Page, Request, admin_page, json, text};
 use crate::plugins::Plugin;
 use crate::posts::{Answer, PostsSite};
@@ -430,6 +430,16 @@ pub fn themes(site: &dyn PostsSite, request: &Request, asked: Notice) -> Answer 
             ("admin_path", json(&Value::String(admin_path))),
         ],
     );
+    // The Appearance submenu's items but the theme's own screens: Fonts. A
+    // classic theme's Patterns answer 501, so they have no button.
+    let actions = if options {
+        format!(
+            "<a class='button button-compact' href='{}'>Fonts</a>",
+            link("font-library.php")
+        )
+    } else {
+        String::new()
+    };
     let cron = site.option("cron").unwrap_or_default();
     let content = fill(
         THEMES,
@@ -447,6 +457,7 @@ pub fn themes(site: &dyn PostsSite, request: &Request, asked: Notice) -> Answer 
                     format!("\n{}", blocks.join("\n"))
                 },
             ),
+            ("actions", actions),
             ("auto_update", auto_update_message(&cron, site.clock().1)),
         ],
     ) + NOTICES
