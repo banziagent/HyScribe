@@ -131,12 +131,13 @@ impl RandomBase {
         let mut names = parts.clone();
         names.sort();
         names.dedup();
-        let pages = site.db.named_pages(&names).await?;
-        let posts = if self.share {
-            site.db.named_posts(&names).await?
-        } else {
-            Vec::new()
-        };
+        let (pages, posts) = tokio::try_join!(site.db.named_pages(&names), async {
+            if self.share {
+                site.db.named_posts(&names).await
+            } else {
+                Ok(Vec::new())
+            }
+        })?;
         Ok(hyscribe_render::rewrite_rules::taken(
             page_by_path(&parts, &pages),
             page_by_path_of(&parts, &posts, "post"),
@@ -638,5 +639,65 @@ mod tests {
         });
         assert!(!under.iter().any(|(r, _)| r == "robots\\.txt$"));
         assert_eq!(under.len(), 89);
+    }
+
+    /// A dispatcher with a callback on `random_rewrite_rules`.
+    struct Callback;
+
+    impl hyscribe_model::hooks::Dispatch for Callback {
+        fn attached(&self, hook: &str) -> bool {
+            hook == "random_rewrite_rules"
+        }
+        fn filter(&self, _hook: &str, value: Value, _args: &[Value]) -> Value {
+            value
+        }
+        fn action(&self, _hook: &str, _args: &[Value]) {}
+    }
+
+    /// The rules vary with the post types that are randomable, and are not
+    /// kept where a callback may answer anything.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn compiled_rules_follow_random_types_and_callbacks() {
+        let compiled = Compiled::default();
+        let types = [("book".to_string(), "books".to_string())];
+        let plain = Settings {
+            structure: "/%postname%/",
+            ..Settings::default()
+        };
+        let typed = Settings {
+            random_types: &types,
+            ..plain
+        };
+        let first = compiled.rewriter(&typed);
+        assert!(Arc::ptr_eq(&first, &compiled.rewriter(&typed)));
+        assert!(!Arc::ptr_eq(&first, &compiled.rewriter(&plain)));
+        let dispatch: Arc<dyn hyscribe_model::hooks::Dispatch> = Arc::new(Callback);
+        hyscribe_model::hooks::scoped(&dispatch, || {
+            let one = compiled.rewriter(&typed);
+            assert!(!Arc::ptr_eq(&one, &compiled.rewriter(&typed)));
+            // A callback on one of the hooks runs the build where it may wait.
+            let built = crate::built_where_callbacks_may_block(&|| compiled.rewriter(&plain));
+            assert!(!Arc::ptr_eq(&built, &compiled.rewriter(&plain)));
+            assert_eq!(
+                dispatch.filter("random_rewrite_rules", Value::Bool(true), &[]),
+                Value::Bool(true)
+            );
+            dispatch.action("random_rewrite_rules", &[]);
+        });
+        let kept = crate::built_where_callbacks_may_block(&|| compiled.rewriter(&plain));
+        assert!(Arc::ptr_eq(&kept, &compiled.rewriter(&plain)));
+    }
+
+    /// A rule whose regex the matcher cannot read is left out.
+    #[test]
+    fn an_unreadable_rule_is_left_out() {
+        let rewriter = compile(
+            vec![
+                ("(".into(), "index.php?a=1".into()),
+                ("ok/?$".into(), "index.php?b=1".into()),
+            ],
+            false,
+        );
+        assert_eq!(rewriter.rules.len(), 1);
     }
 }

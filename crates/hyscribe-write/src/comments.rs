@@ -449,14 +449,16 @@ async fn trash(steps: &mut Steps<'_, '_, DbError>, context: Context<'_>, id: u64
     // The replies are approved or held, so each goes to the trash.
     let children = step!(steps, child_note_ids(id));
     delete_meta(steps, id, TRASH_CHILDREN).await;
-    if !children.is_empty() {
+    let list = (!children.is_empty()).then(|| {
         let list = (0..).zip(&children).map(|(n, child)| {
             (
                 Key::Int(n),
                 Value::Int(i64::try_from(*child).unwrap_or(i64::MAX)),
             )
         });
-        let list = Value::Array(list.collect());
+        Value::Array(list.collect())
+    });
+    for list in list.into_iter() {
         let add = async |w: &mut Write<'_>| {
             add_metadata(w, Meta::Comment, id, TRASH_CHILDREN, &list, false).await
         };

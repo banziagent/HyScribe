@@ -469,3 +469,13 @@ fn meta_box_reordering_is_on_unless_disabled() {
         assert!(!render(&on, &page(&[], "", "")).contains("meta-box-reordering-disabled"));
     }
 }
+
+/// `wp_admin_notice()` lists each class once, even one given twice or one the
+/// notice has already.
+#[test]
+fn a_class_is_listed_once() {
+    assert_eq!(
+        admin_notice("m", "", "notice  updated updated", false),
+        "<div class=\"notice updated\">m</div>"
+    );
+}

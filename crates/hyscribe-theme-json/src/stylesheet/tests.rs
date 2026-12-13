@@ -209,3 +209,58 @@ fn matches_wp_theme_json() {
         })
     });
 }
+
+fn plain_tree(data: &Value) -> Tree<'_> {
+    Tree {
+        data,
+        blocks: blocks(),
+        global: resolved().settings(),
+    }
+}
+
+/// A `ref` that is no string is not followed, and the value stands.
+#[test]
+fn a_reference_that_is_no_string_is_kept_as_it_is() {
+    let styles = json(r#"{"color": {"text": {"ref": 5}}}"#);
+    let data = Value::Null;
+    let value = plain_tree(&data).property_value(&styles, &["color", "text"], true);
+    assert_eq!(value, json(r#"{"ref": 5}"#));
+}
+
+/// A state's base layers are those found with its state key dropped: none
+/// where the base has not the node.
+#[test]
+fn a_state_base_layer_is_the_node_without_the_state_key() {
+    let path: Vec<String> = ["styles", "@mobile", "blocks", "core/button"]
+        .map(String::from)
+        .into();
+    let without = json(r#"{"styles": {"@mobile": {"blocks": {"core/button": {"color": {"text": "red"}}}}}}"#);
+    assert!(plain_tree(&without).state_base_styles(&path).is_empty());
+    let with = json(r#"{"styles": {"blocks": {"core/button": {"color": {"text": "blue"}}}, "@mobile": {"blocks": {"core/button": {}}}}}"#);
+    assert_eq!(
+        plain_tree(&with).state_base_styles(&path),
+        [json(r#"{"color": {"text": "blue"}}"#)]
+    );
+}
+
+/// A box `background-clip` only resets the text fill, to cancel a clip that
+/// is inherited.
+#[test]
+fn a_box_background_clip_resets_the_text_fill() {
+    let data = Value::Null;
+    for clip in ["border-box", "padding-box", "content-box"] {
+        let styles = json(&format!(r#"{{"background": {{"backgroundClip": "{clip}"}}}}"#));
+        let names: Vec<(String, String)> = plain_tree(&data)
+            .compute(&styles, None, false)
+            .into_iter()
+            .map(|d| (d.name, php_string(&d.value)))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("background-clip".to_string(), clip.to_string()),
+                ("-webkit-text-fill-color".to_string(), "currentColor".to_string())
+            ]
+        );
+    }
+}

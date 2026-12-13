@@ -472,20 +472,15 @@ impl Renderer<'_> {
             }
             html = tags.get_updated_html().to_vec();
         }
-        let mut tags = TagProcessor::new(&html);
-        while tags.next_tag(Some(b"IMG"), None) {
-            tags.set_attribute(b"fetchpriority", b"low");
-        }
-        tags.get_updated_html().to_vec()
+        low_priority_images(&html)
     }
 
     /// `get_overlay_blocks_from_template_part()`: the blocks of the
     /// template part `theme//slug` (or a slug of the active theme), those of
     /// a navigation block turned into plain lists.
     fn overlay_blocks(&self, id: &Value) -> Vec<Block> {
-        let Value::String(id) = id else {
-            return Vec::new();
-        };
+        // Only a string names a template part, and the others' text names none.
+        let id = id.to_php_string();
         if id.is_empty() || id == b"0" {
             return Vec::new();
         }
@@ -1470,6 +1465,15 @@ pub(crate) fn post_ancestors(site: &dyn Site, post: &Post) -> Vec<u64> {
         parent = site.post(parent).map_or(0, |post| post.parent);
     }
     ancestors
+}
+
+/// `html` with `fetchpriority="low"` on each of its images.
+fn low_priority_images(html: &[u8]) -> Vec<u8> {
+    let mut tags = TagProcessor::new(html);
+    while tags.next_tag(Some(b"IMG"), None) {
+        tags.set_attribute(b"fetchpriority", b"low");
+    }
+    tags.get_updated_html().to_vec()
 }
 
 /// `block_core_navigation_overlay_html_has_close_block()`.

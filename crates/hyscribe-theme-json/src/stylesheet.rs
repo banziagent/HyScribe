@@ -1099,7 +1099,7 @@ impl Tree<'_> {
             if !state_keys.contains(key) {
                 continue;
             }
-            if let Some(slot) = base_path.get_mut(index) {
+            for slot in base_path.get_mut(index).into_iter() {
                 *slot = None;
             }
             let kept: Vec<&str> = base_path.iter().flatten().map(|k| k.as_str()).collect();

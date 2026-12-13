@@ -87,13 +87,10 @@ fn map(entries: Vec<(&str, Value)>) -> Vec<(Key, Value)> {
 }
 
 /// `block_core_image_get_lightbox_settings()`: the block's own `lightbox`
-/// attribute, else the global settings for the image block, else the
-/// top level ones.
+/// attribute, else the global settings for the image block.
 fn settings(theme: &crate::theme::Theme, parsed: &[(Key, Value)]) -> Option<Value> {
     let own = lookup(parsed, "lightbox").filter(|value| isset(Some(value)));
-    let global = &theme.global;
-    own.or_else(|| global.setting(&["blocks", "core/image", "lightbox"]))
-        .or_else(|| global.setting(&["lightbox"]))
+    own.or_else(|| theme.global.setting(&["blocks", "core/image", "lightbox"]))
         .cloned()
 }
 
@@ -266,10 +263,10 @@ impl Renderer<'_> {
         }
         let body = tags.get_updated_html().to_vec();
         let mut button = TagProcessor::new(&body);
-        if button.next_tag(Some(b"img"), None) {
-            let end = button.parsed_up_to();
-            button.replace_range(end, end, BUTTON.as_bytes());
-        }
+        // The image is in the body: the first search found it.
+        button.next_tag(Some(b"img"), None);
+        let end = button.parsed_up_to();
+        button.replace_range(end, end, BUTTON.as_bytes());
         let body = button.get_updated_html().to_vec();
         let (theme, themed) = (self.context.theme, !self.without_theme_json);
         self.assets.add_overlay(|| overlay(theme, themed));

@@ -353,6 +353,15 @@ fn a_draft_s_page() {
     assert!(added.contains("<title>Add Post &lsaquo;"));
     assert!(html.contains("preview=true"));
     assert!(!html.contains("_wp_original_http_referer"));
+    // A cross-origin isolated page gets the upload pipeline's settings.
+    assert!(!html.contains("media-upload-pipeline-js-before"));
+    let isolated = Browser {
+        isolated: true,
+        ..CHROME
+    };
+    let request = crate::tests::request(&canonical, &uri, &isolated);
+    let html = page::editor_page(&site, &editing, &Value::Null, &request).unwrap();
+    assert!(html.contains("media-upload-pipeline-js-before"));
     let paths = page::preload_paths(&draft, 6, true, "twentytwentyfive");
     assert_eq!(paths.len(), 26);
     // 7.2 no longer preloads the author's user.

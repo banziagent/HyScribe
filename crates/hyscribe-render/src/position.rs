@@ -70,7 +70,7 @@ pub(crate) fn render(
     attributes: &Value,
     block_type: &BlockType,
     global: &GlobalStyles,
-    class: impl FnOnce() -> String,
+    class: &mut dyn FnMut() -> String,
 ) -> (Vec<u8>, Vec<Rule>) {
     let style = match attributes.get_str("style") {
         Some(style @ Value::Array(_)) if has_support(block_type, &["position"]) => style,

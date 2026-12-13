@@ -1821,18 +1821,16 @@ fn screen(
         }
         "/hs-admin/privacy" => Answer::from_page(about(admin, Tab::Privacy, &request)),
         "/hs-admin/contribute" => Answer::from_page(about(admin, Tab::Contribute, &request)),
-        "/hs-admin/font-library" => boot_with(
-            admin,
-            Boot::FontLibrary,
-            &request,
-            &rest_preloads(admin, &request),
-        )?,
-        "/hs-admin/options-connectors" => boot_with(
-            admin,
-            Boot::Connectors,
-            &request,
-            &rest_preloads(admin, &request),
-        )?,
+        // Neither is isolated, and one whose preloads are not ported is not served.
+        "/hs-admin/font-library" | "/hs-admin/options-connectors" => {
+            let boot = if path == "/hs-admin/font-library" {
+                Boot::FontLibrary
+            } else {
+                Boot::Connectors
+            };
+            let preloads = rest_preloads(admin, &request);
+            return boot_with(admin, boot, &request, &preloads).map(|answer| served(admin, answer));
+        }
         "/hs-admin/tools" => Answer::from_page(tools::tools(admin, &request)),
         // Their actions are not ported.
         "/hs-admin/export-personal-data" | "/hs-admin/erase-personal-data" => {
@@ -2359,11 +2357,8 @@ fn answer(site: &Site, asking: &Asking, now: i64, handle: Handle) -> Response {
     }
     if upgrade::is(uri.path()) {
         let get = parse_str(uri.query().unwrap_or_default().as_bytes());
-        let answer = upgrade::screen(site, &reads, asking, entries(Some(&get)));
-        return match reads.reads.finish() {
-            Ok(()) => answer,
-            Err(err) => crate::html(crate::database_error(site, &err)),
-        };
+        // Its page reads nothing from the database, so there is no read to finish.
+        return upgrade::screen(site, &reads, asking, entries(Some(&get)));
     }
     if uri.path() != "/hs-admin/admin-ajax"
         && let Some(upgrading) = upgrade::gate(site, asking)

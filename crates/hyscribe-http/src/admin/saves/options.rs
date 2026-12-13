@@ -530,12 +530,17 @@ pub(super) fn dismiss<'a>(
 /// A base or structure as `options-permalink.php` takes it from the slashed
 /// `$_POST`: without `#`, from a single `/`, unless empty.
 fn permalink_field(value: &Value) -> Result<Value, Error> {
-    let Some(given) = value.as_bytes() else {
-        return Err(Error::Unported("an array as a permalink setting"));
-    };
+    value
+        .as_bytes()
+        .map(permalink_text)
+        .ok_or(Error::Unported("an array as a permalink setting"))
+}
+
+/// A permalink setting's text, slashed and cleaned as `permalink_structure`'s.
+fn permalink_text(given: &[u8]) -> Value {
     let given = addslashes(given);
     if Value::String(given.clone()).is_empty() {
-        return Ok(Value::String(given));
+        return Value::String(given);
     }
     let mut out = vec![b'/'];
     for b in given.into_iter().filter(|&b| b != b'#') {
@@ -543,7 +548,7 @@ fn permalink_field(value: &Value) -> Result<Value, Error> {
             out.push(b);
         }
     }
-    Ok(Value::String(out))
+    Value::String(out)
 }
 
 /// The Permalinks screen's save of its structure and bases, sent back with
@@ -579,9 +584,9 @@ pub(super) fn permalinks<'a>(
             }
         }
         // The random base, when random content redirects are on and it is text.
-        let random = field("wp_random_base").filter(|value| value.as_bytes().is_some());
+        let random = field("wp_random_base").and_then(Value::as_bytes);
         if let Some(value) = random.filter(|_| crate::random_enabled()) {
-            changes.push(("wp_random_base", permalink_field(value)?));
+            changes.push(("wp_random_base", permalink_text(value)));
         }
         for (option, value) in changes {
             if get_option(write, option).await? != value {

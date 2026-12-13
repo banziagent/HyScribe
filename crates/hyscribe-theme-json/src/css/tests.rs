@@ -43,3 +43,14 @@ fn rulesets() {
     assert_eq!(ruleset("a", &declarations), "a{color: red;z-index: 2;}");
     assert_eq!(ruleset("a", &declarations[2..]), "a{}");
 }
+
+/// A custom CSS value that is no string outputs nothing.
+#[test]
+fn custom_css_that_is_no_string_is_nothing() {
+    assert_eq!(nest_custom_value(&Value::Int(3), ".x"), "");
+    assert_eq!(nest_custom_value(&Value::Null, ".x"), "");
+    assert_eq!(
+        nest_custom_value(&Value::String(b"color: red".to_vec()), ".x"),
+        ":root :where(.x){color: red}"
+    );
+}
