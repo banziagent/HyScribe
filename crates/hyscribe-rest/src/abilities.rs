@@ -17,7 +17,7 @@ use crate::fields::{
 };
 use crate::request::{Arg, Params, Sanitize, arg, typed};
 use crate::response::{Response, RestError, list, pages_linked};
-use crate::schema::{Checked, Refusal, sanitize_value_from_schema, validate_value_from_schema};
+use crate::schema::{Refusal, sanitize_value_from_schema, validate_value_from_schema};
 use crate::types::context_arg;
 use crate::{Context, Endpoint};
 
@@ -474,17 +474,12 @@ fn prepare_input(ability: &Value, input: Value) -> Result<Value, RestError> {
     if input == Value::Null {
         return Ok(input);
     }
+    let valid = |sanitized: Value| {
+        validate_value_from_schema(&sanitized, &schema, "input").map(|()| sanitized)
+    };
     sanitize_value_from_schema(&input, &schema, "input")
-        .and_then(|sanitized| revalidated(sanitized, &input, &schema))
+        .and_then(valid)
         .map_err(reason)
-}
-
-/// The sanitized input, validated again where sanitizing changed it.
-fn revalidated(sanitized: Value, input: &Value, schema: &Value) -> Checked<Value> {
-    if sanitized == *input {
-        return Ok(sanitized);
-    }
-    validate_value_from_schema(&sanitized, schema, "input").map(|()| sanitized)
 }
 
 /// The `input` the request gives: the query's for a GET or DELETE, else the
