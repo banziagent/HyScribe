@@ -43,7 +43,7 @@ cleanup() {
 trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 # Through tar: `docker cp` fails on a rootless daemon beside read-only mounts.
-tar -C "$ROOT/reference/appearance/classic" -cf - . | "$DOCKER" exec -i "$NAME" tar -C /var/www/html/wp-content/themes -xf -
+tar -C "$ROOT/reference/appearance/classic" -cf - . | "$DOCKER" exec -i "$NAME" tar -C /var/www/html/wp-content/themes --no-same-owner --no-overwrite-dir -xf -
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/appearance/variants.php"
 actions="log-out heartbeat-nonce wp_rest updates switch-theme_twentytwentyfive switch-theme_twentytwentyfour switch-theme_twentytwentythree switch-theme_twentytwentytwo switch-theme_hyscribe-fixture-child switch-theme_ipsum switch-theme_hyscribe-classic-fixture switch-theme_hyscribe-classic-fixture-child personal-data-request bulk-privacy_requests bulk-plugins screen-options-nonce health-check-site-status health-check-site-status-result welcome-panel-nonce replyto-comment add-post closedpostboxes meta-box-order internal-linking community_events approve-comment_1 delete-comment_1"
