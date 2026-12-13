@@ -76,10 +76,9 @@ impl Renderer<'_> {
         let mut tags = TagProcessor::new(&numbers);
         let mut index = 0;
         while tags.next_tag(None, Some(b"page-numbers")) {
-            if tags.get_attribute(b"data-wp-key").is_none() {
-                tags.set_attribute(b"data-wp-key", format!("index-{index}").as_bytes());
-                index += 1;
-            }
+            // PHP skips a link that already has a key; the paginator's own never do.
+            tags.set_attribute(b"data-wp-key", format!("index-{index}").as_bytes());
+            index += 1;
             if tags.get_tag().as_deref() == Some(&b"A"[..]) {
                 tags.set_attribute(b"data-wp-on--click", b"core/query::actions.navigate");
             }

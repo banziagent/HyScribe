@@ -233,3 +233,22 @@ fn enhanced_pagination_marks_the_links_and_numbers() {
             && !plain.contains("query-pagination-next\" data-wp")
     );
 }
+
+/// On the last page the next link is empty and has nothing to mark.
+#[test]
+fn enhanced_pagination_marks_no_link_on_the_last_page() {
+    let theme = twentytwentyfive();
+    let site = DefaultInstall {
+        home: b"http://example.test".to_vec(),
+    };
+    let request = Request {
+        uri: b"/".to_vec(),
+        paged: 3,
+        max_pages: 3,
+        found_posts: 3,
+        ..site.request("")
+    };
+    let markup = r#"<!-- wp:query {"queryId":0,"enhancedPagination":true,"query":{"inherit":true}} --><div><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-pagination --><!-- wp:query-pagination-next /--><!-- /wp:query-pagination --></div><!-- /wp:query -->"#;
+    let page = String::from_utf8(render_content(&theme, &site, &request, markup.as_bytes())).unwrap();
+    assert!(!page.contains("query-pagination-next"), "{page}");
+}

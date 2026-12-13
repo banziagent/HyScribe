@@ -516,12 +516,13 @@ fn hash_masked(value: &[u8]) -> Vec<u8> {
     out
 }
 
-/// `i:<digits>;` at the start of `text`: its digits and its length.
-fn serialized_int(text: &[u8]) -> Option<(&[u8], usize)> {
+/// `i:<digits>;` at the start of `text`: its digits and the text after it.
+fn serialized_int(text: &[u8]) -> Option<(&[u8], &[u8])> {
     let digits = text.strip_prefix(b"i:")?;
     let len = digits.iter().take_while(|b| b.is_ascii_digit()).count();
     let (number, rest) = digits.split_at(len);
-    (len > 0 && rest.starts_with(b";")).then_some((number, len + 3))
+    let after = rest.strip_prefix(b";")?;
+    (len > 0).then_some((number, after))
 }
 
 /// A `_wp_trash_meta_children` value with the ID of each reply that is a
@@ -536,9 +537,10 @@ fn replies_masked(value: &[u8], token: impl Fn(&[u8]) -> Option<Vec<u8>>) -> Vec
             .checked_sub(1)
             .and_then(|prev| value.get(prev))
             .is_some_and(|prev| matches!(prev, b'{' | b';'));
-        let pair = serialized_int(tail).and_then(|(_, used)| {
-            let (id, more) = serialized_int(tail.get(used..)?)?;
-            Some((tail.get(..used)?, id, used + more))
+        let pair = serialized_int(tail).and_then(|(_, after_key)| {
+            let (id, after_id) = serialized_int(after_key)?;
+            let (key, _) = tail.split_at(tail.len() - after_key.len());
+            Some((key, id, tail.len() - after_id.len()))
         });
         match pair {
             Some((key, id, used)) if opens => {
