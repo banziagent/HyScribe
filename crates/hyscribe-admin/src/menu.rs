@@ -5,7 +5,10 @@
 //! extensions' admin pages (SDK 0.4). Links drop `.php`, as hs-admin's
 //! screens do (ADR 0008).
 
-use hyscribe_kses::{esc_attr, esc_url};
+use hyscribe_kses::{esc_attr, esc_url, sanitize_html_class};
+
+use crate::icons::{admin_icon_name_for_dashicon, is_valid_icon_name, wp_get_icon};
+use crate::text;
 use hyscribe_phpser::{Value, add_query_arg, md5};
 use hyscribe_render::formatting::{sanitize_title, wptexturize};
 use hyscribe_render::number_format;
@@ -529,14 +532,18 @@ impl Registry {
         ));
         self.submenu
             .add("themes.php", sub("Themes ", appearance, "themes.php"));
-        // Fonts, the Customizer and a classic theme's site editor answer 501,
-        // so hs-admin leaves out their links.
+        // The Customizer, a classic theme's site editor and Add Theme answer
+        // 501, so hs-admin leaves out their links.
         if let Look::Block = look {
             self.submenu.add(
                 "themes.php",
                 sub("Editor", "edit_theme_options", "site-editor.php"),
             );
         }
+        self.submenu.add(
+            "themes.php",
+            sub("Fonts", "edit_theme_options", "font-library.php"),
+        );
     }
 
     fn plugins(&mut self) {
@@ -1105,21 +1112,12 @@ fn output(menu: &Menu, user: &dyn MenuUser, screen: &Screen, parent_file: &str, 
         } else {
             ""
         };
-        let image = if item.icon.is_empty() {
-            String::new()
-        } else {
-            "<br />".into()
-        };
-        let image_class = if item.icon.is_empty() {
-            " dashicons-before".to_string()
-        } else {
-            format!(" dashicons-before {}", item.icon)
-        };
+        let (image_class, image_style, image) = menu_image(&item.icon);
         let title = String::from_utf8_lossy(&wptexturize(item.title.as_bytes(), &[])).into_owned();
         out.push_str(&format!("\n\t<li{class}{id}{hidden}>"));
         let anchor = |href: &str, name: &str| {
             format!(
-                "\n\t<a href='{}'{class} {aria}><div class='wp-menu-image{image_class}' aria-hidden='true'>{image}</div><div class='wp-menu-name'>{name}</div></a>",
+                "\n\t<a href='{}'{class} {aria}><div class='wp-menu-image{image_class}'{image_style} aria-hidden='true'>{image}</div><div class='wp-menu-name'>{name}</div></a>",
                 link(href)
             )
         };
@@ -1194,7 +1192,50 @@ fn output(menu: &Menu, user: &dyn MenuUser, screen: &Screen, parent_file: &str, 
         }
         out.push_str("</li>");
     }
-    out.push_str("<li id=\"collapse-menu\" class=\"hide-if-no-js\"><button type=\"button\" id=\"collapse-button\" aria-label=\"Collapse Main Menu\" aria-expanded=\"true\"><span class=\"collapse-button-icon\" aria-hidden=\"true\"></span><span class=\"collapse-button-label\">Collapse Menu</span></button></li>");
+    out.push_str(&format!(
+        "<li id=\"collapse-menu\" class=\"hide-if-no-js\"><button type=\"button\" id=\"collapse-button\" aria-label=\"Collapse Main Menu\" aria-expanded=\"true\"><span class=\"collapse-button-icon\" aria-hidden=\"true\">{}</span><span class=\"collapse-button-label\">Collapse Menu</span></button></li>",
+        wp_get_icon("core-admin/chevron-left", 24, "", "")
+    ));
+}
+
+/// The class, style attribute and content of `div.wp-menu-image`: `none`
+/// and `div` leave it empty for a stylesheet's icon; a `data:image/svg+xml`
+/// icon is its background; a namespaced icon name, or a Dashicon with a
+/// replacement in the admin icons, an inline SVG; any other Dashicon its
+/// font's class.
+fn menu_image(icon: &str) -> (String, String, String) {
+    let plain = || (" dashicons-before".to_string(), String::new());
+    if icon.is_empty() {
+        let (class, style) = plain();
+        return (class, style, String::new());
+    }
+    let name = admin_icon_name_for_dashicon(icon).unwrap_or(icon);
+    let br = "<br />".to_string();
+    if matches!(icon, "none" | "div") {
+        let (class, style) = plain();
+        (class, style, br)
+    } else if icon.starts_with("data:image/svg+xml;base64,") {
+        let style = format!(
+            " style=\"background-image:url('{}')\"",
+            esc_attr(icon.as_bytes())
+        );
+        (" svg".to_string(), style, br)
+    } else if is_valid_icon_name(name) {
+        let svg = wp_get_icon(name, 24, "", "");
+        if svg.is_empty() {
+            let (class, style) = plain();
+            (class, style, br)
+        } else {
+            (" dashicons-before svg-icon".to_string(), String::new(), svg)
+        }
+    } else if icon.starts_with("dashicons-") {
+        let class = text(&sanitize_html_class(icon.as_bytes(), b""));
+        (format!(" dashicons-before {class}"), String::new(), br)
+    } else {
+        let (class, style) = plain();
+        let url = String::from_utf8_lossy(&esc_url(icon.as_bytes())).into_owned();
+        (class, style, format!("<img src=\"{url}\" alt=\"\" />"))
+    }
 }
 
 #[cfg(test)]

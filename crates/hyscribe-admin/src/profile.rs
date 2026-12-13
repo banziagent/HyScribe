@@ -91,7 +91,7 @@ fn color_picker(site: &dyn ProfileSite, current: &[u8]) -> String {
             })
             .collect();
         out.push_str(&format!(
-            "{}\t\t\t<div class=\"color-option {}\">\n\t\t\t\t<input name=\"admin_color\" id=\"admin_color_{name}\" type=\"radio\" value=\"{name}\" {} />\n\t\t\t\t<input type=\"hidden\" class=\"css_url\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" class=\"icon_colors\" value=\"{}\" />\n\t\t\t\t<label for=\"admin_color_{name}\">{}</label>\n\t\t\t\t<div class=\"color-palette\">\n{shades}\t\t\t\t\t\t\t\t\t</div>\n\t\t\t</div>\n",
+            "{}\t\t\t<div class=\"color-option {}\">\n\t\t\t\t<input name=\"admin_color\" id=\"admin_color_{name}\" type=\"radio\" value=\"{name}\" {} />\n\t\t\t\t<input type=\"hidden\" class=\"css_url\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" class=\"icon_colors\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" class=\"menu_icon_styles\" value=\"\" />\n\t\t\t\t<label for=\"admin_color_{name}\">{}</label>\n\t\t\t\t<div class=\"color-palette\">\n{shades}\t\t\t\t\t\t\t\t\t</div>\n\t\t\t</div>\n",
             if i > 0 { "\t\t\t" } else { "" },
             if chosen { "selected" } else { "" },
             checked(chosen),
@@ -194,24 +194,60 @@ fn additional_caps(capabilities: &[u8], roles: &[String]) -> String {
     )
 }
 
+/// The pending email change `stored` as `_new_email`: its new address and
+/// the escaped link that cancels it.
+fn pending_change(site: &dyn ProfileSite, stored: &[u8]) -> Option<(Value, String)> {
+    let new = match maybe_unserialize(stored) {
+        Maybe::Value(new @ Value::Array(_)) if !new.is_empty() => new,
+        _ => return None,
+    };
+    let me = site.user_id();
+    let url = BarSite::admin_url(site, &format!("profile.php?dismiss={me}_new_email"));
+    let url = format!(
+        "{url}&_wpnonce={}",
+        site.nonce(&format!("dismiss-{me}_new_email"))
+    );
+    Some((new, text(&esc_url(url.as_bytes()))))
+}
+
+/// `new_user_email_admin_notice()`, which the profile prints under its
+/// heading while a change of the user's email is pending.
+fn new_email_notice(site: &dyn ProfileSite, stored: &[u8]) -> String {
+    let Some((new, url)) = pending_change(site, stored) else {
+        return String::new();
+    };
+    let email = new.get_str("newemail").map(Value::to_php_string);
+    wp_admin_notice(
+        &format!(
+            "Your email address has not been updated yet. Please check your inbox at <code>{}</code> for a confirmation email. <a href=\"{url}\">Cancel request</a>",
+            esc_html(&email.unwrap_or_default()),
+        ),
+        "",
+        "notice-info",
+        true,
+        "",
+    )
+}
+
 /// The notice of a pending email change `stored` as `_new_email`, with a
 /// link to cancel it; none for no change or one to the `current` address.
 fn pending_email(site: &dyn ProfileSite, stored: &[u8], current: &[u8]) -> String {
-    let new = match maybe_unserialize(stored) {
-        Maybe::Value(new @ Value::Array(_)) if !new.is_empty() => new,
-        _ => return String::new(),
+    let Some((new, url)) = pending_change(site, stored) else {
+        return String::new();
     };
     let email = new.get_str("newemail").map(Value::to_php_string);
     if email.as_deref() == Some(current) {
         return String::new();
     }
-    let me = site.user_id();
-    let url = BarSite::admin_url(site, &format!("profile.php?dismiss={me}_new_email"));
-    format!(
-        "<div class=\"notice updated inline\"><p>There is a pending change of your email to <code>{}</code>. <a href=\"{}&amp;_wpnonce={}\">Cancel</a></p></div>",
-        esc_html(&email.unwrap_or_default()),
-        text(&esc_url(url.as_bytes())),
-        site.nonce(&format!("dismiss-{me}_new_email"))
+    wp_admin_notice(
+        &format!(
+            "There is a pending change of your email to <code>{}</code>. <a href=\"{url}\">Cancel request</a>",
+            esc_html(&email.unwrap_or_default()),
+        ),
+        "",
+        "notice-info inline",
+        true,
+        "",
     )
 }
 
@@ -384,22 +420,22 @@ fn account_rows(site: &dyn ProfileSite, user: &User, profile: bool) -> (String, 
     if !profile {
         let name = edit(&user.display_name);
         let reset = format!(
-            "\t\t\t\t\t\t\t\t<tr class=\"user-generate-reset-link-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Password Reset</th>\n\t\t\t\t\t\t\t\t\t<td>\n\t\t\t\t\t\t\t\t\t\t<div class=\"generate-reset-link\">\n\t\t\t\t\t\t\t\t\t\t\t<button type=\"button\" class=\"button button-secondary\" id=\"generate-reset-link\">\n\t\t\t\t\t\t\t\t\t\t\t\tSend Reset Link\t\t\t\t\t\t\t\t\t\t\t</button>\n\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\">\n\t\t\t\t\t\t\t\t\t\t\tSend {} a link to reset their password. This will not change their password, nor will it force a change.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n\t\t\t\t\t\t\t",
+            "\t\t\t\t\t\t\t\t<tr class=\"user-generate-reset-link-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Password Reset</th>\n\t\t\t\t\t\t\t\t\t<td>\n\t\t\t\t\t\t\t\t\t\t<div class=\"generate-reset-link\">\n\t\t\t\t\t\t\t\t\t\t\t<button type=\"button\" class=\"button button-secondary\" id=\"generate-reset-link\" aria-describedby=\"generate-reset-link-description\">\n\t\t\t\t\t\t\t\t\t\t\t\tSend Reset Link\t\t\t\t\t\t\t\t\t\t\t</button>\n\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\" id=\"generate-reset-link-description\">\n\t\t\t\t\t\t\t\t\t\t\tSend {} a link to reset their password. This will not change their password, nor will it force a change.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n\t\t\t\t\t\t\t",
             esc_html(name.as_bytes())
         );
         let sessions = if sessions == 0 {
             String::new()
         } else {
             format!(
-                "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<tr class=\"user-sessions-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Sessions</th>\n\t\t\t\t\t\t\t\t\t<td>\n\t\t\t\t\t\t\t\t\t\t<p><button type=\"button\" class=\"button\" id=\"destroy-sessions\">Log Out Everywhere</button></p>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\">\n\t\t\t\t\t\t\t\t\t\t\tLog {name} out of all locations.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n"
+                "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<tr class=\"user-sessions-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Sessions</th>\n\t\t\t\t\t\t\t\t\t<td>\n\t\t\t\t\t\t\t\t\t\t<p><button type=\"button\" class=\"button\" id=\"destroy-sessions\" aria-describedby=\"sessions-description\">Log Out Everywhere</button></p>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\" id=\"sessions-description\">\n\t\t\t\t\t\t\t\t\t\t\tLog {name} out of all locations.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n"
             )
         };
         return (reset, sessions);
     }
     let sessions = match sessions {
         0 => String::new(),
-        1 => "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<tr class=\"user-sessions-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Sessions</th>\n\t\t\t\t\t\t\t\t\t<td aria-live=\"assertive\">\n\t\t\t\t\t\t\t\t\t\t<div class=\"destroy-sessions\"><button type=\"button\" disabled class=\"button\">Log Out Everywhere Else</button></div>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\">\n\t\t\t\t\t\t\t\t\t\t\tYou are only logged in at this location.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n".into(),
-        _ => "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<tr class=\"user-sessions-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Sessions</th>\n\t\t\t\t\t\t\t\t\t<td aria-live=\"assertive\">\n\t\t\t\t\t\t\t\t\t\t<div class=\"destroy-sessions\"><button type=\"button\" class=\"button\" id=\"destroy-sessions\">Log Out Everywhere Else</button></div>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\">\n\t\t\t\t\t\t\t\t\t\t\tDid you lose your phone or leave your account logged in at a public computer? You can log out everywhere else, and stay logged in here.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n".into(),
+        1 => "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<tr class=\"user-sessions-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Sessions</th>\n\t\t\t\t\t\t\t\t\t<td aria-live=\"assertive\">\n\t\t\t\t\t\t\t\t\t\t<div class=\"destroy-sessions\"><button type=\"button\" disabled class=\"button\" aria-describedby=\"sessions-description\">Log Out Everywhere Else</button></div>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\" id=\"sessions-description\">\n\t\t\t\t\t\t\t\t\t\t\tYou are only logged in at this location.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n".into(),
+        _ => "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<tr class=\"user-sessions-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Sessions</th>\n\t\t\t\t\t\t\t\t\t<td aria-live=\"assertive\">\n\t\t\t\t\t\t\t\t\t\t<div class=\"destroy-sessions\"><button type=\"button\" class=\"button\" id=\"destroy-sessions\" aria-describedby=\"sessions-description\">Log Out Everywhere Else</button></div>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\" id=\"sessions-description\">\n\t\t\t\t\t\t\t\t\t\t\tDid you lose your phone or leave your account logged in at a public computer? You can log out everywhere else, and stay logged in here.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n".into(),
     };
     (String::new(), sessions)
 }
@@ -664,6 +700,14 @@ fn form(
         &[
             ("notices", notices),
             ("heading", title.clone()),
+            (
+                "new_email",
+                if profile {
+                    new_email_notice(site, &option("_new_email"))
+                } else {
+                    String::new()
+                },
+            ),
             ("add", add),
             (
                 "action",

@@ -7,7 +7,7 @@ use super::*;
 use crate::tests::{SAVES, saves_with};
 
 /// The lock PHP left in the fixture, as a time.
-const PHP_LOCK: f64 = 1_793_088_495.885_123;
+const PHP_LOCK: f64 = 1_793_088_495.516_314;
 
 fn primary(extra: &[(&str, &str)]) -> Config {
     let db = hyscribe_testkit::fixture_database();

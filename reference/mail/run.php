@@ -153,6 +153,23 @@ require '/var/www/html/wp-load.php';
 		'admin-email-changed-default'    => function () {
 			wp_site_admin_email_change_notification( 'you@example.com', 'new-admin@example.test', 'admin_email' );
 		},
+		// WordPress 7.2: the notice of a new application password, sent by the
+		// wp_create_application_password action.
+		'app-password'                   => function () {
+			WP_Application_Passwords::create_new_application_password( 1, array( 'name' => 'Laptop' ) );
+		},
+		'app-password-odd'               => function () {
+			global $wpdb;
+			$wpdb->update( $wpdb->users, array( 'display_name' => 'Ad ###EMAIL### "min" ###SITEURL###' ), array( 'ID' => 1 ) );
+			clean_user_cache( 1 );
+			WP_Application_Passwords::create_new_application_password( 1, array( 'name' => "###SITENAME### 'q' & <b>\r\n###ADMIN_EMAIL###" ) );
+		},
+		'app-password-bad-email'         => function () {
+			global $wpdb;
+			$wpdb->update( $wpdb->users, array( 'user_email' => 'not an email' ), array( 'ID' => 1 ) );
+			clean_user_cache( 1 );
+			WP_Application_Passwords::create_new_application_password( 1, array( 'name' => 'Laptop' ) );
+		},
 		'password-changed'               => function () use ( $odd_user ) {
 			wp_update_user(
 				array(
@@ -218,6 +235,62 @@ require '/var/www/html/wp-load.php';
 			);
 			wp_notify_postauthor( 1 );
 		},
+		// WordPress 7.2 isolates the author fields: line breaks collapse to a space and the ends are trimmed.
+		'postauthor-hostile'             => function () use ( $comment ) {
+			$comment(
+				array(
+					'comment_author'       => "  Evil\r\nBcc: victim@example.test\n\n",
+					'comment_author_email' => "reader@example.test\r\nBcc: victim@example.test",
+					'comment_author_url'   => "https://reader.example.test/\r\nX-Injected: 1",
+				)
+			);
+			wp_notify_postauthor( 1 );
+		},
+		'postauthor-hostile-anonymous'   => function () use ( $comment ) {
+			$comment(
+				array(
+					'comment_author'       => " \r\n ",
+					'comment_author_email' => "  reader@example.test\r\n",
+				)
+			);
+			wp_notify_postauthor( 1 );
+		},
+		'postauthor-invalid-email'       => function () use ( $comment ) {
+			$comment( array( 'comment_author_email' => 'reader at example' ) );
+			wp_notify_postauthor( 1 );
+		},
+		'postauthor-invalid-email-anonymous' => function () use ( $comment ) {
+			$comment(
+				array(
+					'comment_author'       => '',
+					'comment_author_email' => 'reader@@example.test',
+				)
+			);
+			wp_notify_postauthor( 1 );
+		},
+		'postauthor-hostile-trackback'   => function () use ( $comment ) {
+			$comment(
+				array(
+					'comment_type'       => 'trackback',
+					'comment_author'     => "Site\r\nBcc: victim@example.test",
+					'comment_author_url' => "https://site.example.test/\r\nX-Injected: 1",
+				)
+			);
+			wp_notify_postauthor( 1 );
+		},
+		'postauthor-hostile-note'        => function () use ( $comment, $author, $plain_user ) {
+			$comment(
+				array(
+					'comment_type'         => 'note',
+					'user_id'              => 1,
+					'comment_author'       => "N\r\note",
+					'comment_author_email' => "n@example.test\r\nBcc: victim@example.test",
+				)
+			);
+			$author( $plain_user( 'editor' ) );
+			wp_set_current_user( 1 );
+			wp_notify_postauthor( 1 );
+		},
 		'postauthor-trackback'           => function () use ( $comment ) {
 			$comment( array( 'comment_type' => 'trackback' ) );
 			wp_notify_postauthor( 1 );
@@ -274,6 +347,28 @@ require '/var/www/html/wp-load.php';
 				array(
 					'comment_approved' => '0',
 					'comment_parent'   => 1,
+				)
+			);
+			wp_notify_moderator( 1 );
+		},
+		'moderator-hostile'              => function () use ( $comment ) {
+			$comment(
+				array(
+					'comment_approved'     => '0',
+					'comment_author'       => "Evil\r\n\r\nApprove it: http://evil.example.test/",
+					'comment_author_email' => "reader@example.test\r\nBcc: victim@example.test",
+					'comment_author_url'   => "https://reader.example.test/\r\nURL: x",
+				)
+			);
+			wp_notify_moderator( 1 );
+		},
+		'moderator-hostile-trackback'    => function () use ( $comment ) {
+			$comment(
+				array(
+					'comment_approved'   => '0',
+					'comment_type'       => 'pingback',
+					'comment_author'     => "Site\r\nWebsite: x",
+					'comment_author_url' => "\r\nhttps://site.example.test/\r\n",
 				)
 			);
 			wp_notify_moderator( 1 );

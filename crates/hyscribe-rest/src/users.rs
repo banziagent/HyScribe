@@ -380,9 +380,15 @@ fn prepared(context: &Context, params: &Params) -> UserQuery {
 fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
     let int = |name| params.get(name).map_or(0, Value::to_int);
     let per_page = int("per_page").unsigned_abs().max(1);
-    let offset = match params.get("offset") {
-        Some(offset) if !offset.is_empty() => offset.to_int().unsigned_abs(),
-        _ => crate::request::page_offset(int("page").unsigned_abs(), per_page),
+    let asked = int("page").unsigned_abs();
+    // The query reads the offset with `%d`, which casts a float that overflowed
+    // as `(int)` does, not as `absint()` of 7.2 caps it.
+    let (offset, cast) = match params.get("offset") {
+        Some(offset) if !offset.is_empty() => (offset.to_int().unsigned_abs(), offset.to_int()),
+        _ => {
+            let cast = crate::request::page_offset_cast(asked, per_page);
+            (cast.unsigned_abs(), cast)
+        }
     };
     let query = prepared(context, params);
     let hidden = query.published.is_some() && authors_hidden(context);
@@ -411,7 +417,7 @@ fn items(context: &Context, params: &Params) -> Result<Response, RestError> {
             .collect();
         Response::new(list(data), 200)
     };
-    let page = crate::request::page_of_offset(offset, per_page);
+    let page = crate::request::page_of_offset(cast, per_page);
     paginate_at(
         &mut response,
         (total, total.div_ceil(per_page), page),
@@ -515,7 +521,7 @@ fn delete_permission(context: &Context, params: &Params) -> Result<(), RestError
 }
 
 /// A user meta value, unserialized, `''` when not stored.
-fn meta_value(context: &Context, user: u64, key: &str) -> Value {
+pub(crate) fn meta_value(context: &Context, user: u64, key: &str) -> Value {
     let stored = context.site.user_meta(user, key);
     stored
         .as_deref()
@@ -549,6 +555,39 @@ fn meta(context: &Context, params: &Params, user: u64) -> Value {
     object([("persisted_preferences", prepare_value(&value, &schema, ""))])
 }
 
+/// The roles of a user: those of its capabilities meta the site defines.
+pub(crate) fn user_roles(context: &Context, user: u64) -> Value {
+    let prefix = context.site.table_prefix();
+    let stored = context
+        .option(&format!("{prefix}user_roles"))
+        .unwrap_or_default();
+    let defined = crate::unserialized(&stored);
+    let caps = meta_value(context, user, &format!("{prefix}capabilities"));
+    let names = caps
+        .as_array()
+        .unwrap_or_default()
+        .iter()
+        .filter(|(role, _)| {
+            defined
+                .get(role)
+                .is_some_and(|role| role.get_str("name").is_some())
+        });
+    list(names.map(|(role, _)| text(role.to_php_string())).collect())
+}
+
+/// `get_user_locale()`: the user's, else the site's, else `en_US`.
+pub(crate) fn user_locale(context: &Context, user: u64) -> Value {
+    let locale = meta_value(context, user, "locale");
+    if locale.is_empty() {
+        let site = context
+            .option("WPLANG")
+            .filter(|locale| !Value::String(locale.clone()).is_empty());
+        text(site.unwrap_or_else(|| b"en_US".to_vec()))
+    } else {
+        locale
+    }
+}
+
 /// `prepare_item_for_response()`.
 fn prepare(context: &Context, params: &Params, user: &User) -> Response {
     if context.head {
@@ -558,34 +597,8 @@ fn prepare(context: &Context, params: &Params, user: &User) -> Response {
     let wanted = fields_for_response(params, &properties);
     let prefix = context.site.table_prefix();
     let caps = || meta_value(context, user.id, &format!("{prefix}capabilities"));
-    let roles = || {
-        let stored = context
-            .option(&format!("{prefix}user_roles"))
-            .unwrap_or_default();
-        let defined = crate::unserialized(&stored);
-        let caps = caps();
-        let names = caps
-            .as_array()
-            .unwrap_or_default()
-            .iter()
-            .filter(|(role, _)| {
-                defined
-                    .get(role)
-                    .is_some_and(|role| role.get_str("name").is_some())
-            });
-        list(names.map(|(role, _)| text(role.to_php_string())).collect())
-    };
-    let locale = || {
-        let locale = meta_value(context, user.id, "locale");
-        if locale.is_empty() {
-            let site = context
-                .option("WPLANG")
-                .filter(|locale| !Value::String(locale.clone()).is_empty());
-            text(site.unwrap_or_else(|| b"en_US".to_vec()))
-        } else {
-            locale
-        }
-    };
+    let roles = || user_roles(context, user.id);
+    let locale = || user_locale(context, user.id);
     let registered = || {
         let date = context.site.user_registered(user.id);
         let unix = strtotime(&date).unwrap_or_default();

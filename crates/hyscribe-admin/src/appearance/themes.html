@@ -10,7 +10,7 @@
 %theme%
 	</div>
 </div>
-<div class="theme-overlay" tabindex="0" role="dialog" aria-label="Theme Details"></div>
+<div class="theme-overlay theme-overlay-initial" tabindex="0" role="dialog" aria-label="Theme Details"></div>
 
 <p class="no-themes">No themes found. Try a different search.</p>
 
@@ -104,11 +104,11 @@
 	<div class="theme-wrap wp-clearfix" role="document">
 		<div class="theme-header">
 			<button class="left dashicons dashicons-no"><span class="screen-reader-text">
-				Show previous theme			</span></button>
+				Previous			</span></button>
 			<button class="right dashicons dashicons-no"><span class="screen-reader-text">
-				Show next theme			</span></button>
+				Next			</span></button>
 			<button class="close dashicons dashicons-no"><span class="screen-reader-text">
-				Close details dialog			</span></button>
+				Close			</span></button>
 		</div>
 		<div class="theme-about wp-clearfix">
 			<div class="theme-screenshots">
@@ -204,7 +204,7 @@
 				<a class="button button-compact button-primary customize load-customize hide-if-no-customize"
 					href="{{{ data.actions.customize }}}"
 				>Customize</a>
-							</div>
+				%actions%			</div>
 
 			<div class="inactive-theme">
 				<# if ( data.compatibleWP && data.compatiblePHP ) { #>

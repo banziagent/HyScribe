@@ -266,18 +266,16 @@ pub fn hs_admin_page(page: &str) -> String {
 }
 
 /// `page` without its links to the screens hs-admin answers 501 for and
-/// leaves out: Fonts, the Customizer, and a classic theme's site editor
+/// leaves out: the Customizer, and a classic theme's site editor
 /// (Design or Patterns), in the Appearance menu, its commands, the Themes
 /// screen's buttons, a classic theme's Live Preview, which PHP prints without
 /// its link, and the welcome panel.
 pub fn unbuilt_links(page: &str) -> String {
     let mut page = page.to_string();
     for link in [
-        "<li><a href='font-library.php'>Fonts</a></li>",
         "<li><a href='site-editor.php?p=/pattern'>Patterns</a></li>",
         "<li><a href='site-editor.php'>Design</a></li>",
         "<a class='button button-compact' href='site-editor.php?p=/pattern'>Patterns</a> ",
-        "<a class='button button-compact' href='font-library.php'>Fonts</a>",
     ] {
         page = page.replace(link, "");
     }
@@ -286,7 +284,6 @@ pub fn unbuilt_links(page: &str) -> String {
             "<li class=\"hide-if-no-customize\"><a href='customize.php",
             "</a></li>",
         ),
-        (",{\"label\":\"Appearance \\u003E Fonts\",", "}"),
         (",{\"label\":\"Appearance \\u003E Patterns\",", "}"),
         (",{\"label\":\"Appearance \\u003E Design\",", "}"),
         (",{\"label\":\"Appearance \\u003E Customize\",", "}"),
@@ -443,9 +440,11 @@ pub fn fixture_path(relative: &str) -> PathBuf {
         .join(relative)
 }
 
-/// The version of the default install the test databases hold (`db.sh up`);
-/// later releases run over it as a site upgraded in place.
-pub const TEST_INSTALL: &str = "7.1.3";
+/// The default install the test databases hold (`db.sh up`): a fresh
+/// WordPress 7.2 install with Twenty Twenty-Five active. The tests of the
+/// database upgrade name `7.1.3-upgraded-7.2` (`reference/upgrade/fixture.sh`)
+/// themselves, as they start from a site upgraded in place.
+pub const TEST_INSTALL: &str = "7.2-twentytwentyfive";
 
 /// WordPress versions that have a default install fixture, sorted.
 pub fn default_install_versions() -> Vec<String> {
@@ -731,7 +730,7 @@ mod tests {
 
     #[test]
     fn the_unbuilt_screens_links_are_left_out() {
-        let menu = "<li><a href='themes.php'>Themes </a></li><li><a href='site-editor.php'>Design</a></li><li><a href='font-library.php'>Fonts</a></li><li class=\"hide-if-no-customize\"><a href='customize.php?return=%2Fwp-admin%2Findex.php' class=\"hide-if-no-customize\">Customize</a></li></ul>";
+        let menu = "<li><a href='themes.php'>Themes </a></li><li><a href='site-editor.php'>Design</a></li><li class=\"hide-if-no-customize\"><a href='customize.php?return=%2Fwp-admin%2Findex.php' class=\"hide-if-no-customize\">Customize</a></li></ul>";
         assert_eq!(
             hs_admin_page(menu),
             "<li><a href='themes'>Themes </a></li></ul>"
@@ -751,11 +750,11 @@ mod tests {
             )
         };
         let themes = "<li><a href='themes.php'>Themes</a></li>";
-        let fonts = "<li><a href='font-library.php'>Fonts</a></li>";
+        let design = "<li><a href='site-editor.php'>Design</a></li>";
         assert_eq!(
             hs_admin_page(&menu(
                 "wp-has-submenu wp-has-current-submenu wp-menu-open",
-                &format!("{themes}{fonts}")
+                &format!("{themes}{design}")
             )),
             "<li class=\"current menu-top\" id=\"menu-appearance\">\n\t<a href='themes' class=\"current menu-top\" aria-current=\"page\"><div>A</div></a></li>"
         );

@@ -9,6 +9,7 @@ use hyscribe_kses::{esc_attr, esc_html, esc_url, str_contains, wp_strip_all_tags
 use hyscribe_render::number_format;
 use hyscribe_render::site::ClassicBar;
 
+use crate::icons::{is_valid_icon_name, wp_get_icon};
 pub use crate::look::bar_style;
 use crate::menu::MenuUser;
 
@@ -20,6 +21,9 @@ pub struct Browser<'a> {
     pub user_agent: &'a [u8],
     /// `Sec-CH-UA-Mobile`, if sent.
     pub mobile_hint: Option<&'a [u8]>,
+    /// The page is answered with the `Document-Isolation-Policy` header
+    /// (`wp_is_cross_origin_isolated_request()`).
+    pub isolated: bool,
 }
 
 impl Browser<'_> {
@@ -73,6 +77,8 @@ struct Meta {
     html: String,
     /// `tabindex`, given.
     tabindex: Option<i32>,
+    /// `icon`: the namespaced name of an icon printed before the title.
+    icon: &'static str,
 }
 
 /// A node: an item, or a group of them.
@@ -261,7 +267,11 @@ impl Bar {
                 esc_attr(node.meta.target.as_bytes())
             ));
         }
-        out.push_str(&format!(">{}{close}", node.title));
+        out.push_str(&format!(
+            ">{}{}{close}",
+            admin_bar_icon(node.meta.icon),
+            node.title
+        ));
         if parent {
             out.push_str("<div class=\"ab-sub-wrapper\">");
             for group in self.children(node) {
@@ -305,7 +315,20 @@ pub(crate) fn html_excerpt(text: &str, count: usize, more: &str) -> String {
 /// The command palette's script, which labels its shortcut for Apple systems.
 const PALETTE_SCRIPT: &str = "<script>\n( \t( applePattern, appleOSLabel ) => {\n\t\tif ( ! ( new RegExp( applePattern, 'i' ) ).test( navigator.userAgent ) ) {\n\t\t\treturn;\n\t\t}\n\t\tconst kbd = document.querySelector( '#wp-admin-bar-command-palette .ab-label kbd' );\n\t\tif ( kbd ) {\n\t\t\tkbd.textContent = appleOSLabel;\n\t\t}\n\t} )( \"Macintosh|Mac OS X|Mac_PowerPC\", \"\\u2318K\" );\n//# sourceURL=wp_admin_bar_command_palette_menu\n</script>\n";
 
-/// The icon span of a top level item.
+/// `_wp_admin_bar_icon()`: the icon as an inline SVG in the span the bar's
+/// styles size, nothing for a name not registered.
+fn admin_bar_icon(name: &str) -> String {
+    if !is_valid_icon_name(name) {
+        return String::new();
+    }
+    let icon = wp_get_icon(name, 24, "", "");
+    if icon.is_empty() {
+        return icon;
+    }
+    format!("<span class=\"ab-icon svg-icon\" aria-hidden=\"true\">{icon}</span>")
+}
+
+/// The icon span of HyScribe's own item, which its mark fills.
 const ICON: &str = "<span class=\"ab-icon\" aria-hidden=\"true\"></span>";
 
 impl Bar {
@@ -314,17 +337,21 @@ impl Bar {
     fn my_account_menu(&mut self, site: &dyn BarSite) {
         let (display_name, login) = site.names();
         self.add_group("user-actions", "my-account", "");
+        let display_name = if hyscribe_phpser::is_empty_string(display_name.as_bytes()) {
+            login.clone()
+        } else {
+            display_name
+        };
         let mut info = site.avatar(64);
         info.push_str(&format!(
-            "<span class='display-name'>{}</span>",
+            "<span class='display-name howdy'>Howdy, <span class='user-display-name'>{}</span></span>",
             esc_html(display_name.as_bytes())
         ));
-        if display_name != login {
-            info.push_str(&format!(
-                "<span class='username'>{}</span>",
-                esc_html(login.as_bytes())
-            ));
-        }
+        let hidden = if display_name == login { " hidden" } else { "" };
+        info.push_str(&format!(
+            "<span class='username'{hidden}>{}</span>",
+            esc_html(login.as_bytes())
+        ));
         let profile = profile_url(site);
         if !profile.is_empty() {
             info.push_str("<span class='display-name edit-profile'>Edit Profile</span>");
@@ -356,8 +383,15 @@ impl Bar {
             blogname = bare.strip_prefix("www.").unwrap_or(bare).to_string();
         }
         let mut title = html_excerpt(&blogname, 40, "&hellip;");
+        let read = site.can("read");
+        let links_to_home = !front || !read;
         let mut meta = Meta {
             menu_title: title.clone(),
+            icon: if links_to_home {
+                "core-admin/home"
+            } else {
+                "core-admin/dashboard"
+            },
             ..Meta::default()
         };
         if site.site_icon(512).is_some() {
@@ -374,11 +408,10 @@ impl Bar {
             );
             meta.class = "has-site-icon".into();
         }
-        let read = site.can("read");
-        let href = if front && read {
-            site.admin_url("")
-        } else {
+        let href = if links_to_home {
             site.home_url()
+        } else {
+            site.admin_url("")
         };
         self.add("site-name", "", title, href, meta);
         if !front {
@@ -435,9 +468,10 @@ impl Bar {
             .any(|name| agent.windows(name.len()).any(|w| w == name.as_bytes()));
         let shortcut = if apple { "⌘K" } else { "Ctrl+K" };
         let palette = format!(
-            "{ICON}<span class=\"ab-label\"><kbd>{shortcut}</kbd><span class=\"screen-reader-text\"> Open command palette</span></span>"
+            "<span class=\"ab-label\"><kbd>{shortcut}</kbd><span class=\"screen-reader-text\"> Open command palette</span></span>"
         );
         let meta = Meta {
+            icon: "core-admin/search",
             class: "hide-if-no-js".into(),
             onclick: "wp.data.dispatch( &quot;core/commands&quot; ).open(); return false;",
             html: PALETTE_SCRIPT.into(),
@@ -457,14 +491,17 @@ impl Bar {
                 "Comments"
             };
             let title = format!(
-                "{ICON}<span class=\"ab-label awaiting-mod pending-count count-{moderated}\" aria-hidden=\"true\">{number}</span><span class=\"screen-reader-text comments-in-moderation-text\">{number} {noun} in moderation</span>"
+                "<span class=\"ab-label awaiting-mod pending-count count-{moderated}\" aria-hidden=\"true\">{number}</span><span class=\"screen-reader-text comments-in-moderation-text\">{number} {noun} in moderation</span>"
             );
             self.add(
                 "comments",
                 "",
                 title,
                 site.admin_url("edit-comments.php"),
-                Meta::default(),
+                Meta {
+                    icon: "core-admin/comment",
+                    ..Meta::default()
+                },
             );
         }
     }
@@ -488,8 +525,9 @@ impl Bar {
         .map(|(link, title, id, _)| (link, title, id))
         .collect();
         if let Some((first, _, _)) = actions.first() {
-            let title = format!("{ICON}<span class=\"ab-label\">New</span>");
+            let title = "<span class=\"ab-label\">New</span>".to_string();
             let meta = Meta {
+                icon: "core-admin/plus",
                 menu_title: "New".into(),
                 ..Meta::default()
             };
@@ -509,9 +547,14 @@ impl Bar {
     /// `wp_admin_bar_my_account_item()`: the greeting and avatar linked to
     /// the profile.
     fn my_account_item(&mut self, site: &dyn BarSite) {
-        let (display_name, _) = site.names();
-        let howdy = format!(
-            "Howdy, <span class=\"display-name\">{}</span>",
+        let (display_name, login) = site.names();
+        let display_name = if hyscribe_phpser::is_empty_string(display_name.as_bytes()) {
+            login
+        } else {
+            display_name
+        };
+        let name = format!(
+            "<span class=\"display-name user-display-name\">{}</span>",
             esc_html(display_name.as_bytes())
         );
         let avatar = site.avatar(28);
@@ -521,7 +564,12 @@ impl Bar {
             } else {
                 "with-avatar".into()
             },
-            menu_title: String::from_utf8_lossy(&wp_strip_all_tags(howdy.as_bytes(), false))
+            icon: if avatar.is_empty() {
+                "core-admin/people"
+            } else {
+                ""
+            },
+            menu_title: String::from_utf8_lossy(&wp_strip_all_tags(display_name.as_bytes(), false))
                 .into_owned(),
             ..Meta::default()
         };
@@ -533,7 +581,7 @@ impl Bar {
         self.add(
             "my-account",
             "top-secondary",
-            format!("{howdy}{avatar}"),
+            format!("{name}{avatar}"),
             profile,
             meta,
         );
@@ -542,8 +590,10 @@ impl Bar {
     /// `wp_admin_bar_search_menu()`, on the front end.
     fn search_menu(&mut self, site: &dyn BarSite) {
         let home = String::from_utf8_lossy(&esc_url(site.home_url().as_bytes())).into_owned();
+        let icon = admin_bar_icon("core-admin/search");
         let form = format!(
-            "<form action=\"{home}\" method=\"get\" id=\"adminbarsearch\"><input class=\"adminbar-input\" name=\"s\" id=\"adminbar-search\" type=\"text\" value=\"\" maxlength=\"150\" /><label for=\"adminbar-search\" class=\"screen-reader-text\">Search</label><input type=\"submit\" class=\"adminbar-button\" value=\"Search\" /></form>"
+            "<form action=\"{home}\" method=\"get\" id=\"adminbarsearch\">{}<input class=\"adminbar-input\" name=\"s\" id=\"adminbar-search\" type=\"text\" value=\"\" maxlength=\"150\" /><label for=\"adminbar-search\" class=\"screen-reader-text\">Search</label><input type=\"submit\" class=\"adminbar-button\" value=\"Search\" /></form>",
+            icon
         );
         let meta = Meta {
             class: "admin-bar-search".into(),
@@ -562,16 +612,20 @@ impl Bar {
 
     /// `WP_Admin_Bar::render()`, for `browser`, with a link to skip it when
     /// the page did not open its body with `wp_body_open()`.
-    fn render(mut self, browser: &Browser, skip_link: bool) -> String {
+    fn render(mut self, browser: &Browser, skip: Skip) -> String {
         let root = self.bind();
         let mobile = if browser.is_mobile() { " mobile" } else { "" };
-        let skip = if skip_link {
-            "\t\t\t\t\t\t\t<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar\" tabindex=\"1\">Skip to toolbar</a>\n"
-        } else {
-            ""
+        let skip_link = match skip {
+            Skip::None => "",
+            Skip::To => {
+                "\t\t\t\t\t\t\t<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar\" tabindex=\"1\">Skip to toolbar</a>\n"
+            }
+            Skip::Past => {
+                "\t\t\t\t\t\t\t<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar-skip-target\">Skip toolbar</a>\n"
+            }
         };
         let mut out = format!(
-            "<div id=\"wpadminbar\" class=\"nojq nojs{mobile}\">\n{skip}\t\t\t\t\t\t<div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">\n\t\t\t\t",
+            "<div id=\"wpadminbar\" class=\"nojq nojs{mobile}\">\n{skip_link}\t\t\t\t\t\t<div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">\n\t\t\t\t",
         );
         for group in self
             .nodes
@@ -581,7 +635,11 @@ impl Bar {
         {
             self.render_group(group, "", &mut out);
         }
-        out.push_str("\t\t\t</div>\n\t\t</div>\n\n\t\t\n");
+        out.push_str("\t\t\t</div>\n");
+        if matches!(skip, Skip::Past) {
+            out.push_str("\t\t\t\t\t\t\t<div id=\"wp-toolbar-skip-target\"></div>\n");
+        }
+        out.push_str("\t\t\t\t\t</div>\n\n\t\t\n");
         out
     }
 }
@@ -625,8 +683,12 @@ pub fn admin_bar(site: &dyn BarSite, browser: &Browser, view: Option<BarView>) -
     let mut bar = Bar::default();
     bar.my_account_menu(site);
     // wp_admin_bar_sidebar_toggle().
-    let toggle = format!("{ICON}<span class=\"screen-reader-text\">Menu</span>");
-    bar.add("menu-toggle", "", toggle, "#".into(), Meta::default());
+    let toggle = "<span class=\"screen-reader-text\">Menu</span>".to_string();
+    let meta = Meta {
+        icon: "core-admin/menu",
+        ..Meta::default()
+    };
+    bar.add("menu-toggle", "", toggle, "#".into(), meta);
     bar.hyscribe_item(site);
     bar.site_menu(site, Screen::Admin);
     bar.command_palette_menu(browser);
@@ -647,7 +709,7 @@ pub fn admin_bar(site: &dyn BarSite, browser: &Browser, view: Option<BarView>) -
     // wp_admin_bar_add_secondary_groups().
     bar.add_group("top-secondary", "", "ab-top-secondary");
     bar.my_account_item(site);
-    bar.render(browser, false)
+    bar.render(browser, Skip::None)
 }
 
 /// The theme a front end page is rendered from.
@@ -665,6 +727,16 @@ enum Screen<'a> {
     Admin,
     Block,
     Classic(&'a ClassicBar),
+}
+
+/// The link `WP_Admin_Bar::render()` adds on the front end: to the toolbar
+/// when a theme without `wp_body_open` prints it in the footer, past it
+/// when it precedes the content.
+#[derive(Clone, Copy)]
+enum Skip {
+    None,
+    To,
+    Past,
 }
 
 /// What a front end page adds to its toolbar.
@@ -699,7 +771,11 @@ pub fn front_bar(site: &dyn BarSite, browser: &Browser, page: &FrontPage) -> Str
     {
         let path = format!("site-editor.php?postType=wp_template&postId={template}&canvas=edit");
         let href = site.admin_url(&path);
-        bar.add("site-editor", "", "Edit Site".into(), href, Meta::default());
+        let meta = Meta {
+            icon: "core-admin/brush",
+            ..Meta::default()
+        };
+        bar.add("site-editor", "", "Edit Site".into(), href, meta);
     }
     // wp_admin_bar_customize_menu()'s script; the Customizer answers 501,
     // so hs-admin leaves out its node.
@@ -710,12 +786,21 @@ pub fn front_bar(site: &dyn BarSite, browser: &Browser, page: &FrontPage) -> Str
     bar.comments_menu(site);
     bar.new_content_menu(site);
     if let Some((title, href)) = &page.edit {
-        bar.add("edit", "", (*title).into(), href.clone(), Meta::default());
+        let meta = Meta {
+            icon: "core-admin/pencil",
+            ..Meta::default()
+        };
+        bar.add("edit", "", (*title).into(), href.clone(), meta);
     }
     bar.add_group("top-secondary", "", "ab-top-secondary");
     bar.my_account_item(site);
     bar.search_menu(site);
-    let skip = matches!(screen, Screen::Classic(theme) if !theme.body_opened);
+    // `wp_body_open` ran before the toolbar unless a classic theme leaves it out.
+    let skip = if matches!(screen, Screen::Classic(theme) if !theme.body_opened) {
+        Skip::To
+    } else {
+        Skip::Past
+    };
     let rendered = bar.render(browser, skip);
     let rendered = rendered.strip_suffix('\n').unwrap_or(&rendered);
     format!("{script}\t\t{rendered}")

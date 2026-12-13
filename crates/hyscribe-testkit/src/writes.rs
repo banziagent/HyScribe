@@ -516,6 +516,49 @@ fn hash_masked(value: &[u8]) -> Vec<u8> {
     out
 }
 
+/// `i:<digits>;` at the start of `text`: its digits and the text after it.
+fn serialized_int(text: &[u8]) -> Option<(&[u8], &[u8])> {
+    let digits = text.strip_prefix(b"i:")?;
+    let len = digits.iter().take_while(|b| b.is_ascii_digit()).count();
+    let (number, rest) = digits.split_at(len);
+    let after = rest.strip_prefix(b";")?;
+    (len > 0).then_some((number, after))
+}
+
+/// A `_wp_trash_meta_children` value with the ID of each reply that is a
+/// comment of the action, the second integer of each `i:<key>;i:<ID>;` pair,
+/// as its token.
+fn replies_masked(value: &[u8], token: impl Fn(&[u8]) -> Option<Vec<u8>>) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(&byte) = value.get(at) {
+        let tail = value.get(at..).unwrap_or_default();
+        let opens = at
+            .checked_sub(1)
+            .and_then(|prev| value.get(prev))
+            .is_some_and(|prev| matches!(prev, b'{' | b';'));
+        let pair = serialized_int(tail).and_then(|(_, after_key)| {
+            let (id, after_id) = serialized_int(after_key)?;
+            let (key, _) = tail.split_at(tail.len() - after_key.len());
+            Some((key, id, tail.len() - after_id.len()))
+        });
+        match pair {
+            Some((key, id, used)) if opens => {
+                out.extend_from_slice(key);
+                out.extend_from_slice(b"i:");
+                out.extend(token(id).unwrap_or_else(|| id.to_vec()));
+                out.push(b';');
+                at += used;
+            }
+            _ => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
 /// Rows of `table` masked, by masked key.
 fn masked(masks: &Masks, table: &Table, rows: &BTreeMap<Vec<u8>, Row>) -> BTreeMap<Vec<u8>, Row> {
     rows.values()
@@ -525,6 +568,7 @@ fn masked(masks: &Masks, table: &Table, rows: &BTreeMap<Vec<u8>, Row>) -> BTreeM
             let meta_key = value(row, "meta_key");
             let new_email = table.name == "wp_usermeta" && meta_key == b"_new_email";
             let thumbnail = table.name == "wp_postmeta" && meta_key == b"_thumbnail_id";
+            let replies = table.name == "wp_commentmeta" && meta_key == b"_wp_trash_meta_children";
             let post = |id: Vec<u8>| {
                 masks
                     .new
@@ -546,6 +590,10 @@ fn masked(masks: &Masks, table: &Table, rows: &BTreeMap<Vec<u8>, Row>) -> BTreeM
                         // among the posts of the action.
                         ("option_value", Some(b"wp_page_for_privacy_policy")) => post(masked),
                         ("meta_value", _) if thumbnail => post(masked),
+                        // The replies a note was trashed with, among the comments of the action.
+                        ("meta_value", _) if replies => replies_masked(&masked, |id| {
+                            masks.new.get(&("wp_comments", id.to_vec())).cloned()
+                        }),
                         _ => masked,
                     };
                     (column.clone(), masked)
@@ -704,10 +752,23 @@ fn options(db: &hyscribe_config::Database) -> MySqlConnectOptions {
 
 /// Loads the default install fixture afresh into `db`, as
 /// `wordpress_saves`, the scratch database of the tests whose requests
-/// really write (`reference/default-install/db.sh` makes it).
+/// really write (`reference/default-install/db.sh` makes it): the fixture
+/// `db.sh up` loads and the goldens are recorded on.
 pub async fn load_default_install(db: &hyscribe_config::Database) -> Result<(), sqlx::Error> {
-    let dump = include_str!("../../../fixtures/default-install/7.1.3/database.sql");
+    let dump = include_str!("../../../fixtures/default-install/7.2-twentytwentyfive/database.sql");
     run_sql(db, portable(dump)).await
+}
+
+/// Loads the install of WordPress `version` (a folder of
+/// `fixtures/default-install`) afresh into `db`: the sites a database
+/// upgrade starts from.
+pub async fn load_install(db: &hyscribe_config::Database, version: &str) -> Result<(), String> {
+    let path = crate::fixture_path(&format!("default-install/{version}/database.sql"));
+    let dump =
+        std::fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+    run_sql(db, portable(&dump))
+        .await
+        .map_err(|err| err.to_string())
 }
 
 /// Runs `sql` on `db` as HyScribe's writer never would, then empties the
@@ -739,7 +800,7 @@ fn portable(dump: &str) -> String {
 /// fixture's dump (its data is not ours to commit).
 pub const THEME_TEST_DATA: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../target/fixtures/theme-test-data/7.1.3/database.sql"
+    "/../../target/fixtures/theme-test-data/7.2-twentytwentyfive/database.sql"
 );
 
 /// Loads the Theme Test Data fixture's `dump` afresh into `db`, as

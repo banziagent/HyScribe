@@ -2,15 +2,19 @@
 
 //! hs-admin, the dashboard emulating `wp-admin` (ADR 0008).
 
+pub mod about;
 pub mod actions;
 pub mod admin_bar;
 pub mod appearance;
 pub mod assets;
+pub mod boot;
 pub mod comments;
 pub mod dashboard;
 pub mod die;
 pub mod editor;
 pub mod extension_page;
+pub mod icons;
+pub mod isolation;
 pub mod list_table;
 pub mod login;
 mod look;

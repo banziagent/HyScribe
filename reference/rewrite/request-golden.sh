@@ -35,6 +35,7 @@ PATHS=(
   /wp-sitemap-taxonomies-category-1.xml /wp-sitemap-users-1.xml /wp-sitemap.xsl /robots.txt /favicon.ico /sitemap.xml
   /sitemap.xml.gz /wp-json/ /wp-json/wp/v2/posts /index.php/wp-json/wp/v2 /wp-atom.php /wp-rss2.php /x/wp-feed.php
   /wp-app.php/x /wp-register.php /index.php/2026/10/27/hello-world/ /index.php/hello-world/ /index.php/category/uncategorized/
+  /random/ /random /random/category/uncategorized/ /random/tag/foo/ /random/author/admin/ /random/type/aside/ /random/page/2/ /random/feed/
   /index.php/feed/ /%E2%82%AC/ /caf%C3%A9/ '/hello%20world/' /hello-world/?p=2 '/?p=1' '/hello-world/?s=x' /archives/1 /archives/1/
   /archives/1/2/ /archives/1/feed/ /archives/date/2026/10/ /1/ /1/2/ /date/2026/10/ /blog/hello-world/ /blog/2026/hello-world.html
   /blog/2026/ /blog/author/admin/ /blog/type/aside/ /topics/uncategorized/ /sections/uncategorized/ /labels/foo/ /tags/foo/

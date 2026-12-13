@@ -1103,10 +1103,9 @@ fn plugins(site: &dyn ActionSite, asked: &Asked) -> Option<Checked> {
 
 /// The Ajax actions `admin-ajax.php` answers for a user logged in, by the
 /// method that registers them.
-const AJAX_GET: [&str; 9] = [
+const AJAX_GET: [&str; 8] = [
     "fetch-list",
     "ajax-tag-search",
-    "wp-compression-test",
     "imgedit-preview",
     "oembed-cache",
     "autocomplete-user",
@@ -1115,7 +1114,7 @@ const AJAX_GET: [&str; 9] = [
     "rest-nonce",
 ];
 
-const AJAX_POST: [&str; 87] = [
+const AJAX_POST: [&str; 88] = [
     "oembed-cache",
     "image-editor",
     "delete-comment",
@@ -1138,6 +1137,7 @@ const AJAX_POST: [&str; 87] = [
     "add-user",
     "closed-postboxes",
     "hidden-columns",
+    "meta-box-reordering",
     "update-welcome-panel",
     "menu-get-metabox",
     "wp-link-ajax",
@@ -1286,9 +1286,6 @@ fn screen_page(asked: &Asked) -> Checked {
 
 fn ajax_action(site: &dyn ActionSite, asked: &Asked, action: &str) -> Checked {
     match action {
-        // The nonce of the answers that keep the result is checked once the
-        // test's headers are set, as `wp_ajax_wp_compression_test()` does.
-        "wp-compression-test" => allowed(site.current_user_can("manage_options", &[])),
         "delete-tag" => {
             let id = post_int(asked, "tag_ID");
             ajax_referer(site, asked, &format!("delete-tag_{id}"), None)?;
@@ -1388,6 +1385,12 @@ fn ajax_action(site: &dyn ActionSite, asked: &Asked, action: &str) -> Checked {
             ajax_referer(site, asked, "meta-box-order", None)?;
             screen_page(asked)
         }
+        "meta-box-reordering" => ajax_referer(
+            site,
+            asked,
+            "screen-options-nonce",
+            Some("screenoptionnonce"),
+        ),
         "update-welcome-panel" => {
             ajax_referer(
                 site,

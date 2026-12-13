@@ -15,8 +15,9 @@ use crate::page::{object, text};
 use crate::posts::PostsSite;
 
 const MIME_TYPES: &[u8] = include_bytes!("../../../../wordpress/wp-includes/mime-types.json");
-const DEFAULT_EDITOR_STYLES: &str = "css/dist/block-editor/default-editor-styles.css";
-const EDITOR_STYLE: &str = "assets/css/editor-style.css";
+/// The default editor styles of `get_default_block_editor_settings()`, which
+/// WordPress 7.2 holds in the function itself.
+const DEFAULT_EDITOR_STYLES: &str = "body{font-family:-apple-system,system-ui,\"Segoe UI\",Roboto,Oxygen-Sans,Ubuntu,Cantarell,\"Helvetica Neue\",sans-serif;font-size:18px;line-height:1.5;--wp--style--block-gap:2em}p{line-height:1.8}";
 
 /// An ordered PHP array, whose keys keep their place when set again.
 #[derive(Default)]
@@ -44,7 +45,7 @@ fn list(items: impl IntoIterator<Item = Value>) -> Value {
 }
 
 /// `get_allowed_mime_types()`: htm, html and js only with `unfiltered_html`.
-fn allowed_mime_types(unfiltered: bool) -> Value {
+pub(crate) fn allowed_mime_types(unfiltered: bool) -> Value {
     static TYPES: OnceLock<Value> = OnceLock::new();
     let types = TYPES.get_or_init(|| json_decode(MIME_TYPES).unwrap_or_default());
     let added = |key: &Key| match key.to_php_string().as_slice() {
@@ -94,7 +95,6 @@ fn defaults(site: &dyn PostsSite) -> Settings {
         ]);
         (Key::String(slug.as_bytes().to_vec()), size)
     });
-    let css = hyscribe_assets::wp_includes_read(DEFAULT_EDITOR_STYLES).unwrap_or_default();
     let upload = if site.can("upload_files") {
         2_097_152
     } else {
@@ -109,8 +109,15 @@ fn defaults(site: &dyn PostsSite) -> Settings {
             allowed_mime_types(site.can("unfiltered_html")),
         ),
         (
+            "autoAttachMediaEnabled",
+            Value::Bool(Value::String(option("wp_attachment_pages_enabled")).is_empty()),
+        ),
+        (
             "defaultEditorStyles",
-            list([object(vec![("css", Value::String(css.to_vec()))])]),
+            list([object(vec![(
+                "css",
+                Value::String(DEFAULT_EDITOR_STYLES.as_bytes().to_vec()),
+            )])]),
         ),
         ("blockCategories", block_categories()),
         ("isRTL", Value::Bool(false)),
@@ -168,27 +175,22 @@ fn styles(site: &dyn PostsSite) -> Value {
         "user",
         true,
     ));
-    // `get_block_editor_theme_styles()`: the stylesheet `add_editor_style()` names.
-    if !site.active_theme().has_editor_style() {
-        styles.extend(duotone_styles(global.settings()));
-        return list(styles);
+    // `get_block_editor_theme_styles()`: the stylesheets `add_editor_style()`
+    // names, those of the theme's files.
+    let theme = site.active_theme();
+    let site_url = crate::assets::Urls::site_url(site);
+    let files = theme.editor_style_files();
+    for (file, css) in files
+        .iter()
+        .filter_map(|file| theme.file_bytes(file).map(|css| (file, css)))
+    {
+        styles.push(object(vec![
+            ("css", Value::String(css.to_vec())),
+            ("baseURL", text(&theme.file_uri(&site_url, file))),
+            ("__unstableType", text("theme")),
+            ("isGlobalStyles", Value::Bool(false)),
+        ]));
     }
-    let file = format!(
-        "wp-content/themes/{}/{EDITOR_STYLE}",
-        site.active_theme().slug()
-    );
-    let css = hyscribe_render::theme::theme_file(site.active_theme().slug(), EDITOR_STYLE)
-        .unwrap_or_default()
-        .1;
-    styles.push(object(vec![
-        ("css", Value::String(css.to_vec())),
-        (
-            "baseURL",
-            text(&format!("{}/{file}", crate::assets::Urls::site_url(site))),
-        ),
-        ("__unstableType", text("theme")),
-        ("isGlobalStyles", Value::Bool(false)),
-    ]));
     styles.extend(duotone_styles(global.settings()));
     list(styles)
 }

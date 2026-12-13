@@ -36,5 +36,30 @@ fn matches_php() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!(golden.lines().count(), 106);
+    assert_eq!(golden.lines().count(), 160);
+}
+
+/// The SVG's own style comes first, trimmed of spaces and trailing
+/// semicolons, and the block's styles follow it.
+#[test]
+fn styles_merge_after_the_svg_own() {
+    use super::merge_style;
+    assert_eq!(
+        merge_style(b"fill: none", b"color:red;"),
+        b"fill: none; color:red;"
+    );
+    assert_eq!(
+        merge_style(b" fill: none;; ", b"rotate: 9deg;"),
+        b"fill: none; rotate: 9deg;"
+    );
+    assert_eq!(merge_style(b"", b"color:red;"), b"color:red;");
+    assert_eq!(merge_style(b" ;; ", b"color:red;"), b"color:red;");
+}
+
+/// An SVG with no `style` attribute has no style of its own to keep.
+#[test]
+fn an_svg_without_style_has_none_of_its_own() {
+    let mut tags = hyscribe_html::TagProcessor::new(&b"<svg></svg>"[..]);
+    tags.next_tag(Some(b"SVG"), None);
+    assert!(super::style_of(&mut tags).is_empty());
 }

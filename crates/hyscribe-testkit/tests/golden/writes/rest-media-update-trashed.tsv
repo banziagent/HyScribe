@@ -1,8 +1,8 @@
 # The rows PHP WordPress writes for the action rest-media-update-trashed (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:15 to 2026-12-04 02:55:15 UTC.
+# %now% and %unix% stand for times from 2026-12-12 02:35:07 to 2026-12-12 02:35:07 UTC.
 # %wp_posts:1% is 9301.
-# %wp_postmeta:1% is 9765.
-# %wp_postmeta:2% is 9766.
-# %wp_postmeta:3% is 9767.
-# %wp_postmeta:4% is 9768.
+# %wp_postmeta:1% is 913.
+# %wp_postmeta:2% is 914.
+# %wp_postmeta:3% is 915.
+# %wp_postmeta:4% is 916.
 wp_posts	%wp_posts:1%	~	post_title	A write oracle picture	Renamed in the trash

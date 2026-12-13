@@ -19,9 +19,12 @@
 #   wordpress/wp-includes/rest-settings.json        the settings the REST API settings route shows, with their options and schemas
 #   wordpress/wp-includes/rest-widget-types.json    the widget types, as the REST API widget types route gives them
 #   wordpress/wp-includes/rest-registered.json      the block types and core pattern categories, as the REST API gives them (reference/rest/registered.php)
+#   wordpress/wp-includes/entities.json             the entity actions and fields core registers, as their REST routes give them (reference/rest/entities-registered.php)
+#   wordpress/wp-includes/abilities.json            the abilities API's categories, abilities (with their schemas) and the settings `core/settings-get` exposes (reference/rest/abilities-registered.php)
 #   wordpress/wp-includes/dependencies.json         the styles and scripts load-styles.php and load-scripts.php serve
 #   wordpress/wp-includes/registry.json             the styles and scripts an admin request registers, with placeholders for its URLs and nonces
 #   wordpress/wp-includes/icons.json                the registered icons' sanitized SVG
+#   wordpress/wp-includes/icon-library.json         the icon collections (label, description, public) and each registered icon's label, collection and keywords
 #   wordpress/wp-includes/blocks/<name>/*.min.css   core block styles (LTR)
 #   wordpress/wp-includes/css/dist/block-library/*.min.css
 #   wordpress/wp-includes/css/wp-block-template-skip-link.min.css
@@ -30,6 +33,8 @@
 #   wordpress/wp-includes/css/wp-embed-template.min.css, js/wp-embed-template.min.js
 #     and js/wp-embed.min.js                         the embed template's style and scripts
 #   wordpress/wp-includes/script-modules.json      the registered script modules
+#   wordpress/wp-includes/admin-icons.json         the core-admin icons and the Dashicons they replace
+#   wordpress/wp-includes/build-pages.json         the boot module and the routes of the Font Library and Connectors screens (reference/wordpress/build-pages.php)
 #   wordpress/VERSION
 # All GPL-2.0-or-later (ADR 0004). Re-run when the pinned version changes.
 set -euo pipefail
@@ -65,6 +70,13 @@ mkdir -p "$OUT"
 # The MIME types a visitor may upload, which Atom enclosures are checked
 # against.
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $out = array(); foreach ( WP_Icons_Registry::get_instance()->get_registered_icons() as $icon ) { $out[ $icon["name"] ] = $icon["content"]; } ksort( $out ); echo wp_json_encode( $out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );' > "$OUT/wp-includes/icons.json"
+# The icon collections and what each icon carries besides its SVG: its label,
+# collection and keywords, in registration order.
+"$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $collections = array(); foreach ( WP_Icon_Collections_Registry::get_instance()->get_all_registered() as $slug => $collection ) { $collections[ $slug ] = $collection; } $icons = array(); foreach ( WP_Icons_Registry::get_instance()->get_registered_icons() as $icon ) { $icons[] = array( "name" => $icon["name"], "label" => $icon["label"], "collection" => $icon["collection"], "keywords" => $icon["keywords"] ?? array() ); } echo wp_json_encode( array( "collections" => $collections, "icons" => $icons ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT );' > "$OUT/wp-includes/icon-library.json"
+# The admin icons (the core-admin collection, which the menu, the admin bar
+# and the dashboard print inline) as WP_Icons_Registry gives them, and the
+# Dashicons each replaces (get_admin_icon_name_for_dashicon()).
+"$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; $registry = WP_Icons_Registry::get_instance(); $icons = array(); $dashicons = array(); foreach ( $registry->get_registered_icons() as $icon ) { if ( str_starts_with( $icon["name"], "core-admin/" ) ) { $icons[ $icon["name"] ] = $icon["content"]; } } foreach ( include ABSPATH . WPINC . "/assets/icon-library-manifest.php" as $data ) { foreach ( $data["dashicons"] ?? array() as $dashicon ) { $dashicons[ $dashicon ] = $registry->get_admin_icon_name_for_dashicon( $dashicon ); } } ksort( $icons ); ksort( $dashicons ); echo wp_json_encode( array( "icons" => $icons, "dashicons" => $dashicons ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );' > "$OUT/wp-includes/admin-icons.json"
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 0 ); echo wp_json_encode( get_allowed_mime_types(), JSON_UNESCAPED_SLASHES ), "\n";' > "$OUT/wp-includes/mime-types.json"
 # wp_get_mime_types(): each extension pattern and its type, which uploads
 # are checked and named against.
@@ -95,9 +107,14 @@ mkdir -p "$OUT"
 # context, without links.
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 1 ); $request = new WP_REST_Request( "GET", "/wp/v2/widget-types" ); $request->set_param( "context", "edit" ); echo wp_json_encode( array_map( function ( $type ) { unset( $type["_links"] ); return $type; }, rest_do_request( $request )->get_data() ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ), "\n";' > "$OUT/wp-includes/rest-widget-types.json"
 # The styles and scripts as load-styles.php and load-scripts.php register
-# them, booted as they boot, without the rest of WordPress: each handle's
+# them, booted as load-styles.php and load-scripts.php booted them before 7.2
+# (which no longer concatenates and dropped wp-admin/includes/noop.php, so
+# reference/wordpress/noop.php, 7.1.5's file, stands in, with the functions that
+# 7.2 calls without checking for them), without the rest of
+# WordPress: each handle's
 # file, version and, for styles, whether it has an RTL twin.
-"$DOCKER" exec "$NAME" php -r 'define( "ABSPATH", "/var/www/html/" ); define( "WPINC", "wp-includes" ); define( "WP_CONTENT_DIR", ABSPATH . "wp-content" ); require ABSPATH . "wp-admin/includes/noop.php"; foreach ( array( "theme", "class-wp-theme-json-resolver", "global-styles-and-settings", "script-loader", "version" ) as $file ) { require_once ABSPATH . WPINC . "/$file.php"; } $styles = new WP_Styles(); wp_default_styles( $styles ); $scripts = new WP_Scripts(); wp_default_scripts( $scripts ); wp_default_packages_vendor( $scripts ); wp_default_packages_scripts( $scripts ); $out = array(); foreach ( array( "styles" => $styles, "scripts" => $scripts ) as $kind => $registry ) { foreach ( $registry->registered as $handle => $item ) { $out[ $kind ][ $handle ] = array( "src" => $item->src, "ver" => $item->ver ); if ( "styles" === $kind && ! empty( $item->extra["rtl"] ) ) { $out[ $kind ][ $handle ]["rtl"] = true; } } ksort( $out[ $kind ] ); } echo json_encode( $out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ), "\n";' > "$OUT/wp-includes/dependencies.json"
+"$DOCKER" cp "$ROOT/reference/wordpress/noop.php" "$NAME:/tmp/noop.php"
+"$DOCKER" exec "$NAME" php -r 'define( "ABSPATH", "/var/www/html/" ); define( "WPINC", "wp-includes" ); define( "WP_CONTENT_DIR", ABSPATH . "wp-content" ); require "/tmp/noop.php"; foreach ( array( "theme", "class-wp-theme-json-resolver", "global-styles-and-settings", "script-loader", "version" ) as $file ) { require_once ABSPATH . WPINC . "/$file.php"; } $styles = new WP_Styles(); wp_default_styles( $styles ); $scripts = new WP_Scripts(); wp_default_scripts( $scripts ); wp_default_packages_vendor( $scripts ); wp_default_packages_scripts( $scripts ); $out = array(); foreach ( array( "styles" => $styles, "scripts" => $scripts ) as $kind => $registry ) { foreach ( $registry->registered as $handle => $item ) { $out[ $kind ][ $handle ] = array( "src" => $item->src, "ver" => $item->ver ); if ( "styles" === $kind && ! empty( $item->extra["rtl"] ) ) { $out[ $kind ][ $handle ]["rtl"] = true; } } ksort( $out[ $kind ] ); } echo json_encode( $out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ), "\n";' > "$OUT/wp-includes/dependencies.json"
 # The styles and scripts an admin request registers, everything WP_Styles and
 # WP_Scripts print from. What depends on the site or the request is a
 # placeholder: the REST root, admin URLs, other site URLs, the REST nonce,
@@ -109,10 +126,16 @@ for context in post data; do
 done
 "$DOCKER" cp "$ROOT/reference/rest/registered.php" "$NAME:/tmp/registered.php"
 "$DOCKER" exec "$NAME" php /tmp/registered.php core > "$OUT/wp-includes/rest-registered.json"
+"$DOCKER" cp "$ROOT/reference/rest/entities-registered.php" "$NAME:/tmp/entities-registered.php"
+"$DOCKER" exec "$NAME" php /tmp/entities-registered.php > "$OUT/wp-includes/entities.json"
+"$DOCKER" cp "$ROOT/reference/rest/abilities-registered.php" "$NAME:/tmp/abilities-registered.php"
+"$DOCKER" exec "$NAME" php /tmp/abilities-registered.php > "$OUT/wp-includes/abilities.json"
+"$DOCKER" cp "$ROOT/reference/wordpress/build-pages.php" "$NAME:/tmp/build-pages.php"
+"$DOCKER" exec "$NAME" php /tmp/build-pages.php > "$OUT/wp-includes/build-pages.json"
 cat > "$OUT/README.md" <<'README'
 # WordPress core data
 
-Files from WordPress core that HyScribe uses as data: the core `theme.json`, every core block's `block.json`, the block types as WordPress registers them (`blocks/registry.json`) and their `block.json` in registration order (`blocks/registered.json`), the tags and attributes `wp_kses_post()` and `wp_kses_data()` allow (`kses-post.json`, `kses-data.json`), the MIME types a visitor may upload (`mime-types.json`), the capability data of the post types, taxonomies and post statuses (`capabilities.json`), the REST API's routes (`rest-routes.json`) and their descriptions (`rest-descriptions.json`), the post types and taxonomies it shows (`rest-post-types.json`, `rest-taxonomies.json`), its settings (`rest-settings.json`) and the block types and core pattern categories it gives (`rest-registered.json`), the styles and scripts the admin's concatenating loaders serve (`dependencies.json`), the styles and scripts an admin request registers with placeholders for its URLs and nonces (`registry.json`), the registered script modules (`script-modules.json`), the registered icons' sanitized SVG (`icons.json`), the block library, skip link and classic theme styles, the emoji detection script, and the embed template's style and scripts. Exported by `reference/wordpress/export.sh` from the pinned version in `VERSION`. Never edit by hand.
+Files from WordPress core that HyScribe uses as data: the core `theme.json`, every core block's `block.json`, the block types as WordPress registers them (`blocks/registry.json`) and their `block.json` in registration order (`blocks/registered.json`), the tags and attributes `wp_kses_post()` and `wp_kses_data()` allow (`kses-post.json`, `kses-data.json`), the MIME types a visitor may upload (`mime-types.json`), the capability data of the post types, taxonomies and post statuses (`capabilities.json`), the REST API's routes (`rest-routes.json`) and their descriptions (`rest-descriptions.json`), the post types and taxonomies it shows (`rest-post-types.json`, `rest-taxonomies.json`), its settings (`rest-settings.json`) and the block types and core pattern categories it gives (`rest-registered.json`), the styles and scripts the admin's concatenating loaders serve (`dependencies.json`), the styles and scripts an admin request registers with placeholders for its URLs and nonces (`registry.json`), the registered script modules (`script-modules.json`), the registered icons' sanitized SVG (`icons.json`), the admin icons and the Dashicons they replace (`admin-icons.json`), the block library, skip link and classic theme styles, the emoji detection script, and the embed template's style and scripts. Exported by `reference/wordpress/export.sh` from the pinned version in `VERSION`. Never edit by hand.
 
 License: GPL-2.0-or-later, as WordPress (ADR 0004).
 README

@@ -79,9 +79,21 @@ pub fn isset(value: Option<&Value>) -> bool {
     !matches!(value, None | Some(Value::Null))
 }
 
-/// WordPress's `absint( $value )`.
+/// WordPress's `absint( $value )` (7.2's: a finite float beyond the
+/// integers, and `PHP_INT_MIN`, give `PHP_INT_MAX`; other non-finite
+/// floats 0).
 pub fn absint(value: &Value) -> u64 {
-    value.to_int().unsigned_abs()
+    const TWO_63: f64 = 9_223_372_036_854_775_808.0;
+    if let Value::Float(float) = value {
+        let float = float.to_f64();
+        if float.is_finite() && (float <= -TWO_63 || float >= TWO_63) {
+            return i64::MAX.unsigned_abs();
+        }
+    }
+    match value.to_int() {
+        i64::MIN => i64::MAX.unsigned_abs(),
+        int => int.unsigned_abs(),
+    }
 }
 
 /// `(int) $float`: truncated, wrapping modulo 2^64 when out of range, and
@@ -268,6 +280,21 @@ mod tests {
         assert_eq!(object.to_float(), 1.0);
         assert_eq!(object.to_int(), 1);
         assert_eq!(absint(&Value::String(b"-7".to_vec())), 7);
+        let float = |f| Value::Float(crate::Float::from_f64(f));
+        assert_eq!(absint(&float(-2.9)), 2);
+        assert_eq!(absint(&float(9.3e19)), i64::MAX.unsigned_abs());
+        assert_eq!(absint(&float(-9.3e19)), i64::MAX.unsigned_abs());
+        assert_eq!(
+            absint(&float(9_223_372_036_854_775_808.0)),
+            i64::MAX.unsigned_abs()
+        );
+        assert_eq!(
+            absint(&float(9_223_372_036_854_774_784.0)),
+            9_223_372_036_854_774_784
+        );
+        assert_eq!(absint(&float(f64::INFINITY)), 0);
+        assert_eq!(absint(&float(f64::NAN)), 0);
+        assert_eq!(absint(&Value::Int(i64::MIN)), i64::MAX.unsigned_abs());
         assert!(isset(Some(&Value::Bool(false))));
         assert!(!isset(Some(&Value::Null)));
         assert!(!isset(None));

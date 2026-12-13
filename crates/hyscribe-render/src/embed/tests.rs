@@ -25,6 +25,9 @@ pub(crate) struct Embeds {
     /// Whether every fetch is stopped by a redirect off the list.
     pub(crate) away: bool,
     pub(crate) redirects: RefCell<Vec<Redirects>>,
+    /// Whether the site keeps embeds a block fetched, in `cache`.
+    pub(crate) cached: bool,
+    pub(crate) cache: crate::embed::OembedCache,
 }
 
 impl Embeds {
@@ -41,6 +44,8 @@ impl Embeds {
             limits: RefCell::new(Vec::new()),
             away: false,
             redirects: RefCell::new(Vec::new()),
+            cached: false,
+            cache: Default::default(),
             allowed: EmbedHosts {
                 providers: true,
                 hosts: vec![
@@ -63,6 +68,10 @@ impl Embeds {
 }
 
 impl Site for Embeds {
+    fn oembed_cache(&self) -> Option<&crate::embed::OembedCache> {
+        self.cached.then_some(&self.cache)
+    }
+
     fn option(&self, name: &str) -> Option<Vec<u8>> {
         self.install.option(name)
     }
@@ -106,7 +115,7 @@ impl Site for Embeds {
         }
         assert!(
             args.user_agent
-                .starts_with(b"WordPress/7.1.5; http://127.0.0.1:8081")
+                .starts_with(b"WordPress/7.2; http://127.0.0.1:8081")
         );
         self.fetches.then(|| testing::get(url, args.limit))
     }
@@ -426,4 +435,10 @@ fn finds_embedded_quotes_and_media() {
         Renderer::new(&theme, &site, &request).autoembed(url);
         assert_eq!(site.asked.borrow().len(), asked);
     }
+}
+
+/// A site that says nothing keeps no embeds.
+#[test]
+fn a_plain_site_keeps_no_embeds() {
+    assert!(DefaultInstall { home: Vec::new() }.oembed_cache().is_none());
 }

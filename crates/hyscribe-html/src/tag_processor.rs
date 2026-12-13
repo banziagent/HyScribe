@@ -251,8 +251,8 @@ fn php_substr(text: &[u8], start: usize, length: isize) -> &[u8] {
     text.get(start..end).unwrap_or_default()
 }
 
-/// `\r\n` and `\r` as `\n`.
-fn normalize_newlines(text: &[u8]) -> Vec<u8> {
+/// `\r\n` and `\r` as `\n`, as the HTML API reads text.
+pub fn normalize_newlines(text: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.iter().peekable();
     while let Some(&b) = bytes.next() {
@@ -267,7 +267,7 @@ fn normalize_newlines(text: &[u8]) -> Vec<u8> {
 }
 
 /// `str_replace( "\0", "\u{FFFD}", $name )`.
-fn replace_nulls(name: &[u8]) -> Vec<u8> {
+pub fn replace_nulls(name: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(name.len());
     for &b in name {
         match b {
@@ -342,6 +342,11 @@ pub struct TagProcessor {
     /// Where a newline right after a `<pre>` or `<listing>` is dropped.
     skip_newline_at: Option<usize>,
     text_class: TextClass,
+    /// `inserts_special_atomic_elements`: false where the tree builder ignores
+    /// the start tag of a special atomic element, whose contents then stay
+    /// markup. The frameset modes, which insert only `<noframes>`, bail
+    /// before a token is read, so there is no third state.
+    inserts_special_atomic_elements: bool,
 }
 
 impl TagProcessor {
@@ -370,7 +375,15 @@ impl TagProcessor {
             namespace: Namespace::Html,
             skip_newline_at: None,
             text_class: TextClass::Generic,
+            inserts_special_atomic_elements: true,
         }
+    }
+
+    /// Whether the tree builder inserts the special atomic elements the next
+    /// token starts, set by the HTML processor (and kses's sanitizer) before
+    /// each token; where it does not, their contents are parsed as markup.
+    pub fn set_inserts_special_atomic_elements(&mut self, inserts: bool) {
+        self.inserts_special_atomic_elements = inserts;
     }
 
     /// The current token's span, when there is one.
@@ -390,7 +403,7 @@ impl TagProcessor {
 
     /// Where `set_bookmark()` would point: the current token's start and
     /// length.
-    pub(crate) fn current_span(&self) -> Option<(usize, usize)> {
+    pub fn current_span(&self) -> Option<(usize, usize)> {
         self.bookmarkable_span()
             .map(|span| (span.start, span.length))
     }
@@ -633,6 +646,21 @@ impl TagProcessor {
         true
     }
 
+    /// The span of the attribute `name` (lower case) on the current tag,
+    /// from its name to the end of its value: its first appearance;
+    /// `(0, 0)` when the tag has none.
+    pub fn attribute_span(&self, name: &[u8]) -> (usize, usize) {
+        self.attributes.get(name).map_or((0, 0), |attribute| {
+            (attribute.span.start, attribute.span.length)
+        })
+    }
+
+    /// Where the current token's modifiable text starts in the input, and
+    /// its length before any decoding.
+    pub fn modifiable_text_span(&self) -> (usize, usize) {
+        (self.text_starts_at, self.text_length)
+    }
+
     /// `text_node_classification`.
     pub fn text_class(&self) -> TextClass {
         self.text_class
@@ -771,6 +799,10 @@ impl TagProcessor {
             }
             _ => return true,
         };
+        // The contents of an ignored special atomic element stay markup.
+        if !self.inserts_special_atomic_elements {
+            return true;
+        }
         // Skipping parses the closing tag's attributes; the opener keeps its
         // own.
         let attributes = mem::take(&mut self.attributes);
@@ -1615,6 +1647,39 @@ fn is_processing_instruction(rest: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The spans kses's sanitizer reads the input's own escaping from.
+    #[test]
+    fn spans_point_into_the_input() {
+        let html = b"<p a=1 title='x' a=2>text</p>";
+        let mut tags = TagProcessor::new(html);
+        tags.next_token();
+        assert_eq!(tags.attribute_span(b"title"), (7, 9));
+        assert_eq!(tags.attribute_span(b"a"), (3, 3));
+        assert_eq!(tags.attribute_span(b"lang"), (0, 0));
+        tags.next_token();
+        assert_eq!(tags.modifiable_text_span(), (21, 4));
+    }
+
+    /// A special atomic element the tree builder does not insert is no atom:
+    /// its contents are read as markup (WordPress 7.2).
+    #[test]
+    fn special_atomic_elements_the_builder_ignores_hold_markup() {
+        let names = |inserts: bool| {
+            let mut tags = TagProcessor::new(b"<style><b>x</b></style><i>");
+            tags.set_inserts_special_atomic_elements(inserts);
+            let mut seen = Vec::new();
+            while tags.next_token() {
+                seen.push(tags.token_start());
+            }
+            seen
+        };
+        assert_eq!(names(true), [Some(0), Some(23)]);
+        assert_eq!(
+            names(false),
+            [Some(0), Some(7), Some(10), Some(11), Some(15), Some(23)]
+        );
+    }
 
     /// Each token's start, and which count as comments.
     #[test]

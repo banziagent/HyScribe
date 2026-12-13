@@ -27,7 +27,7 @@ use hyscribe_kses::{esc_attr, esc_html, esc_url_raw, strip_tags};
 use hyscribe_model::{OrderBy, Post, PostQuery, StatusFilter, Term, TermFilter, TimeCondition};
 use hyscribe_phpser::{
     Key, Value, add_query_values, is_empty_string, parse_str, php_trim, rawurlencode,
-    rawurlencode_deep, remove_query_arg, urldecode, urlencode,
+    rawurlencode_deep, remove_query_arg, urlencode,
 };
 use hyscribe_render::date::{self, Zone};
 use hyscribe_render::formatting::{
@@ -39,6 +39,7 @@ use hyscribe_render::head::{
 use hyscribe_render::link;
 use hyscribe_render::permalinks::{self, Permalinks, home_path};
 use hyscribe_render::post::{body_class, is_privacy_policy};
+use hyscribe_render::rewrite_rules::{page_by_path, page_path};
 use hyscribe_render::site::{Archive, Request, Taxonomy};
 use hyscribe_render::site_templates::{block_template, with_page_template};
 use hyscribe_render::template::render_template;
@@ -65,6 +66,7 @@ mod page_cache;
 mod preview_nonce;
 use preview_nonce::Entry;
 pub mod query;
+mod random;
 mod reads;
 mod redirect;
 mod rest;
@@ -118,6 +120,23 @@ const SECURITY_HEADERS: [(&str, &str); 3] = [
 /// The options the `WP_HOME` and `WP_SITEURL` constants replace.
 const URL_CONSTANTS: [(&str, &str); 2] = [("home", "WP_HOME"), ("siteurl", "WP_SITEURL")];
 
+/// `wp_is_random_content_redirect_enabled()`: random content redirects are
+/// on, as the `wp_enable_random_content_redirect` filter leaves them.
+pub(crate) fn random_enabled() -> bool {
+    hyscribe_model::hooks::apply_filters("wp_enable_random_content_redirect", true, &[])
+}
+
+/// The random rules' `build`, run where a callback of an extension on one of
+/// their hooks may wait for the request's reads.
+fn built_where_callbacks_may_block(build: &dyn Fn() -> Arc<rewrite::Rewriter>) -> Arc<rewrite::Rewriter> {
+    let hooks = ["random_rewrite_rules", "wp_enable_random_content_redirect"];
+    if hooks.into_iter().any(hyscribe_model::hooks::has_action) {
+        tokio::task::block_in_place(build)
+    } else {
+        build()
+    }
+}
+
 /// What a request needs: the database and the options WordPress loads on
 /// every request.
 #[derive(Debug)]
@@ -156,6 +175,8 @@ pub struct Site {
     /// `AUTHOR_ARCHIVES`: author archives are served, as WordPress serves
     /// them; off, they answer 404 (docs/SECURITY_MODEL.md).
     author_archives: bool,
+    /// The pools of post IDs random content redirects choose from.
+    random_pools: random::Pools,
     /// `BEHIND_PROXY` with `TRUSTED_PROXIES`: the peers whose
     /// `X-Forwarded-For` names the client; none when not behind a
     /// proxy.
@@ -186,6 +207,8 @@ pub struct Site {
     feed_hosts: Arc<Vec<Vec<u8>>>,
     /// Where embeds may fetch from (`EMBED_ALLOWED_HOSTS`).
     embed_hosts: Arc<hyscribe_render::site::EmbedHosts>,
+    /// The embeds blocks fetched lately, kept in memory.
+    oembeds: Arc<hyscribe_render::site::OembedCache>,
     /// The mail transport (ADR 0016), off until [`Site::with_mail`].
     mailer: Arc<hyscribe_mail::Mailer>,
     /// The filters rendering runs, under WordPress's names: none attached
@@ -259,7 +282,7 @@ impl Site {
         home: Option<String>,
         siteurl: Option<String>,
     ) -> Result<Site, DbError> {
-        let theme = Arc::new(theme::twentytwentyfive());
+        let theme = Arc::new(theme::default_theme());
         let mut site = Site {
             db,
             options: Arc::default(),
@@ -281,6 +304,7 @@ impl Site {
             urls: Vec::new(),
             public_users: true,
             author_archives: false,
+            random_pools: random::Pools::default(),
             proxies: None,
             time_limit: DEFAULT_TIME_LIMIT,
             constants: hyscribe_config::Constants::default(),
@@ -294,6 +318,7 @@ impl Site {
             fetch: None,
             feed_hosts: Arc::default(),
             embed_hosts: Arc::default(),
+            oembeds: Arc::default(),
             mailer: Arc::new(mail_off()),
             hooks: Arc::new(()),
             page_cache: None,
@@ -340,6 +365,7 @@ impl Site {
             urls: self.urls.clone(),
             public_users: self.public_users,
             author_archives: self.author_archives,
+            random_pools: self.random_pools.clone(),
             proxies: self.proxies.clone(),
             time_limit: self.time_limit,
             constants: self.constants,
@@ -353,6 +379,7 @@ impl Site {
             fetch: self.fetch.clone(),
             feed_hosts: Arc::clone(&self.feed_hosts),
             embed_hosts: Arc::clone(&self.embed_hosts),
+            oembeds: Arc::clone(&self.oembeds),
             mailer: Arc::clone(&self.mailer),
             hooks: Arc::clone(&self.hooks),
             page_cache: self.page_cache.clone(),
@@ -641,15 +668,35 @@ impl Site {
     /// the running extensions' own.
     fn build_rewriter(&mut self) {
         let running = self.running.as_ref();
-        let added = running.map(|running| running.request.rules());
-        self.rewriter = self.compiled.rewriter(&rewrite::Settings {
-            structure: &self.option("permalink_structure"),
-            category_base: &self.option("category_base"),
-            tag_base: &self.option("tag_base"),
-            page_on_front: &self.option("page_on_front"),
-            home_path: home_path(&self.home),
-            added: &added.unwrap_or_default(),
-        });
+        let added = running.map(|running| rewrite::added(&running.request.rules()));
+        let added = added.unwrap_or_default();
+        let base = hyscribe_render::rewrite_rules::random_base(self.raw_option("wp_random_base"));
+        let types = running.map(|running| random::rule_types(running.request.post_types()));
+        let types = types.unwrap_or_default();
+        // `get_option()` runs `_wp_filter_taxonomy_base()` on both bases.
+        let taxonomy = |name| hyscribe_render::rewrite_rules::taxonomy_base(self.raw_option(name));
+        let (category_base, tag_base) = (taxonomy("category_base"), taxonomy("tag_base"));
+        let build = || {
+            let enabled = random_enabled();
+            self.compiled.rewriter(&rewrite::Settings {
+                structure: &self.option("permalink_structure"),
+                category_base: &category_base,
+                tag_base: &tag_base,
+                page_on_front: &self.option("page_on_front"),
+                home_path: home_path(&self.home),
+                added: &added,
+                random_base: enabled.then_some(base.as_str()),
+                random_types: &types,
+            })
+        };
+        // The extensions' filters on the random rules run in the request's scope.
+        let rewriter = match running {
+            Some(running) => hyscribe_model::hooks::scoped(&extensions::dispatch(running), || {
+                built_where_callbacks_may_block(&build)
+            }),
+            None => build(),
+        };
+        self.rewriter = rewriter;
     }
 
     fn option(&self, name: &str) -> String {
@@ -976,6 +1023,13 @@ async fn current(
     match site.reloaded().await {
         Ok(now) => {
             let now = admin::saves::themes::checked(now).await;
+            // `wp-admin/admin.php` of every screen but admin-ajax.php.
+            let path = under_folder(home_path(&now.option("siteurl")), uri.path()).unwrap_or("/");
+            let now = if admin::is_admin(path) && path != "/hs-admin/admin-ajax" {
+                admin::next_load(now).await
+            } else {
+                now
+            };
             extensions::upgrade(&now);
             // The extensions answer the hooks of the request's work (ADR 0022).
             let running = extensions::request(
@@ -1258,7 +1312,7 @@ enum Outcome {
     /// The feed of the page's posts or of comments.
     Feed(Box<Page>, feed::Feed),
     Redirect(String),
-    /// A sitemap or its stylesheet.
+    /// A sitemap.
     Xml(Vec<u8>),
     /// `robots.txt`.
     Robots(Vec<u8>),
@@ -1357,9 +1411,9 @@ async fn page(
         };
         return comment_post::respond(&site, asked).await;
     }
-    // The loaders read only the query, whatever the method, as PHP's do.
+    // The loaders answer 410 whatever the method, as PHP's do.
     if let Some(loader) = loaders::Loader::at(inner.path()).filter(|_| page_method) {
-        return loaders::load(loader, uri.query(), &headers, now() as u64);
+        return loaders::gone(loader);
     }
     if admin::is_admin(inner.path()) && page_method {
         let entry = if inner.path() == "/hs-admin/admin-ajax" {
@@ -1477,7 +1531,7 @@ async fn page(
             .await
             .map(|outcome| (outcome, Vec::new()))
     } else {
-        outcome(&site, (&uri, &original), &query, viewer.as_ref()).await
+        outcome(&site, (&uri, &original), &query, viewer.as_ref(), read).await
     };
     let (outcome, links) = match routed {
         Ok(routed) => routed,
@@ -1672,8 +1726,13 @@ async fn outcome(
     (uri, original): (&Uri, &Uri),
     query: &HashMap<String, String>,
     viewer: Option<&Arc<viewer::Viewer>>,
+    read: bool,
 ) -> Result<(Outcome, Vec<String>), DbError> {
-    let outcome = route(site, uri.path(), uri.query(), query, viewer).await?;
+    // `WP::handle_random()`, which runs before the main query.
+    let outcome = match random::request(site, original, query, read).await? {
+        Some(outcome) => outcome,
+        None => route(site, uri.path(), uri.query(), query, viewer).await?,
+    };
     // `template_redirect`, the extensions' callbacks before 10 running
     // before `redirect_canonical()`, the rest after it.
     let sent = || viewer.map_or_else(Vec::new, |_| login::nocache());
@@ -1710,7 +1769,7 @@ async fn outcome(
     } else {
         match redirected(site, outcome, (10, i32::MAX), sent()) {
             ControlFlow::Break(answered) => return Ok((answered, Vec::new())),
-            ControlFlow::Continue(outcome) => outcome,
+            ControlFlow::Continue(outcome) => canonical::admin_locations(site, original, outcome),
         }
     };
     let outcome = robots(site, query, sitemaps::serve(site, query, outcome).await?);
@@ -2344,7 +2403,8 @@ fn reserved(path: &str) -> bool {
 /// Whether query var `name` leaves an author archive ported: the author
 /// vars, paging, feeds, and names that are no query vars.
 fn author_alone(name: &str) -> bool {
-    ["author", "author_name", "paged", "feed"].contains(&name) || !rewrite::is_query_var(name)
+    ["author", "author_name", "paged", "feed", "random"].contains(&name)
+        || !rewrite::is_query_var(name)
 }
 
 /// The post a request asks for, as `(query var, ID, post type)`: a non-zero
@@ -2453,14 +2513,21 @@ async fn route(
         if let Some(location) = date_redirect(site, raw_query, query) {
             return Ok(Outcome::Redirect(location));
         }
-        return Ok(
-            match redirect_to(site, target, raw_query, error_404(site, false)).await? {
-                Outcome::Redirect(location) if location == current => {
-                    Outcome::Page(Box::new(error_404(site, false)))
-                }
-                outcome => outcome,
-            },
-        );
+        let outcome = match redirect_to(site, target, raw_query, error_404(site, false)).await? {
+            Outcome::Redirect(location) if location == current => {
+                Outcome::Page(Box::new(error_404(site, false)))
+            }
+            outcome => outcome,
+        };
+        // `get_search_query()` reads `s` on the 404 page too.
+        return Ok(match outcome {
+            Outcome::Page(mut page) => {
+                page.request.search_query =
+                    shown_search(query).map_or_else(Vec::new, String::into_bytes);
+                Outcome::Page(page)
+            }
+            outcome => outcome,
+        });
     }
     // `attachment_id`, or `subpost_id` over it, is get_posts()'s `p`: a post
     // or page redirects to its link; attachment pages are not served yet.
@@ -3635,50 +3702,6 @@ fn matchable_status(status: &str) -> bool {
             | "request-failed"
             | "request-completed"
     )
-}
-
-/// `get_page_by_path()`'s parts of `path`: its names between slashes, each
-/// through `sanitize_title_for_query()`.
-fn page_path(path: &str) -> Vec<Vec<u8>> {
-    let path = rawurlencode(&urldecode(path.as_bytes()));
-    let path = String::from_utf8_lossy(&path)
-        .replace("%2F", "/")
-        .replace("%20", " ");
-    path.trim_matches('/')
-        .split('/')
-        .map(|part| sanitize_title_for_query(part.as_bytes()))
-        .collect()
-}
-
-/// `get_page_by_path()`'s choice among `pages`: one named the last of
-/// `parts` whose parents are named the parts before it, up to a top level
-/// one, a page before an attachment.
-fn page_by_path<'a>(parts: &[Vec<u8>], pages: &'a [Post]) -> Option<&'a Post> {
-    let by_id = |id: u64| pages.iter().find(|page| page.id == id);
-    let mut found = None;
-    for page in pages.iter().filter(|page| Some(&page.name) == parts.last()) {
-        let mut count = 0;
-        let mut at = page;
-        while let Some(parent) = (at.parent != 0).then(|| by_id(at.parent)).flatten() {
-            count += 1;
-            match parts
-                .len()
-                .checked_sub(count + 1)
-                .and_then(|i| parts.get(i))
-            {
-                Some(name) if *name == parent.name => at = parent,
-                _ => break,
-            }
-        }
-        // Every name on the way up matched, the last name included.
-        if at.parent == 0 && parts.len() == count + 1 {
-            found = Some(page);
-            if page.post_type == "page" {
-                break;
-            }
-        }
-    }
-    found
 }
 
 /// The arguments `redirect_canonical()` drops when it sends a request for

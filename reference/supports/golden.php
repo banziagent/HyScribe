@@ -48,6 +48,9 @@ $types    = array(
 		'shadow'               => array( '__experimentalSkipSerialization' => true ),
 		'ariaLabel'            => array( '__experimentalSkipSerialization' => true ),
 	),
+	'hyscribe-test/clip'        => array( 'color' => array( 'text' => true, 'background' => true, 'gradients' => true ), 'background' => array( 'backgroundClip' => true, 'gradient' => true ) ),
+	'hyscribe-test/clip-skips'  => array( 'color' => array( 'text' => true, 'background' => true, 'gradients' => true ), 'background' => array( 'backgroundClip' => true, '__experimentalSkipSerialization' => array( 'backgroundClip' ) ) ),
+	'hyscribe-test/clip-skip-all' => array( 'color' => array( 'text' => true, 'background' => true ), 'background' => array( 'backgroundClip' => true, '__experimentalSkipSerialization' => true ) ),
 	'hyscribe-test/loose-flags' => array(
 		'align'                => array(),
 		'anchor'               => 'yes',
@@ -199,6 +202,25 @@ foreach ( array( 'core/group', 'core/paragraph', 'hyscribe-test/bare', 'hyscribe
 		foreach ( $extras as $extra ) {
 			$cases[ $name . "\0" . wp_json_encode( $attrs ) . "\0" . wp_json_encode( $extra ) ] = array( $name, $attrs, $extra );
 		}
+	}
+}
+
+// A color clipped to the text paints the glyphs, so it adds no
+// `has-background` unless the block supports and serializes the clip.
+$clip = array( 'background' => array( 'backgroundClip' => 'text' ) );
+$clip_shapes = array(
+	array( 'backgroundColor' => 'base', 'style' => $clip ),
+	array( 'style' => array( 'color' => array( 'background' => '#222' ) ) + $clip ),
+	array( 'backgroundColor' => 'base', 'textColor' => 'contrast', 'style' => $clip ),
+	array( 'backgroundColor' => 'base', 'gradient' => 'g', 'style' => $clip ),
+	array( 'style' => array( 'color' => array( 'gradient' => 'linear-gradient(red,blue)', 'background' => '#222' ) ) + $clip ),
+	array( 'style' => array( 'color' => array( 'text' => '#111' ) ) + $clip ),
+	array( 'style' => $clip ),
+	array( 'backgroundColor' => 'base', 'style' => array( 'background' => array( 'backgroundClip' => 'border-box' ) ) ),
+);
+foreach ( array( 'core/paragraph', 'core/heading', 'core/group', 'hyscribe-test/clip', 'hyscribe-test/clip-skips', 'hyscribe-test/clip-skip-all' ) as $name ) {
+	foreach ( $clip_shapes as $attrs ) {
+		$cases[ $name . "\0" . wp_json_encode( $attrs ) ] = array( $name, $attrs );
 	}
 }
 

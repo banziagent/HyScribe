@@ -388,11 +388,6 @@ impl Urls for LoginReads<'_> {
             .replace("%user_id%", &self.profile_user.to_string())
             .replace("%time%", &self.now.to_string())
     }
-
-    fn can_compress_scripts(&self) -> bool {
-        let stored = self.reads.option("can_compress_scripts");
-        stored.is_some_and(|value| !hyscribe_phpser::is_empty_string(&value))
-    }
 }
 
 impl LoginSite for LoginReads<'_> {
@@ -422,6 +417,12 @@ impl LoginSite for LoginReads<'_> {
 
     fn login_url(&self, query: &str) -> String {
         format!("{}{PATH}{query}", self.site_url())
+    }
+
+    fn validate_redirect(&self, location: &[u8], fallback: &[u8]) -> Vec<u8> {
+        let host = hyscribe_kses::url_host(self.site.home.as_bytes()).unwrap_or_default();
+        let folder = hyscribe_render::permalinks::home_path(&self.site.home);
+        wp_validate_redirect(&wp_sanitize_redirect(location), &host, fallback, folder)
     }
 
     fn user_by_login(&self, login: &[u8]) -> Option<User> {

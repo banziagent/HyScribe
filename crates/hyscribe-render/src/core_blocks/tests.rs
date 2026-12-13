@@ -192,6 +192,7 @@ fn matches_php() {
             comment_held: false,
             terms: Default::default(),
             loading: Default::default(),
+            oembeds: Default::default(),
         };
         let ours = render_markup(&context, &markup);
         if ours != php {
@@ -245,6 +246,7 @@ fn relative_dates() {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     let markup = br#"<!-- wp:post-date {"format":"human-diff"} /-->"#;
     let posted = date::stored_unix("2026-10-27 10:00:00", Zone::Utc);
@@ -272,6 +274,7 @@ fn blocks_without_a_callback_render_their_saved_markup() {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     assert_eq!(render(&context, "core/paragraph", &[], b""), None);
     assert_eq!(
@@ -327,6 +330,7 @@ fn bindings_and_the_front_page() {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     let html =
         |markup: &str| String::from_utf8(render_markup(&context, markup.as_bytes())).unwrap();
@@ -408,6 +412,7 @@ fn post_terms_match_php() {
             comment_held: false,
             terms: Default::default(),
             loading: Default::default(),
+            oembeds: Default::default(),
         };
         assert_eq!(
             String::from_utf8_lossy(&render_markup(&context, &markup)),
@@ -480,6 +485,18 @@ impl Site for WithPost {
 /// The `adjacent` cases: the post navigation link around the fixture's post.
 #[test]
 fn post_navigation_links_match_php() {
+    post_navigation_links(false);
+}
+
+/// The `adjacent` cases with a script in the label, which 7.2's sanitizer
+/// drops with its text.
+#[test]
+fn post_navigation_link_scripts_match_php() {
+    post_navigation_links(true);
+}
+
+/// The `adjacent` cases whose markup has a script (or has none).
+fn post_navigation_links(scripts: bool) {
     let golden = include_str!("../../tests/golden/core-blocks.tsv");
     let theme = twentytwentyfive();
     let mut count = 0;
@@ -487,6 +504,9 @@ fn post_navigation_links_match_php() {
         let mut fields = line.split('\t').skip(1).map(unhex);
         let mut field = || fields.next().unwrap();
         let (markup, state, row, php) = (field(), object(&field()), object(&field()), field());
+        if markup.windows(7).any(|w| w == b"<script") != scripts {
+            continue;
+        }
         let full = |row: &Value| Post {
             date: text(row, "post_date"),
             ..post(row)
@@ -518,6 +538,7 @@ fn post_navigation_links_match_php() {
             comment_held: false,
             terms: Default::default(),
             loading: Default::default(),
+            oembeds: Default::default(),
         };
         assert_eq!(
             String::from_utf8_lossy(&render_markup(&context, &markup)),
@@ -528,7 +549,7 @@ fn post_navigation_links_match_php() {
         );
         count += 1;
     }
-    assert!(count > 200);
+    assert!(count > if scripts { 0 } else { 200 });
 }
 
 /// The `comments` cases: the comments wrapper and title.
@@ -557,6 +578,7 @@ fn comments_match_php() {
             comment_held: false,
             terms: Default::default(),
             loading: Default::default(),
+            oembeds: Default::default(),
         };
         assert_eq!(
             String::from_utf8_lossy(&render_markup(&context, &markup)),
@@ -595,6 +617,7 @@ fn legacy_comments_need_a_single_post() {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     for (markup, class) in [
         (
@@ -638,6 +661,7 @@ fn legacy_comments_run_for_posts_with_comments() {
             comment_held: false,
             terms: Default::default(),
             loading: Default::default(),
+            oembeds: Default::default(),
         };
         let block = &parse_blocks(markup)[0];
         let attrs = block.attrs.as_deref().unwrap();
@@ -676,6 +700,7 @@ fn avatar_defaults_without_options() {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     assert_eq!(
         String::from_utf8(render_markup(
@@ -689,6 +714,48 @@ fn avatar_defaults_without_options() {
          class='avatar avatar-96 photo avatar-default wp-block-avatar__image' height='96' \
          width='96' loading='lazy' decoding='async'/></div>"
     );
+}
+
+/// An avatar's shadow follows its border on the image's own style, where
+/// `get_avatar()` leaves the extra attributes unescaped.
+#[test]
+fn avatar_shadows_join_the_border() {
+    let theme = twentytwentyfive();
+    let site = Fixture {
+        options: HashMap::from([("show_avatars".to_owned(), b"1".to_vec())]),
+        ..Fixture::default()
+    };
+    let request = Request::default();
+    let context = Context {
+        theme: &theme,
+        site: &site,
+        request: &request,
+        post_id: None,
+        query: None,
+        comment: None,
+        comment_depth: 0,
+        comment_held: false,
+        terms: Default::default(),
+        loading: Default::default(),
+        oembeds: Default::default(),
+    };
+    let style = |attributes: &str| {
+        let markup = format!("<!-- wp:avatar {attributes} /-->");
+        let html = String::from_utf8(render_markup(&context, markup.as_bytes())).unwrap();
+        html.split_once(" style=\"")
+            .map(|(_, rest)| rest.split_once('"').unwrap().0.to_owned())
+    };
+    assert_eq!(
+        style(r##"{"userId":1,"style":{"shadow":"4px 4px 0 #000"}}"##).as_deref(),
+        Some("box-shadow:4px 4px 0 #000;")
+    );
+    assert_eq!(
+        style(r#"{"userId":1,"style":{"border":{"radius":"5px"},"shadow":"var:preset|shadow|natural"}}"#)
+            .as_deref(),
+        Some("border-radius:5px;box-shadow:var(--wp--preset--shadow--natural);")
+    );
+    assert_eq!(style(r#"{"userId":1,"style":{"shadow":""}}"#), None);
+    assert_eq!(style(r#"{"userId":1}"#), None);
 }
 
 /// A site without comment data has no comment to reply to, even for a
@@ -721,6 +788,7 @@ fn comment_form_without_comment_data() {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     let html =
         String::from_utf8(render_markup(&context, b"<!-- wp:post-comments-form /-->")).unwrap();
@@ -797,6 +865,7 @@ fn footnotes_match_php() {
             comment_held: false,
             terms: Default::default(),
             loading: Default::default(),
+            oembeds: Default::default(),
         };
         let ours = render_markup(&context, &unhex(fields[0]));
         if ours != unhex(fields[3]) {
@@ -923,7 +992,7 @@ fn admin_comment_text_is_kses_d() {
     );
     let text = String::from_utf8(text).unwrap();
     assert!(
-        text.starts_with("<p>xsee <a href=\"http://e.test\""),
+        text.starts_with("<p>see <a href=\"http://e.test\""),
         "{text}"
     );
     assert!(text.ends_with("</a></p>\n"), "{text}");

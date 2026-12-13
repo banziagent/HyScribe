@@ -1,7 +1,7 @@
 # The rows PHP WordPress writes for the action rest-blocks-create-unsynced (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:46 to 2026-12-04 02:55:46 UTC.
-# %wp_posts:1% is 10030.
-# %wp_postmeta:1% is 10793.
+# %now% and %unix% stand for times from 2026-12-12 02:35:03 to 2026-12-12 02:35:03 UTC.
+# %wp_posts:1% is 871.
+# %wp_postmeta:1% is 864.
 wp_postmeta	%wp_postmeta:1%	+	meta_id	%wp_postmeta:1%
 wp_postmeta	%wp_postmeta:1%	+	meta_key	wp_pattern_sync_status
 wp_postmeta	%wp_postmeta:1%	+	meta_value	unsynced

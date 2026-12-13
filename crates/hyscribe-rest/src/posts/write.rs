@@ -298,6 +298,11 @@ pub(crate) fn writing(regex: &str, index: usize) -> Option<Writing> {
 /// `create_item()` of the media collection up to its upload: the parent
 /// checked, and the fields `prepare_item_for_database()` takes.
 fn plan_upload(context: &Context, params: &Params) -> Result<Plan, RestError> {
+    // A `url` (7.2) names a file to sideload, or clashes with an upload
+    // (400): neither is ported, the outbound fetch included.
+    if params.get("url").is_some_and(|url| !url.is_empty()) {
+        return Err(RestError::not_ported());
+    }
     let post = checked_parent(context, params)?;
     let upload = Upload {
         title: raw(params, "title")?,

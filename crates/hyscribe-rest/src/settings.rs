@@ -115,6 +115,11 @@ fn plan(context: &Context, params: &Params) -> Result<Plan, RestError> {
         if !params.has(&name) {
             continue;
         }
+        // `rest_restrict_privacy_policy_page_setting_update()` (7.2): the
+        // update is taken as handled for a user who may not manage privacy.
+        if name == "page_for_privacy_policy" && !context.can("manage_privacy_options") {
+            continue;
+        }
         let (option, schema) = option_and_schema(setting);
         let value = params.get(&name).cloned();
         if value.is_none() {

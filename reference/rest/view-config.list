@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The view config route of WordPress 7.2 for reference/rest/golden.sh (method,
+# target, flags): each core entity, the permission of each kind, unknown
+# entities, missing and empty arguments, _fields, OPTIONS and the schema.
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=post
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=page
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=attachment
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=nav_menu_item
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_block
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_template
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_template_part
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_global_styles
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_navigation
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_font_family
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_font_face
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=revision
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=post&context=edit
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=post&_fields=kind,name
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=post&_fields=actions.id
+GET	/?rest_route=/wp/v2/view-config&kind=taxonomy&name=category
+GET	/?rest_route=/wp/v2/view-config&kind=taxonomy&name=post_tag
+GET	/?rest_route=/wp/v2/view-config&kind=taxonomy&name=nav_menu
+GET	/?rest_route=/wp/v2/view-config&kind=taxonomy&name=nope
+GET	/?rest_route=/wp/v2/view-config&kind=root&name=site
+GET	/?rest_route=/wp/v2/view-config&kind=root&name=other
+GET	/?rest_route=/wp/v2/view-config&kind=custom&name=thing
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=nope
+GET	/?rest_route=/wp/v2/view-config&kind=postType
+GET	/?rest_route=/wp/v2/view-config&name=post
+GET	/?rest_route=/wp/v2/view-config
+GET	/?rest_route=/wp/v2/view-config&kind=&name=post
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=
+GET	/?rest_route=/wp/v2/view-config&kind[]=postType&name=post
+POST	/?rest_route=/wp/v2/view-config&kind=postType&name=post
+OPTIONS	/?rest_route=/wp/v2/view-config
+HEAD	/?rest_route=/wp/v2/view-config&kind=postType&name=post
+GET	/wp-json/wp/v2/view-config?kind=postType&name=page	pretty
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=post&_fields=default_view.type,form.fields
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_navigation
+GET	/?rest_route=/wp/v2/view-config&kind=postType&name=wp_template&context=view

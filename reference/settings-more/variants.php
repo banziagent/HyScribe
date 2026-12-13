@@ -65,6 +65,7 @@ $hyscribe_options = array(
 		'category_base'       => 'topics',
 		'tag_base'            => 'labels"<',
 	),
+	'x72random'    => array( 'wp_random_base' => 'any"<' ),
 	's2published'  => array( 'wp_page_for_privacy_policy' => '2' ),
 	's2unset'      => array( 'wp_page_for_privacy_policy' => '0' ),
 	's2missing'    => array( 'wp_page_for_privacy_policy' => '99' ),
@@ -73,6 +74,10 @@ $hyscribe_options = array(
 $hyscribe_variant = $_COOKIE['hyscribe_variant'] ?? '';
 foreach ( $hyscribe_options[ $hyscribe_variant ] ?? array() as $hyscribe_name => $hyscribe_value ) {
 	add_filter( "pre_option_$hyscribe_name", fn() => $hyscribe_value );
+}
+// x72off turns the random content redirect off, and with it the Random base row.
+if ( 'x72off' === $hyscribe_variant ) {
+	add_filter( 'wp_enable_random_content_redirect', '__return_false' );
 }
 // The Permalinks screen flushes the rewrite rules: keep .htaccess as it is.
 add_filter( 'flush_rewrite_rules_hard', '__return_false' );

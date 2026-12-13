@@ -12,10 +12,10 @@ use hyscribe_config::{Database, Mode};
 use hyscribe_db::{Write, Writer};
 
 /// The lock PHP left in the default install fixture, and its time.
-const PHP_LOCK: &str = "1793088495.8851230144500732421875";
-const PHP_TIME: f64 = 1_793_088_495.885_123;
+const PHP_LOCK: &str = "1793088495.5163140296936035156250";
+const PHP_TIME: f64 = 1_793_088_495.516_314;
 /// The time of the fixture's first events, among them two HyScribe runs.
-const FIRST: i64 = 1_793_088_495;
+const FIRST: i64 = 1_793_088_496;
 
 /// The default install afresh in `wordpress_saves`, after `sql`.
 async fn saves(sql: &[&str]) -> Writer {

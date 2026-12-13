@@ -150,6 +150,18 @@ return array(
 			$views_run( 'wp_ajax_meta_box_order', true );
 		},
 	),
+	'admin-ajax-meta-box-reordering' => array(
+		'action' => function () use ( $views_run, $views_post ) {
+			$views_post( array( 'enabled' => '0' ), 'screen-options-nonce', 'screenoptionnonce' );
+			$views_run( 'wp_ajax_meta_box_reordering', true );
+		},
+	),
+	'admin-ajax-meta-box-reordering-on' => array(
+		'action' => function () use ( $views_run, $views_post ) {
+			$views_post( array( 'enabled' => '1' ), 'screen-options-nonce', 'screenoptionnonce' );
+			$views_run( 'wp_ajax_meta_box_reordering', true );
+		},
+	),
 	'admin-ajax-welcome-panel'     => array(
 		'action' => function () use ( $views_run, $views_post ) {
 			$views_post( array( 'visible' => '' ), 'welcome-panel-nonce', 'welcomepanelnonce' );

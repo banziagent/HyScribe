@@ -299,6 +299,10 @@ impl HtmlProcessor {
             }
         }
         if process == Process::Next {
+            // `get_inserted_special_atomic_elements()`: the "in column group"
+            // mode ignores them unless the current node is a COLGROUP.
+            let inserts = self.mode != Mode::ColumnGroup || self.open.current_node_is("COLGROUP");
+            self.tags.set_inserts_special_atomic_elements(inserts);
             self.tags.next_token();
             if self.tags.get_token_name().as_deref() == Some(b"#text") {
                 self.tags.subdivide_text_appropriately();

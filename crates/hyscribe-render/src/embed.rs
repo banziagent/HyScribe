@@ -8,10 +8,18 @@
 //! off, an uncached URL stays as it is, as PHP leaves one whose fetch
 //! failed, and nothing is written.
 //!
+//! Differs from PHP, for the site's safety (security over parity): the
+//! cover block's embedded background fetches at most [`MAX_FETCHES`] embeds
+//! in one render, where PHP fetches every one. Past that, and while fetches
+//! are off, a cover keeps its saved markup; an embed the site kept in
+//! memory costs nothing. Each embed may make a few requests (its page, the
+//! provider's endpoint).
+//!
 //! Not ported: the audio and video handlers (a URL ending in a media
 //! extension stays as it is), the `oembed_cache` posts of content without
 //! a post, and embeds of the site's own posts; none of them fetch.
 
+mod cache;
 mod oembed;
 
 use hyscribe_kses::url_host;
@@ -19,8 +27,10 @@ use hyscribe_phpser::{Key, Value, is_empty_string, md5, urlencode};
 
 use crate::autop::replace_in_html_tags;
 use crate::outbound::Size;
+use crate::site::Site;
 use crate::template::{Renderer, replace};
 
+pub use cache::OembedCache;
 use oembed::{Got, wp_oembed_get};
 
 /// What a failed embed caches.
@@ -36,6 +46,50 @@ const DEFAULTS: Size = Size {
 const MEDIA: [&[u8]; 10] = [
     b"mp3", b"ogg", b"flac", b"m4a", b"wav", b"mp4", b"m4v", b"webm", b"ogv", b"flv",
 ];
+
+/// How many embeds one render fetches at most. PHP fetches every one, so a
+/// page of covers with distinct URLs makes the site fetch for as long as it
+/// takes; this is a deliberate difference, for the site's safety. An embed
+/// the site already kept costs nothing, and the rest keep their saved markup
+/// as when outbound requests are off.
+pub(crate) const MAX_FETCHES: u32 = 10;
+
+/// `wp_oembed_get( $url )` as the cover block calls it: the embed's HTML,
+/// `None` for `false`, while fetches are off and past [`MAX_FETCHES`] in
+/// one render, whose count `fetched` keeps.
+pub(crate) fn oembed_html(
+    site: &dyn Site,
+    url: &[u8],
+    fetched: &std::cell::Cell<u32>,
+) -> Option<Vec<u8>> {
+    let cache = site.oembed_cache();
+    let key =
+        cache.map(|_| OembedCache::key(&site.home_url(), url, DEFAULTS.width, DEFAULTS.height));
+    let now = std::time::Instant::now();
+    if let Some(kept) = cache.zip(key.as_deref()).and_then(|(c, k)| c.get(k, now)) {
+        return kept;
+    }
+    if fetched.get() >= MAX_FETCHES {
+        return None;
+    }
+    // A fetch that failed is kept as well, so a page that cannot be reached
+    // is not asked for again on every render; one that was off is not.
+    let got = match wp_oembed_get(site, url, DEFAULTS) {
+        Got::Html(html) => Some(Some(html)),
+        Got::Failed => Some(None),
+        Got::Off => None,
+    };
+    // An embed that was not fetched, as no fetch was made, is not counted.
+    if got.is_some() {
+        fetched.set(fetched.get() + 1);
+    }
+    if let Some((cache, key)) = cache.zip(key)
+        && let Some(kept) = &got
+    {
+        cache.put(key, kept.clone(), now);
+    }
+    got.flatten()
+}
 
 /// A pattern's match at a position: the ends of its leading part, its URL
 /// and the whole.
@@ -256,4 +310,4 @@ impl Renderer<'_> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

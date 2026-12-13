@@ -60,7 +60,7 @@ Posting a comment works in primary mode, with comment paging on or off, from a U
 
 Everything else answers 501, notably:
 
-- Appearance screens other than the Themes list and the Site Editor, the Customizer; hs-admin offers no links to them (Patterns, Fonts, Customize, a classic theme's Widgets, Menus, Header and Background), so its menus, toolbar, Themes screen and welcome panel leave out what PHP WordPress shows for them
+- Appearance screens other than the Themes list, the Site Editor and the Font Library, the Customizer; hs-admin offers no links to them (Patterns, Add Theme, Customize, a classic theme's Widgets, Menus, Header and Background), so its menus, toolbar, Themes screen and welcome panel leave out what PHP WordPress shows for them
 - Themes, Import and Export given other arguments (importing or exporting)
 - Any form sent as `multipart/form-data` other than an upload
 

@@ -1,5 +1,5 @@
 # The rows PHP WordPress writes for the action comment-post-name-at-limit (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:54:51 to 2026-12-04 02:54:51 UTC.
+# %now% and %unix% stand for times from 2026-12-11 16:49:07 to 2026-12-11 16:49:07 UTC.
 # %wp_comments:1% is 12.
 wp_comments	%wp_comments:1%	+	comment_ID	%wp_comments:1%
 wp_comments	%wp_comments:1%	+	comment_agent	HyScribe oracle

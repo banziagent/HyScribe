@@ -1,23 +1,23 @@
 # The rows PHP WordPress writes for the action rest-users-delete (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:45 to 2026-12-04 02:55:45 UTC.
-# %wp_posts:1% is 10029.
-# %wp_postmeta:1% is 10791.
-# %wp_postmeta:2% is 10792.
-# %wp_users:1% is 25.
-# %wp_usermeta:1% is 863.
-# %wp_usermeta:2% is 864.
-# %wp_usermeta:3% is 865.
-# %wp_usermeta:4% is 866.
-# %wp_usermeta:5% is 867.
-# %wp_usermeta:6% is 868.
-# %wp_usermeta:7% is 869.
-# %wp_usermeta:8% is 870.
-# %wp_usermeta:9% is 871.
-# %wp_usermeta:10% is 872.
-# %wp_usermeta:11% is 873.
-# %wp_usermeta:12% is 874.
-# %wp_usermeta:13% is 875.
-# %wp_usermeta:14% is 876.
+# %now% and %unix% stand for times from 2026-12-12 02:35:16 to 2026-12-12 02:35:16 UTC.
+# %wp_posts:1% is 9329.
+# %wp_postmeta:1% is 960.
+# %wp_postmeta:2% is 961.
+# %wp_users:1% is 3.
+# %wp_usermeta:1% is 31.
+# %wp_usermeta:2% is 32.
+# %wp_usermeta:3% is 33.
+# %wp_usermeta:4% is 34.
+# %wp_usermeta:5% is 35.
+# %wp_usermeta:6% is 36.
+# %wp_usermeta:7% is 37.
+# %wp_usermeta:8% is 38.
+# %wp_usermeta:9% is 39.
+# %wp_usermeta:10% is 40.
+# %wp_usermeta:11% is 41.
+# %wp_usermeta:12% is 42.
+# %wp_usermeta:13% is 43.
+# %wp_usermeta:14% is 44.
 wp_options	user_count	~	option_value	2	1
 wp_posts	1	~	post_author	%wp_users:1%	1
 wp_usermeta	%wp_usermeta:1%	-	meta_key	nickname

@@ -48,3 +48,16 @@ fn every_golden_case() {
     }
     assert!(golden.lines().count() > 300);
 }
+
+/// A clip that is no string, and a declaration whose value is none, give no
+/// CSS.
+#[test]
+fn values_that_are_no_strings_give_no_declarations() {
+    let style = json_decode(br#"{"background":{"backgroundClip":5}}"#).unwrap();
+    assert!(parse_block_styles(&style, false).declarations.is_empty());
+    let declarations = [
+        ("color".to_string(), Value::Int(5)),
+        ("margin".to_string(), Value::String(b"1px".to_vec())),
+    ];
+    assert_eq!(declarations_string(&declarations), b"margin:1px;");
+}

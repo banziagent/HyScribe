@@ -1,8 +1,8 @@
 # The rows PHP WordPress writes for the action rest-themes-global-styles (reference/writes/golden.sh).
-# %now% and %unix% stand for times from 2026-12-04 02:55:51 to 2026-12-04 02:55:51 UTC.
-# %wp_posts:1% is 10045.
-# %wp_terms:1% is 9640.
-# %wp_term_taxonomy:1% is 9640.
+# %now% and %unix% stand for times from 2026-12-12 02:35:16 to 2026-12-12 02:35:16 UTC.
+# %wp_posts:1% is 9328.
+# %wp_terms:1% is 868.
+# %wp_term_taxonomy:1% is 868.
 wp_posts	%wp_posts:1%	+	ID	%wp_posts:1%
 wp_posts	%wp_posts:1%	+	comment_count	0
 wp_posts	%wp_posts:1%	+	comment_status	closed

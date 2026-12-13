@@ -119,12 +119,13 @@ fn matches_php() {
     let mut failures = Vec::new();
     for line in golden.lines() {
         let fields: Vec<_> = line.split('\t').collect();
-        let (markup, counter, queried, pages, php) = (
+        let (markup, counter, queried, pages, php, php_css) = (
             unhex(fields[0]),
             fields[1],
             fields[2],
             fields[3],
             unhex(fields[4]),
+            unhex(fields[5]),
         );
         let mut request = Request::default();
         if let Some((kind, id)) = queried.split_once(':') {
@@ -159,12 +160,14 @@ fn matches_php() {
         let mut renderer = Renderer::new(&theme, site, &request);
         renderer.unique_id = counter.parse().unwrap();
         let ours = renderer.render(&markup);
-        if ours != php {
+        let css = crate::layout::stylesheet(&renderer.assets.rules);
+        if ours != php || css.as_bytes() != php_css {
             failures.push(format!(
-                "{}\n  php:  {}\n  ours: {}",
+                "{}\n  php:  {}\n  ours: {}\n  php css:  {}\n  ours css: {css}",
                 String::from_utf8_lossy(&markup),
                 String::from_utf8_lossy(&php),
-                String::from_utf8_lossy(&ours)
+                String::from_utf8_lossy(&ours),
+                String::from_utf8_lossy(&php_css)
             ));
         }
     }
@@ -286,4 +289,115 @@ impl crate::site::Site for PostsPage {
     fn query(&self, query: &hyscribe_model::PostQuery) -> Vec<hyscribe_model::Post> {
         self.site.query(query)
     }
+}
+
+/// A submenu's shadow style is printed on its menu item and only then.
+#[test]
+fn a_submenu_shadow_styles_its_menu_item() {
+    let theme = twentytwentyfive();
+    let base = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let request = Request::default();
+    let render = |attrs: &str| {
+        let markup = format!(
+            "<!-- wp:navigation {{\"overlayMenu\":\"never\"}} --><!-- wp:navigation-submenu {{\"label\":\"More\",\"url\":\"/m\"{attrs}}} --><!-- wp:navigation-link {{\"label\":\"A\",\"url\":\"/a\"}} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->"
+        );
+        let html = Renderer::new(&theme, &base, &request).render(markup.as_bytes());
+        String::from_utf8(html).unwrap()
+    };
+    let shadowed = render(r#","style":{"shadow":"1px 2px 3px red"}"#);
+    assert!(shadowed.contains("box-shadow:1px 2px 3px red"), "{shadowed}");
+    assert!(!render("").contains("box-shadow"));
+    assert!(!render(r#","style":{"shadow":""}"#).contains("box-shadow"));
+}
+
+/// A navigation block's `overlay` names a template part of the active theme
+/// (as `slug` or `theme//slug`): its blocks fill the overlay container, its
+/// close button takes the close directive and its images `fetchpriority="low"`;
+/// any other value leaves the default overlay.
+#[test]
+fn a_custom_overlay_is_a_template_part() {
+    let theme = crate::theme::default_theme();
+    let site = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let request = Request::default();
+    let render = |overlay: &str| {
+        let markup = format!(
+            "<!-- wp:navigation {{\"overlayMenu\":\"always\",\"overlayTextColor\":\"base\",\"overlay\":{overlay}}} /-->"
+        );
+        let html = Renderer::new(&theme, &site, &request).render(markup.as_bytes());
+        String::from_utf8(html).unwrap()
+    };
+    let custom = render("\"navigation-overlay\"");
+    assert!(custom.contains("wp-block-navigation__responsive-container hidden-by-default disable-default-overlay"));
+    assert!(custom.contains("data-wp-context='{\"hasCustomOverlay\":true}'"));
+    assert!(custom.contains("<div class=\"wp-block-navigation__overlay-container\">"));
+    assert!(custom.contains("data-wp-on--click=\"actions.closeMenuOnClick\""));
+    assert!(custom.contains("wp-block-navigation-overlay-close"));
+    assert!(!custom.contains("wp-block-navigation__responsive-container-close"));
+    assert!(custom.contains("disable-default-overlay\" "));
+    // The same part by its full id.
+    let by_id = render("\"ipsum//navigation-overlay\"");
+    assert!(by_id.contains("wp-block-navigation__overlay-container"));
+    for other in [
+        "\"twentytwentyfive//navigation-overlay\"",
+        "\"gone\"",
+        "\"\"",
+        "\"0\"",
+        "7",
+    ] {
+        let plain = render(other);
+        assert!(!plain.contains("overlay-container"), "{other}");
+        assert!(plain.contains("wp-block-navigation__responsive-container-close"));
+        assert!(plain.contains("has-base-color"));
+        assert!(!plain.contains("hasCustomOverlay"));
+    }
+}
+
+/// A navigation block inside an overlay loses its own overlay and knows it
+/// is inside one, at any depth, with attributes set or not.
+#[test]
+fn nested_navigation_blocks_lose_their_overlays() {
+    let blocks = &mut parse_blocks(
+        br#"<!-- wp:group --><div><!-- wp:navigation {"overlayMenu":"always","x":1} /--><!-- wp:navigation /--></div><!-- /wp:group -->"#,
+    );
+    blocks.push(Block {
+        name: Some("core/navigation".to_string()),
+        attrs: None,
+        inner_blocks: Vec::new(),
+        inner_html: Vec::new(),
+        inner_content: Vec::new(),
+    });
+    disable_nested_overlays(blocks);
+    let flags = |block: &Block| {
+        let attrs = Value::Array(block.attrs.clone().unwrap_or_default());
+        (
+            attrs.get_str("overlayMenu").cloned(),
+            attrs.get_str("_isWithinOverlayTemplatePart").cloned(),
+        )
+    };
+    let want = (
+        Some(Value::String(b"never".to_vec())),
+        Some(Value::Bool(true)),
+    );
+    let inner: Vec<&Block> = blocks[0]
+        .inner_blocks
+        .iter()
+        .filter(|b| b.name.is_some())
+        .collect();
+    assert_eq!(inner.len(), 2);
+    assert!(inner.iter().all(|b| flags(b) == want));
+    assert_eq!(flags(&blocks[1]), want);
+    assert_eq!(flags(&blocks[0]), (None, None));
+}
+
+/// Every image of an overlay is given a low fetch priority.
+#[test]
+fn the_overlay_images_are_fetched_last() {
+    assert_eq!(
+        super::low_priority_images(b"<p><img src=\"a.png\"><img src=\"b.png\"></p>"),
+        b"<p><img fetchpriority=\"low\" src=\"a.png\"><img fetchpriority=\"low\" src=\"b.png\"></p>"
+    );
 }

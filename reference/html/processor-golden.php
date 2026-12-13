@@ -150,6 +150,18 @@ require __DIR__ . '/processor-edge-strings.php';
 foreach ( processor_edge_strings() as $html ) {
 	walk( $html );
 }
+// WordPress 7.2: the "in column group" mode ignores the start tag of a special
+// atomic element unless the current node is a COLGROUP, so the contents of an
+// element inside a TEMPLATE after a COL stay markup.
+foreach ( array(
+	'<template><col><style><b>x</b></style>', '<template><col><title><b>x</b></title>', '<template><col><script><b>x</b></script>', '<template><col><textarea><b>x</b></textarea>',
+	'<template><col><xmp><b>x</b></xmp>', '<template><col><iframe><b>x</b></iframe>', '<template><col><noembed><b>x</b></noembed>', '<template><col><noframes><b>x</b></noframes>',
+	'<template><col><style>x</style><b>y</b>', '<template><col><STYLE><i>x</i></STYLE>', '<template><col><style/><b>x</b>', '<template><col> <style><b>x</b></style>',
+	'<template><colgroup><style><b>x</b></style></colgroup></template>', '<table><colgroup><style><b>x</b></style></colgroup></table>', '<table><colgroup><script>x</script></colgroup></table>',
+	'<table><colgroup><template><col><style><b>x</b></style></template><style>s</style></colgroup>', '<template><col><pre>x', '<template><col><listing>x', '<template><col><svg><style><b>x</b></style></svg>',
+) as $html ) {
+	walk( $html );
+}
 // Random fragments from atoms, with a fixed seed.
 mt_srand( 20261112 );
 $atoms = array(

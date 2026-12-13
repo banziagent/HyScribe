@@ -35,7 +35,13 @@
 //           lists its template parts, core/navigation-link its post format
 //           link), as the block types route gives them in the edit context,
 //           "binding_sources": the block bindings sources it registers (name,
-//           label and the context it uses)}
+//           label and the context it uses), "block_types": the block types
+//           its block_type_metadata filter changes (Ipsum turns on the
+//           Search block's ariaLabel support), each as the {supports,
+//           attributes} the block types route gives in the edit context with
+//           the theme active, "html5": the types its html5 theme support
+//           lists (core's and what the theme adds), "editor_styles": the
+//           stylesheets it adds with add_editor_style(), as it names them}
 
 require '/var/www/html/wp-load.php';
 
@@ -146,7 +152,22 @@ if ( 'theme' === $argv[1] ) {
 			$sources[] = array( 'name' => $source->name, 'label' => $source->label, 'uses_context' => $source->uses_context );
 		}
 	}
-	$out  = array( 'block_styles' => $block_styles, 'partial_styles' => $partial_styles, 'pattern_categories' => $theme, 'patterns' => $patterns, 'rest' => $rest, 'post_formats' => $formats ? $formats[0] : array(), 'block_styles_support' => current_theme_supports( 'wp-block-styles' ), 'styles' => $enqueued, 'template_files' => $files( 'templates' ), 'part_files' => $files( 'parts' ), 'theme_features' => array_keys( $GLOBALS['_wp_theme_features'] ), 'themes_screen' => $screen, 'block_variations' => $variations, 'binding_sources' => $sources );
+	// The block_type_metadata filter, probed with each block's name alone: a
+	// theme that changes more than supports and attributes stops the export.
+	$changed = array();
+	foreach ( WP_Block_Type_Registry::get_instance()->get_all_registered() as $name => $type ) {
+		$probe = apply_filters( 'block_type_metadata', array( 'name' => $name ) );
+		if ( array( 'name' => $name ) === $probe ) {
+			continue;
+		}
+		if ( array() !== array_diff( array_keys( $probe ), array( 'name', 'supports', 'attributes' ) ) ) {
+			fwrite( STDERR, "block_type_metadata changes more than supports and attributes of $name\n" );
+			exit( 1 );
+		}
+		$data = $types_controller->prepare_item_for_response( $type, $types_request )->get_data();
+		$changed[ $name ] = array( 'supports' => $data['supports'], 'attributes' => $data['attributes'] );
+	}
+	$out  = array( 'block_styles' => $block_styles, 'partial_styles' => $partial_styles, 'pattern_categories' => $theme, 'patterns' => $patterns, 'rest' => $rest, 'post_formats' => $formats ? $formats[0] : array(), 'block_styles_support' => current_theme_supports( 'wp-block-styles' ), 'styles' => $enqueued, 'template_files' => $files( 'templates' ), 'part_files' => $files( 'parts' ), 'theme_features' => array_keys( $GLOBALS['_wp_theme_features'] ), 'themes_screen' => $screen, 'block_variations' => $variations, 'binding_sources' => $sources, 'block_types' => $changed, 'html5' => get_theme_support( 'html5' ) ? get_theme_support( 'html5' )[0] : array(), 'editor_styles' => array_values( $GLOBALS['editor_styles'] ?? array() ) );
 } else {
 	$controller = new WP_REST_Block_Types_Controller();
 	$request    = new WP_REST_Request( 'GET', '/wp/v2/block-types' );

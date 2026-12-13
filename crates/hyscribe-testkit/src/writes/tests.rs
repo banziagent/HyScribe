@@ -52,6 +52,18 @@ async fn the_default_install_loads_afresh() {
     assert_eq!(refused.load(std::sync::atomic::Ordering::SeqCst), 3);
 }
 
+/// An install that is not in the fixtures, or a database that refuses it, is an error.
+#[tokio::test]
+async fn an_install_that_cannot_load_is_an_error() {
+    let closed = hyscribe_config::Database {
+        port: 1,
+        ..crate::fixture_database()
+    };
+    let missing = load_install(&closed, "0.0.0").await.unwrap_err();
+    assert!(missing.contains("0.0.0"), "{missing}");
+    assert!(load_install(&closed, "7.2").await.is_err());
+}
+
 async fn run(conn: &mut MySqlConnection, sql: &'static str) -> Result<(), String> {
     sqlx::raw_sql(sql)
         .execute(conn)
@@ -455,6 +467,41 @@ fn masks_term_ids_in_term_maps() {
     }
 }
 
+/// Only a comment's `_wp_trash_meta_children` has its replies' IDs masked.
+#[test]
+fn masks_the_replies_in_comment_meta_only() {
+    let new = NewIds::from([(("wp_comments", b"9".to_vec()), b"%wp_comments:1%".to_vec())]);
+    let masks = Masks {
+        start: (0, Vec::new()),
+        end: (0, Vec::new()),
+        new,
+    };
+    let list = b"a:1:{i:0;i:9;}".to_vec();
+    let table = |name: &str| TABLES.iter().find(|table| table.name == name).unwrap();
+    let row = |key: &str| -> Row {
+        vec![
+            ("meta_id".into(), b"1".to_vec()),
+            ("meta_key".into(), key.as_bytes().to_vec()),
+            ("meta_value".into(), list.clone()),
+        ]
+    };
+    let value = |name: &str, key: &str| {
+        let rows = BTreeMap::from([(b"1".to_vec(), row(key))]);
+        let masked = masked(&masks, table(name), &rows);
+        let (_, row) = masked.into_iter().next().unwrap();
+        String::from_utf8(row.into_iter().find(|(c, _)| c == "meta_value").unwrap().1).unwrap()
+    };
+    assert_eq!(
+        value("wp_commentmeta", "_wp_trash_meta_children"),
+        "a:1:{i:0;i:%wp_comments:1%;}"
+    );
+    assert_eq!(value("wp_commentmeta", "other"), "a:1:{i:0;i:9;}");
+    assert_eq!(
+        value("wp_postmeta", "_wp_trash_meta_children"),
+        "a:1:{i:0;i:9;}"
+    );
+}
+
 #[test]
 fn escapes_as_php_does() {
     assert_eq!(escape(None), b"\\N");
@@ -626,4 +673,32 @@ fn masks_thumbnails_of_new_posts_and_new_email_keys() {
     assert_eq!(value(users, "_new_email", key), hashed);
     assert_eq!(value(users, "_other", key), key);
     assert_eq!(value(posts, "_new_email", key), key);
+}
+
+/// The replies of a trashed note are masked where they are comments of the
+/// action, and nowhere else: not a key, not a count, not another value.
+#[test]
+fn the_replies_a_note_was_trashed_with_are_masked() {
+    let token = |id: &[u8]| (id == b"976").then(|| b"%wp_comments:2%".to_vec());
+    let masked = |text: &str| String::from_utf8(replies_masked(text.as_bytes(), token)).unwrap();
+    assert_eq!(
+        masked("a:3:{i:0;i:976;i:976;i:975;i:2;i:976;}"),
+        "a:3:{i:0;i:%wp_comments:2%;i:976;i:975;i:2;i:%wp_comments:2%;}"
+    );
+    // A text that is no list of integers is left as it is.
+    for text in [
+        "",
+        "976",
+        "i:976;",
+        "a:1:{i:0;s:3:\"976\";}",
+        "{i:0;i:;}",
+        "{i:x;i:1;}",
+        "x:i:0;i:976;",
+        "i:0;i:976;",
+    ] {
+        assert_eq!(masked(text), text);
+    }
+    assert_eq!(serialized_int(b"i:12;rest"), Some((&b"12"[..], &b"rest"[..])));
+    assert_eq!(serialized_int(b"i:;"), None);
+    assert_eq!(serialized_int(b"i:12"), None);
 }

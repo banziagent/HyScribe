@@ -7,7 +7,7 @@ use super::*;
 use axum::body::Body;
 use axum::http::Request;
 use hyscribe_config::Database;
-use hyscribe_model::Term;
+use hyscribe_model::{PostQuery, Term};
 use hyscribe_phpser::{Key, Value};
 use tower::ServiceExt;
 
@@ -270,6 +270,7 @@ async fn database_errors_show_no_details() {
         urls: Vec::new(),
         public_users: true,
         author_archives: false,
+        random_pools: crate::random::Pools::default(),
         proxies: None,
         time_limit: crate::DEFAULT_TIME_LIMIT,
         constants: hyscribe_config::Constants::default(),
@@ -283,6 +284,7 @@ async fn database_errors_show_no_details() {
         fetch: None,
         feed_hosts: Arc::default(),
         embed_hosts: Arc::default(),
+        oembeds: Arc::default(),
         mailer: Arc::new(crate::mail_off()),
         hooks: Arc::new(()),
         page_cache: None,
@@ -355,6 +357,82 @@ async fn database_errors_show_no_details() {
         assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
         assert!(!reply.body.contains("missing_"));
     }
+    // Random content: the lookups that fail answer 500 as the rest do, and
+    // the pools read no post from a database that fails.
+    let mut broken = Arc::into_inner(site).unwrap();
+    {
+        let options = Arc::make_mut(&mut broken.options);
+        options.insert("permalink_structure".into(), b"/%postname%/".to_vec());
+        options.insert("show_on_front".into(), b"page".to_vec());
+        options.insert("page_for_posts".into(), b"2".to_vec());
+    }
+    broken.build_rewriter();
+    let broken = Arc::new(broken);
+    for uri in [
+        "/random/",
+        "/?random=1",
+        "/?random=1&pagename=posts",
+        "/?random=1&page_id=2",
+    ] {
+        let reply = request(&broken, "GET", uri).await;
+        assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR, "{uri}");
+        assert!(!reply.body.contains("missing_"));
+    }
+    // The terms of an archive are read from it.
+    let query = HashMap::from([
+        ("random".to_string(), "1".to_string()),
+        ("category_name".to_string(), "uncategorized".to_string()),
+    ]);
+    let uri = Uri::from_static("/?random=1&category_name=uncategorized");
+    assert!(
+        crate::random::request(&broken, &uri, &query, true)
+            .await
+            .is_err()
+    );
+    // The rule a path matches is read from it too, but a read that fails
+    // there is left to the reads of the request itself.
+    for (uri, vars) in [
+        (
+            "/random/?post_type=attachment",
+            "random=1&post_type=attachment",
+        ),
+        ("/random/?s=a", "random=1&s=a"),
+    ] {
+        let query = vars
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect();
+        let uri = Uri::from_static(uri);
+        let answer = crate::random::request(&broken, &uri, &query, true).await;
+        assert!(answer.is_ok(), "{uri}");
+    }
+    let pools = crate::random::Pools::default();
+    let (post, now) = (["post".to_string()], std::time::Instant::now());
+    for max in [10_000_000_000, 3] {
+        let query = PostQuery::default();
+        assert!(
+            crate::random::choose(&broken.db, &pools, (query, &post), max, now)
+                .await
+                .is_none()
+        );
+    }
+    // The pool a failing read left is not kept for ten minutes.
+    let key = pools.keys().remove(0);
+    let (_, fresh) = pools.pool(&key, now).unwrap();
+    assert!(!fresh);
+    // A pool of post IDs that cannot be read has no post either.
+    pools.set(
+        key.clone(),
+        vec![1],
+        (now, std::time::Duration::from_secs(600)),
+    );
+    let query = PostQuery::default();
+    assert!(
+        crate::random::choose(&broken.db, &pools, (query, &post), 10_000_000_000, now)
+            .await
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -1054,6 +1132,7 @@ async fn the_front_page_links_to_home() {
         urls: Vec::new(),
         public_users: true,
         author_archives: false,
+        random_pools: crate::random::Pools::default(),
         proxies: None,
         time_limit: crate::DEFAULT_TIME_LIMIT,
         constants: hyscribe_config::Constants::default(),
@@ -1067,6 +1146,7 @@ async fn the_front_page_links_to_home() {
         fetch: None,
         feed_hosts: Arc::default(),
         embed_hosts: Arc::default(),
+        oembeds: Arc::default(),
         mailer: Arc::new(crate::mail_off()),
         hooks: Arc::new(()),
         page_cache: None,
@@ -1251,6 +1331,7 @@ async fn failed_reads_answer_defaults() {
         urls: Vec::new(),
         public_users: true,
         author_archives: false,
+        random_pools: crate::random::Pools::default(),
         proxies: None,
         time_limit: crate::DEFAULT_TIME_LIMIT,
         constants: hyscribe_config::Constants::default(),
@@ -1264,6 +1345,7 @@ async fn failed_reads_answer_defaults() {
         fetch: None,
         feed_hosts: Arc::default(),
         embed_hosts: Arc::default(),
+        oembeds: Arc::default(),
         mailer: Arc::new(crate::mail_off()),
         hooks: Arc::new(()),
         page_cache: None,
@@ -1436,17 +1518,17 @@ async fn feeds_match_php() {
         let (repository, version) = (env!("CARGO_PKG_REPOSITORY"), env!("CARGO_PKG_VERSION"));
         let php = body
             .replace(
-                "https://wordpress.org/?v=7.1.5",
+                "https://wordpress.org/?v=7.2",
                 &format!("{repository}?v={version}"),
             )
             .replace(
-                "<generator uri=\"https://wordpress.org/\" version=\"7.1.5\">WordPress</generator>",
+                "<generator uri=\"https://wordpress.org/\" version=\"7.2\">WordPress</generator>",
                 &format!(
                     "<generator uri=\"{repository}\" version=\"{version}\">HyScribe</generator>"
                 ),
             )
             .replace(
-                "<!-- generator=\"WordPress/7.1.5\" -->",
+                "<!-- generator=\"WordPress/7.2\" -->",
                 &format!("<!-- generator=\"HyScribe/{version}\" -->"),
             );
         assert_eq!(&ours, kept, "{path} {sent:?}");
@@ -1691,10 +1773,11 @@ async fn a_child_theme_s_files_match_php() {
 async fn theme_files_match_php() {
     let site = fixture_site(None).await;
     let goldens = [
-        (include_str!("../tests/golden/theme-files.tsv"), 137),
+        (include_str!("../tests/golden/theme-files.tsv"), 138),
+        (include_str!("../tests/golden/theme-files-ipsum.tsv"), 81),
         (
             include_str!("../tests/golden/theme-files-twentytwentyfour.tsv"),
-            49,
+            50,
         ),
         (
             include_str!("../tests/golden/theme-files-twentytwentythree.tsv"),
@@ -1816,7 +1899,7 @@ async fn wp_includes_files_match_php() {
         let expected = [fields[1], fields[2], fields[3], fields[4], &etag];
         assert_eq!(served, expected, "{path}");
     }
-    assert_eq!((golden.lines().count(), unminified), (1670, 640));
+    assert_eq!((golden.lines().count(), unminified), (1753, 658));
     for path in [
         "/wp-includes/version.php",
         "/wp-includes/nope.js",
@@ -1860,12 +1943,12 @@ async fn wp_admin_files_match_php() {
         assert_eq!(served, expected, "{path}");
     }
     assert!(unminified > 0);
-    assert_eq!(golden.lines().count(), 351);
+    assert_eq!(golden.lines().count(), 357);
 }
 
 /// Every request of `reference/loaders/golden.sh`: `load-styles.php` and
-/// `load-scripts.php` at `/hs-admin/load-styles` and `/hs-admin/load-scripts`,
-/// headers and bodies as PHP sends them (`Expires` follows the clock).
+/// `load-scripts.php` at `/hs-admin/load-styles` and `/hs-admin/load-scripts`
+/// answer 410 with a line of text and no caching headers, as PHP 7.2 does.
 #[tokio::test]
 async fn loaders_match_php() {
     use sha2::Digest;
@@ -1894,16 +1977,7 @@ async fn loaders_match_php() {
             header(header::ETAG),
             header(header::CACHE_CONTROL),
         ];
-        // `Expires` is a year from now, as PHP dates it.
-        let expires = response.headers().get(header::EXPIRES).map(|date| {
-            let date = httpdate::parse_http_date(date.to_str().unwrap()).unwrap();
-            let ahead = date
-                .duration_since(std::time::SystemTime::now())
-                .unwrap()
-                .as_secs();
-            assert!((31_535_990..=31_536_000).contains(&ahead), "{ahead}");
-        });
-        let expires = expires.is_some();
+        assert!(response.headers().get(header::EXPIRES).is_none(), "{line}");
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
             .await
             .unwrap();
@@ -1912,10 +1986,9 @@ async fn loaders_match_php() {
             .map(|b| format!("{b:02x}"))
             .collect();
         assert_eq!(headers, [f[3], f[4], f[5], f[6]], "{line}");
-        assert_eq!(expires, f[3] == "200", "{line}");
         assert_eq!(sha, f[7], "{line}");
     }
-    assert_eq!(golden.lines().count(), 416);
+    assert_eq!(golden.lines().count(), 18);
     // The WordPress URL redirects, as every admin URL does.
     let moved = request(&site, "GET", "/wp-admin/load-styles.php?load=login").await;
     assert_eq!(
@@ -2364,25 +2437,25 @@ fn generator_names() -> [(&'static str, String); 7] {
     let version = env!("CARGO_PKG_VERSION");
     [
         (
-            "<admin:generatorAgent rdf:resource=\"https://wordpress.org/?v=7.1.5\" />",
+            "<admin:generatorAgent rdf:resource=\"https://wordpress.org/?v=7.2\" />",
             format!(
                 "<admin:generatorAgent rdf:resource=\"https://github.com/hyscaler/HyScribe?v={version}\" />"
             ),
         ),
         (
-            "<meta name=\"generator\" content=\"WordPress 7.1.5\" />",
+            "<meta name=\"generator\" content=\"WordPress 7.2\" />",
             format!("<meta name=\"generator\" content=\"HyScribe {version}\" />"),
         ),
         (
-            "<generator>https://wordpress.org/?v=7.1.5</generator>",
+            "<generator>https://wordpress.org/?v=7.2</generator>",
             format!("<generator>https://github.com/hyscaler/HyScribe?v={version}</generator>"),
         ),
         (
-            "<!-- generator=\"WordPress/7.1.5\" -->",
+            "<!-- generator=\"WordPress/7.2\" -->",
             format!("<!-- generator=\"HyScribe/{version}\" -->"),
         ),
         (
-            "<generator uri=\"https://wordpress.org/\" version=\"7.1.5\">WordPress</generator>",
+            "<generator uri=\"https://wordpress.org/\" version=\"7.2\">WordPress</generator>",
             format!(
                 "<generator uri=\"{}\" version=\"{version}\">HyScribe</generator>",
                 env!("CARGO_PKG_REPOSITORY")
@@ -2611,12 +2684,10 @@ async fn sitemaps_and_robots_follow_blog_public() {
     Arc::make_mut(&mut hidden.options)
         .insert("siteurl".into(), b"http://127.0.0.1:8081/wp".to_vec());
     let hidden = Arc::new(hidden);
-    for uri in ["/?sitemap=index", "/?sitemap-stylesheet=index"] {
-        assert_eq!(
-            request(&hidden, "GET", uri).await.status,
-            StatusCode::NOT_FOUND
-        );
-    }
+    assert_eq!(
+        request(&hidden, "GET", "/?sitemap=index").await.status,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(
         request(&hidden, "GET", "/?robots=1").await.body,
         "User-agent: *\nDisallow: /wp/wp-admin/\nAllow: /wp/wp-admin/admin-ajax.php\n"
@@ -3091,7 +3162,11 @@ async fn pretty_pages_match_php() {
     for line in golden.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
         if !sites.contains_key(fields[0]) {
-            let mut site = Arc::into_inner(oracle_site().await).unwrap();
+            // Author archives are on, as PHP serves them: the random base
+            // has an author's own.
+            let mut site = Arc::into_inner(oracle_site().await)
+                .unwrap()
+                .with_author_archives(true);
             let setup: Vec<&str> = fields[0].split('|').collect();
             for (name, value) in [
                 ("permalink_structure", setup[0]),
@@ -3137,11 +3212,16 @@ async fn pretty_pages_match_php() {
             continue;
         }
         let redirected = fields[2].starts_with('3') || reply.status.is_redirection();
-        if redirected && (reply.status.as_str() != fields[2] || location != fields[3]) {
+        // The admin and the login under HyScribe's names.
+        let expected = fields[3]
+            .replace("/wp-admin/profile.php", "/hs-admin/profile")
+            .replace("/wp-admin/", "/hs-admin/")
+            .replace("/wp-login.php", "/hs-login");
+        if redirected && (reply.status.as_str() != fields[2] || location != expected) {
             redirects.push(format!("{} {path} {}/{location}", fields[0], fields[3]));
             continue;
         }
-        if reply.status.as_str() != fields[2] || location != fields[3] || body != php {
+        if reply.status.as_str() != fields[2] || location != expected || body != php {
             let ours = &body;
             let at = ours
                 .bytes()
@@ -3170,7 +3250,496 @@ async fn pretty_pages_match_php() {
     );
     assert_eq!(redirects.len(), 0, "{}", redirects.join("\n"));
     assert_eq!(attachments, 1);
-    assert_eq!(golden.lines().count(), 727);
+    assert_eq!(golden.lines().count(), 917);
+}
+
+/// A dispatcher turning `wp_enable_random_content_redirect` off.
+struct RandomOff;
+
+impl hyscribe_model::hooks::Dispatch for RandomOff {
+    fn attached(&self, hook: &str) -> bool {
+        hook == "wp_enable_random_content_redirect"
+    }
+    fn filter(&self, _hook: &str, _value: Value, _args: &[Value]) -> Value {
+        Value::Bool(false)
+    }
+    fn action(&self, _hook: &str, _args: &[Value]) {}
+}
+
+/// Every request of `reference/random/golden.sh`: the random content
+/// redirects, their 404s and the searches sent on without `random`, under
+/// the bases and settings of its setups.
+#[tokio::test]
+async fn random_content_matches_php() {
+    use hyscribe_model::hooks::{Dispatch, scoped, within};
+    let golden = include_str!("../tests/golden/random.tsv");
+    let off: Arc<dyn Dispatch> = Arc::new(RandomOff);
+    let mut failures = Vec::new();
+    let mut sites: HashMap<&str, Arc<Site>> = HashMap::new();
+    let mut redirects = 0;
+    for line in golden.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let turned_off = fields[0].ends_with("|off");
+        if !sites.contains_key(fields[0]) {
+            let mut site = Arc::into_inner(oracle_site().await)
+                .unwrap()
+                .with_author_archives(true);
+            let setup: Vec<&str> = fields[0].split('|').collect();
+            let mut options = vec![
+                ("permalink_structure", setup[0]),
+                ("category_base", setup[1]),
+                ("tag_base", setup[2]),
+            ];
+            if !setup[3].is_empty() || !setup[4].is_empty() {
+                options.extend([
+                    ("page_on_front", setup[3]),
+                    ("page_for_posts", setup[4]),
+                    ("show_on_front", "page"),
+                ]);
+            }
+            options.push(("wp_random_base", setup.get(5).copied().unwrap_or_default()));
+            for (name, value) in options {
+                Arc::make_mut(&mut site.options).insert(name.into(), value.as_bytes().to_vec());
+            }
+            if turned_off {
+                scoped(&off, || site.build_rewriter());
+            } else {
+                site.build_rewriter();
+            }
+            sites.insert(fields[0], Arc::new(site));
+        }
+        let site = &sites[fields[0]];
+        let path = String::from_utf8(hyscribe_testkit::unhex(fields[1])).unwrap();
+        let reply = if turned_off {
+            within(Some(off.clone()), request(site, "GET", &path)).await
+        } else {
+            request(site, "GET", &path).await
+        };
+        let header = |name: &str| reply.headers.get(name).map_or("", |v| v.to_str().unwrap());
+        let sent = (
+            reply.status.as_str(),
+            header("location"),
+            header("x-robots-tag"),
+        );
+        if sent != (fields[2], fields[3], fields[4]) {
+            failures.push(format!(
+                "{} {path} php {:?} ours {sent:?}",
+                fields[0],
+                (fields[2], fields[3], fields[4])
+            ));
+        }
+        redirects += usize::from(reply.status.is_redirection());
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(redirects > 200);
+    assert_eq!(golden.lines().count(), 1134);
+}
+
+/// The 404 page of a path no rule matches keeps the `s` of its query in the
+/// search form (`get_search_query()` reads the var on any page), escaped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_404_page_keeps_the_search_it_was_asked_with() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert(
+        "permalink_structure".into(),
+        b"/index.php/%postname%/".to_vec(),
+    );
+    site.build_rewriter();
+    let site = Arc::new(site);
+    let page = request(&site, "GET", "/random/?s=hello").await;
+    assert_eq!(page.status, StatusCode::NOT_FOUND);
+    assert!(page.body.contains(r#"value="hello""#));
+    let page = request(&site, "GET", "/random/?s=%22%3Cb%3E").await;
+    assert!(page.body.contains("value=\"&quot;&lt;b&gt;\""));
+    let page = request(&site, "GET", "/random/").await;
+    assert!(page.body.contains(r#"value="""#));
+}
+
+/// A random content request never leaves the site: whatever the search or
+/// the path holds, the redirect goes to a URL of the site's own.
+#[tokio::test]
+async fn random_redirects_stay_on_the_site() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), b"/%postname%/".to_vec());
+    site.build_rewriter();
+    let site = Arc::new(site);
+    let home = site.home.clone();
+    let hostile = [
+        "/?random=1&s=http://evil.test/",
+        "/?random=1&s=//evil.test/",
+        "/?random=1&s=a%0d%0aLocation:%20http://evil.test/",
+        "/random/?s=%5c%5cevil.test",
+        "/random/?s=x&redirect_to=http://evil.test/",
+        "/?random=1&s=x&p[]=http://evil.test/",
+        "//evil.test/random/",
+        "/random//evil.test/",
+        "/random/category/http://evil.test/",
+    ];
+    for path in hostile {
+        let reply = request(&site, "GET", path).await;
+        let location = reply
+            .headers
+            .get("location")
+            .map_or("", |v| v.to_str().unwrap());
+        assert!(
+            location.is_empty() || location.starts_with(&format!("{home}/")),
+            "{path}: {location}"
+        );
+        assert!(!location.contains('\n'), "{path}: {location}");
+    }
+    // A post's own permalink is where a random request goes, and a visitor
+    // is told nothing of how it was chosen.
+    let reply = request(&site, "GET", "/random/").await;
+    assert_eq!(reply.status, StatusCode::FOUND);
+    assert_eq!(reply.headers["location"], format!("{home}/hello-world/"));
+    assert_eq!(reply.headers["x-robots-tag"], "noindex, follow");
+    assert_eq!(reply.headers["x-redirect-by"], "WordPress");
+    assert!(
+        reply.headers["cache-control"]
+            .to_str()
+            .unwrap()
+            .contains("no-store")
+    );
+    // Only reads redirect: a POST is no random content request.
+    let posted = request(&site, "POST", "/random/").await;
+    assert_ne!(posted.status, StatusCode::FOUND);
+}
+
+/// The post types a random content request goes to follow PHP's: the
+/// arguments an extension registers a type with decide whether it is
+/// randomable (rows of PHP's own answer), and the type asked for is the one
+/// of the request when `WP::parse_request()` leaves it, else `post`.
+#[test]
+fn random_post_types_follow_the_registration() {
+    use hyscribe_phpser::{json_decode, parse_str};
+    let golden = include_str!("../tests/golden/random-types.tsv");
+    assert_eq!(golden.lines().count(), 18);
+    for row in golden.lines().filter(|row| !row.starts_with("core:")) {
+        let [args, queryable, randomable] = row.split('\t').collect::<Vec<_>>()[..] else {
+            panic!("a row of three: {row}");
+        };
+        let value = json_decode(args.as_bytes()).unwrap();
+        let (is_queryable, is_randomable) = crate::random::kind_of(&value);
+        assert_eq!(
+            (is_queryable, is_randomable),
+            (queryable == "1", randomable == "1"),
+            "{row}"
+        );
+    }
+    let registered =
+        |name: &str, args: &str| (name.to_string(), json_decode(args.as_bytes()).unwrap());
+    let types = [
+        registered("rnd_note", r#"{"public":true,"has_archive":true}"#),
+        registered(
+            "rnd_off",
+            r#"{"public":true,"has_archive":true,"randomable":false}"#,
+        ),
+        registered("rnd_plain", r#"{"public":true}"#),
+        registered("rnd_pg", r#"{"public":true,"randomable":true}"#),
+        registered("rnd_hidden", r#"{"randomable":true}"#),
+    ];
+    let asked = |query: &str| {
+        let get = parse_str(query.as_bytes());
+        let map = get
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|(key, value)| {
+                Some((
+                    String::from_utf8(key.to_php_string()).ok()?,
+                    String::from_utf8(value.as_bytes()?.to_vec()).ok()?,
+                ))
+            })
+            .collect();
+        crate::random::post_types(types.to_vec(), &map, &get)
+    };
+    // Each randomable type with a rewrite has a rule: `has_archive`'s slug, a
+    // rewrite slug or its name, as PHP's rules of `/random/<slug>/` do.
+    let more = [
+        registered("rnd_slug", r#"{"public":true,"has_archive":"things"}"#),
+        registered(
+            "rnd_re",
+            r#"{"public":true,"has_archive":true,"rewrite":{"slug":"notes"}}"#,
+        ),
+        registered(
+            "rnd_no",
+            r#"{"public":true,"has_archive":true,"rewrite":false}"#,
+        ),
+        registered(
+            "rnd_x",
+            r#"{"public":true,"has_archive":1,"rewrite":{"slug":5}}"#,
+        ),
+    ];
+    let both: Vec<_> = types.iter().cloned().chain(more).collect();
+    let ruled: Vec<(String, String)> = [
+        ("rnd_note", "rnd_note"),
+        ("rnd_pg", "rnd_pg"),
+        ("rnd_hidden", "rnd_hidden"),
+        ("rnd_slug", "things"),
+        ("rnd_re", "notes"),
+        ("rnd_x", "rnd_x"),
+    ]
+    .map(|(name, slug)| (name.to_string(), slug.to_string()))
+    .to_vec();
+    assert_eq!(crate::random::rule_types(both), ruled);
+    // Rows of the oracle: `/?random=1&post_type=...`.
+    assert_eq!(asked("random=1"), ["post"]);
+    assert_eq!(asked("random=1&post_type=post"), ["post"]);
+    assert_eq!(asked("random=1&post_type=rnd_note"), ["rnd_note"]);
+    assert_eq!(asked("random=1&post_type=rnd_pg"), ["rnd_pg"]);
+    assert!(asked("random=1&post_type=rnd_off").is_empty());
+    assert!(asked("random=1&post_type=rnd_plain").is_empty());
+    assert!(asked("random=1&post_type=attachment").is_empty());
+    // A type that cannot be queried, or is not one, is dropped.
+    for name in ["page", "any", "nonexistent", "rnd_hidden"] {
+        assert_eq!(asked(&format!("random=1&post_type={name}")), ["post"]);
+    }
+    assert_eq!(
+        asked("random=1&post_type[]=rnd_note&post_type[]=rnd_off"),
+        ["rnd_note"]
+    );
+    assert_eq!(
+        asked("random=1&post_type[]=rnd_note&post_type[]=post"),
+        ["post", "rnd_note"]
+    );
+    assert_eq!(asked("random=1&post_type[]=page"), ["post"]);
+    assert!(asked("random=1&post_type[]=rnd_off&post_type[]=attachment").is_empty());
+}
+
+/// Author archives are on in the oracle's answers above (`/random/author/admin/`
+/// goes to a post of the author's); with `AUTHOR_ARCHIVES` off they are as
+/// 404 as the author archive itself, whatever the request's other vars.
+#[tokio::test]
+async fn random_author_archives_follow_the_setting() {
+    for archives in [true, false] {
+        let mut site = Arc::into_inner(oracle_site().await)
+            .unwrap()
+            .with_author_archives(archives);
+        let options = [
+            ("permalink_structure", "/%postname%/"),
+            ("wp_random_base", ""),
+        ];
+        for (name, value) in options {
+            Arc::make_mut(&mut site.options).insert(name.into(), value.as_bytes().to_vec());
+        }
+        site.build_rewriter();
+        let site = Arc::new(site);
+        for path in [
+            "/random/author/admin/",
+            "/?random=1&author=1",
+            "/?random=1&author_name=admin",
+        ] {
+            let reply = request(&site, "GET", path).await;
+            if archives {
+                assert_eq!(reply.status, StatusCode::FOUND, "{path}");
+            } else {
+                assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+                assert!(!reply.headers.contains_key("location"), "{path}");
+            }
+        }
+    }
+}
+
+/// A pool of post IDs is kept for ten minutes, as the object cache group of
+/// `wp_random_content_posts_pre_query()` keeps it, and one request at a time
+/// looks up another.
+#[tokio::test]
+async fn random_pools_are_kept_and_looked_up_one_request_at_a_time() {
+    use std::time::{Duration, Instant};
+    let site = oracle_site().await;
+    let pools = crate::random::Pools::default();
+    let now = Instant::now();
+    let later = |minutes: u64| now + Duration::from_secs(minutes * 60);
+    let fresh = Duration::from_secs(600);
+    let sparse = 10_000_000_000;
+    let types = ["post".to_string()];
+    let ask = |at: Instant| {
+        let (db, pools, types) = (&site.db, &pools, &types);
+        async move {
+            crate::random::choose(db, pools, (PostQuery::default(), types), sparse, at)
+                .await
+                .map(|post| post.id)
+        }
+    };
+    // The ID drawn is not a post: every post is read for a pool.
+    assert_eq!(ask(now).await, Some(1));
+    let keys = pools.keys();
+    assert_eq!(keys.len(), 1);
+    let key = &keys[0];
+    assert_eq!(pools.pool(key, now), Some((vec![1], true)));
+    // A fresh pool with no post in it is the archive having none.
+    pools.set(key.clone(), Vec::new(), (now, fresh));
+    assert_eq!(ask(later(9)).await, None);
+    // One that has no eligible post is looked up anew.
+    pools.set(key.clone(), vec![9_999_999], (now, fresh));
+    assert_eq!(ask(now).await, Some(1));
+    assert_eq!(pools.pool(key, now), Some((vec![1], true)));
+    // Once it is ten minutes old it is looked up anew too, and this
+    // request holds the lock meanwhile and leaves none.
+    pools.set(key.clone(), Vec::new(), (now, fresh));
+    assert_eq!(ask(later(11)).await, Some(1));
+    assert!(pools.lock(key, later(11)));
+    pools.unlock_for_tests(key);
+    // With another request looking one up, the old pool is used.
+    pools.set(key.clone(), vec![9_999_999, 1], (now, fresh));
+    assert!(pools.lock(key, later(11)));
+    assert_eq!(ask(later(11)).await, Some(1));
+    // Its own, empty, is the archive having no post, and one with no
+    // eligible post is looked up regardless.
+    pools.set(key.clone(), Vec::new(), (now, fresh));
+    assert_eq!(ask(later(11)).await, None);
+    pools.set(key.clone(), vec![9_999_999], (now, fresh));
+    assert_eq!(ask(later(11)).await, Some(1));
+    // Over an hour on, no pool is left, and too many are not kept.
+    assert_eq!(pools.pool(key, later(72)), None);
+    for at in 0..1100 {
+        pools.set(format!("k{at}"), vec![at], (now, fresh));
+    }
+    assert!(pools.keys().len() < 1100);
+    // A pool is fresh until the second it expires, then looked up anew.
+    let aged = crate::random::Pools::default();
+    let query = PostQuery::default;
+    crate::random::choose(&site.db, &aged, (query(), &types), sparse, now).await;
+    let aged_key = aged.keys().remove(0);
+    aged.set(aged_key, Vec::new(), (now, fresh));
+    let found = crate::random::choose(&site.db, &aged, (query(), &types), 3, later(10)).await;
+    assert_eq!(found.map(|post| post.id), Some(1));
+    let early = crate::random::choose(&site.db, &aged, (query(), &types), 3, later(9)).await;
+    assert!(early.is_none());
+    // A pool is kept for an hour to the second, and at 1000 pools all go.
+    let kept = crate::random::Pools::default();
+    let hour = std::time::Duration::from_secs(3600);
+    kept.set("old".into(), vec![1], (now, fresh));
+    assert!(
+        kept.pool("old", now + hour - std::time::Duration::from_secs(1))
+            .is_some()
+    );
+    assert!(kept.pool("old", now + hour).is_none());
+    kept.set(
+        "new".into(),
+        vec![2],
+        (now + hour - std::time::Duration::from_secs(1), fresh),
+    );
+    assert_eq!(kept.keys().len(), 2);
+    kept.set("newer".into(), vec![3], (now + hour, fresh));
+    let mut left = kept.keys();
+    left.sort();
+    assert_eq!(left, ["new", "newer"]);
+    // A lock is held a minute from when it was taken, whoever asks again.
+    let locks = crate::random::Pools::default();
+    let second = std::time::Duration::from_secs(1);
+    assert!(locks.lock("a", now));
+    assert!(!locks.lock("a", now + 59 * second));
+    assert!(locks.lock("a", now + 60 * second));
+    let many = crate::random::Pools::default();
+    for at in 0..1100 {
+        many.set(format!("k{at}"), vec![at], (now, fresh));
+    }
+    assert_eq!(many.keys().len(), 100);
+    // An archive of no posts at all is remembered as such.
+    let none = || PostQuery {
+        include: Some(vec![9_999_999]),
+        ..PostQuery::default()
+    };
+    let pools = crate::random::Pools::default();
+    let types = ["post".to_string()];
+    for _ in 0..2 {
+        let found = crate::random::choose(&site.db, &pools, (none(), &types), sparse, now).await;
+        assert!(found.is_none());
+    }
+    assert_eq!(pools.keys().len(), 1);
+}
+
+/// Where the lookup finds nothing among the IDs it draws, it reads the
+/// posts in random order, and with no post there is none.
+#[tokio::test]
+async fn random_choices_fall_back_to_reading_all_posts() {
+    let site = oracle_site().await;
+    let query = || PostQuery::default();
+    let post = ["post".to_string()];
+    let pools = crate::random::Pools::default();
+    let now = std::time::Instant::now();
+    let sparse =
+        crate::random::choose(&site.db, &pools, (query(), &post), 10_000_000_000, now).await;
+    assert_eq!(sparse.map(|post| post.id), Some(1));
+    let dense = crate::random::choose(&site.db, &pools, (query(), &post), 3, now).await;
+    assert_eq!(dense.map(|post| post.id), Some(1));
+    // An archive that allows no ID has no post to go to.
+    let none = PostQuery {
+        include: Some(vec![9_999_999]),
+        ..query()
+    };
+    assert!(
+        crate::random::choose(&site.db, &pools, (none, &post), 3, now)
+            .await
+            .is_none()
+    );
+    // Few more IDs than the sample holds: a draw met again is made anew.
+    let mut close = crate::random::sample_ids(51);
+    close.sort_unstable();
+    close.dedup();
+    assert_eq!(close.len(), 50);
+    let ids = crate::random::sample_ids(1000);
+    assert_eq!(ids.len(), 50);
+    let mut sorted = ids.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), 50);
+    assert!(ids.iter().all(|id| (1..=1000).contains(id)));
+    assert_eq!(crate::random::sample_ids(3), [1, 2, 3]);
+    assert_eq!(crate::random::sample_ids(0), [1]);
+    assert!(crate::random::pick(Vec::new()).is_none());
+    let hello = site.db.post(1).await.unwrap().unwrap();
+    assert_eq!(
+        crate::random::pick(vec![hello]).map(|post| post.id),
+        Some(1)
+    );
+    // A sample is 50 posts at most, among the IDs an archive limits to.
+    let one = PostQuery {
+        limit: 1,
+        include: Some(vec![2, 3]),
+        ..PostQuery::default()
+    };
+    let sample = crate::random::sampled(&one, vec![1, 2]);
+    assert_eq!((sample.limit, sample.include), (50, Some(vec![2])));
+    let all = crate::random::sampled(&PostQuery::default(), vec![1, 2]);
+    assert_eq!(all.include, Some(vec![1, 2]));
+    // A pool of no eligible post is kept empty unless it holds the most.
+    let pool = |len: u64| (1..=len).collect::<Vec<_>>();
+    assert!(crate::random::kept(pool(999), false).is_empty());
+    assert_eq!(crate::random::kept(pool(1000), false).len(), 1000);
+    assert_eq!(crate::random::kept(pool(1001), false).len(), 1001);
+    assert_eq!(crate::random::kept(pool(5), true).len(), 5);
+}
+
+/// Without author archives a random author request is a 404, and a
+/// request for random content of another kind is the page it would be.
+#[tokio::test]
+async fn random_requests_of_other_kinds_are_what_they_are() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), b"/%postname%/".to_vec());
+    site.build_rewriter();
+    let site = Arc::new(site);
+    let author = request(&site, "GET", "/random/author/admin/").await;
+    assert_eq!(author.status, StatusCode::NOT_FOUND);
+    let page = request(&site, "GET", "/sample-page/?random=1").await;
+    assert_eq!(page.status, StatusCode::OK);
+    let head = request(&site, "HEAD", "/random/").await;
+    assert_eq!(head.status, StatusCode::FOUND);
+    // Only reads are sent from a search: a POST goes on as it was.
+    let posted = request(&site, "POST", "/?s=a&random=1").await;
+    assert_ne!(posted.status, StatusCode::MOVED_PERMANENTLY);
+    // A search that asks for random content by other means than the URL has
+    // nothing to remove from it, so it is no redirect.
+    let query = HashMap::from([("random".into(), "1".into()), ("s".into(), "a".into())]);
+    let uri = Uri::from_static("/?s=a");
+    let found = crate::random::request(&site, &uri, &query, true).await;
+    assert!(found.unwrap().is_none());
 }
 
 tokio::task_local! {
@@ -3190,11 +3759,19 @@ fn ttd_recorded_at() -> i64 {
 }
 
 /// A pinned time is what a request reads inside its scope, the clock's
-/// outside it: the Theme Test Data hashes hold the day they were recorded.
+/// outside it, whatever day the clock shows.
 #[tokio::test]
 async fn a_pinned_time_is_read_only_inside_its_scope() {
+    let seconds = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+    };
+    let before = seconds();
     assert_eq!(PINNED_NOW.scope(7, async { now() }).await, 7);
-    assert!(now() > ttd_recorded_at());
+    let outside = now();
+    assert!((before..=seconds()).contains(&outside));
 }
 
 /// The pages `reference/pages/golden.sh` keeps for reading the differences
@@ -3415,7 +3992,7 @@ async fn assert_ttd_pages(list: &str, golden: &str, clock: i64, known: &str) {
 /// Theme Test Data's, both by hash, with the theme's own known differences
 /// (`pages-default-<short>-known.tsv`), none left.
 macro_rules! theme_pages {
-    ($default:ident, $ttd:ident, $short:literal) => {
+    ($default:ident, $ttd:ident, $short:literal, $count:literal) => {
         #[tokio::test]
         async fn $default() {
             let list = concat!("default-", $short);
@@ -3432,7 +4009,7 @@ macro_rules! theme_pages {
             )));
             let hashed = Some((list, clock));
             assert_listed_pages("wordpress", golden, hashed, known).await;
-            assert_eq!(golden.lines().count(), 101);
+            assert_eq!(golden.lines().count(), $count);
         }
 
         #[tokio::test(flavor = "multi_thread")]
@@ -3449,26 +4026,37 @@ macro_rules! theme_pages {
     };
 }
 
+// Ipsum, WordPress 7.2's default theme.
+theme_pages!(
+    ipsum_default_pages_match_php,
+    ipsum_theme_test_data_pages_match_php,
+    "ipsum",
+    141
+);
 theme_pages!(
     twenty_twenty_four_default_pages_match_php,
     twenty_twenty_four_theme_test_data_pages_match_php,
-    "tt4"
+    "tt4",
+    141
 );
 theme_pages!(
     twenty_twenty_three_default_pages_match_php,
     twenty_twenty_three_theme_test_data_pages_match_php,
-    "tt3"
+    "tt3",
+    141
 );
 theme_pages!(
     twenty_twenty_two_default_pages_match_php,
     twenty_twenty_two_theme_test_data_pages_match_php,
-    "tt2"
+    "tt2",
+    141
 );
 // The fixture child of Twenty Twenty-Five (10.3), built into the tests only.
 theme_pages!(
     child_default_pages_match_php,
     child_theme_test_data_pages_match_php,
-    "child"
+    "child",
+    141
 );
 
 /// A visitor's page view over the Theme Test Data, which has classic menus
@@ -3553,7 +4141,7 @@ async fn the_stylesheet_option_picks_the_theme() {
         ("twentytwentyfour", "twentytwentyfour"),
         ("twentytwentythree", "twentytwentythree"),
         ("twentytwentytwo", "twentytwentytwo"),
-        ("missing", "twentytwentyfive"),
+        ("missing", "ipsum"),
         ("twentytwentyfour", "twentytwentyfour"),
     ] {
         sqlx::query(update)
@@ -3612,7 +4200,7 @@ async fn a_page_view_writes_the_default_fallback() {
             .await
             .unwrap();
         // The first view wrote the one post; the second found it.
-        let expected = "0|publish|Navigation|navigation|<!-- wp:page-list /-->";
+        let expected = "0|publish|Main|navigation|<!-- wp:page-list /-->";
         assert_eq!(written, [expected], "view {visit}");
     }
 }
@@ -3744,14 +4332,9 @@ async fn folder_site_serves_its_own_files() {
             .unwrap()
             .contains("javascript")
     );
+    // 7.2 concatenates nothing: the loader is Gone, under the folder too.
     let styles = get("/blog/hs-admin/load-styles?c=0&load[]=dashicons").await;
-    assert_eq!(styles.status, StatusCode::OK);
-    assert!(
-        styles.headers["content-type"]
-            .to_str()
-            .unwrap()
-            .contains("css")
-    );
+    assert_eq!(styles.status, StatusCode::GONE);
     let admin = get("/blog/hs-admin/").await;
     assert_eq!(admin.status, StatusCode::FOUND);
     assert!(
@@ -4214,6 +4797,40 @@ async fn duotone_pages_match_php() {
     assert_eq!(golden.lines().count(), 2);
 }
 
+/// The pages of `reference/router-region/page-golden.sh`: posts with Query
+/// Loop blocks that use enhanced pagination, whose first
+/// `data-wp-router-region` adds the router's state, loading bar styles and
+/// footer markup, once per page, over the default install with the posts of
+/// `reference/router-region/page.sql`, in `wordpress_saves`.
+#[tokio::test(flavor = "multi_thread")]
+async fn router_region_pages_match_php() {
+    use sqlx::Connection;
+    let _saves = admin::tests::SAVES.lock().await;
+    let db = hyscribe_config::Database {
+        name: "wordpress_saves".into(),
+        ..fixture_config()
+    };
+    hyscribe_testkit::writes::load_default_install(&db)
+        .await
+        .unwrap();
+    let options = sqlx::mysql::MySqlConnectOptions::new()
+        .host(&db.host)
+        .port(db.port)
+        .database(&db.name)
+        .username(&db.user)
+        .password(db.password.expose());
+    let mut conn = sqlx::MySqlConnection::connect_with(&options).await.unwrap();
+    let rows = include_str!("../../../reference/router-region/page.sql");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(rows))
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    saves_changed();
+    let golden = include_str!("../tests/golden/router-region-pages.tsv");
+    assert_listed_pages("wordpress_saves", golden, None, "").await;
+    assert_eq!(golden.lines().count(), 4);
+}
+
 /// A request still running past `REQUEST_TIME_LIMIT` answers 503.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_request_past_the_time_limit_answers_503() {
@@ -4419,4 +5036,98 @@ async fn bare_501s_are_explained() {
         assert_eq!(got.map(|kind| kind.to_str().unwrap()), kind, "{uri}");
         assert_eq!(reply.body, body, "{uri}");
     }
+}
+
+/// `wp_redirect_admin_locations()` at `path` of a 404 under pretty
+/// permalinks, with `wp_change_password_url` answering `answer` if given:
+/// the status and `Location` of the answer, `None` when the page stays.
+async fn admin_location(path: &str, answer: Option<&[u8]>) -> Option<(u16, String)> {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), b"/%postname%/".to_vec());
+    site.build_rewriter();
+    let answers: Vec<(&str, Value)> = answer
+        .map(|url| ("wp_change_password_url", Value::String(url.to_vec())))
+        .into_iter()
+        .collect();
+    let uri: Uri = path.parse().unwrap();
+    let (outcome, _) = hyscribe_testkit::hooks::recorded(&answers, || {
+        let page = not_found(&site, false);
+        canonical::admin_locations(&site, &uri, Outcome::Page(Box::new(page)))
+    });
+    match outcome {
+        Outcome::Answered(response) => Some((
+            response.status().as_u16(),
+            response.headers()["location"].to_str().unwrap().to_string(),
+        )),
+        _ => None,
+    }
+}
+
+/// The 7.2 address password managers use to find the change password page,
+/// at the root of the origin, goes to the profile or where the filter says;
+/// a location off the site falls back to the dashboard.
+#[tokio::test]
+async fn change_password_address_redirects() {
+    let profile = "http://127.0.0.1:8081/hs-admin/profile";
+    let well_known = "/.well-known/change-password";
+    assert_eq!(
+        admin_location(well_known, None).await,
+        Some((302, profile.into()))
+    );
+    assert_eq!(
+        admin_location("/.well-known/change-password/", None).await,
+        Some((302, profile.into()))
+    );
+    assert_eq!(admin_location("/.well-known/other", None).await, None);
+    assert_eq!(admin_location("/nowhere", None).await, None);
+    assert_eq!(
+        admin_location(well_known, Some(b"/account/password")).await,
+        Some((302, "/account/password".into()))
+    );
+    assert_eq!(
+        admin_location(well_known, Some(b"http://example.test/x")).await,
+        Some((302, "http://127.0.0.1:8081/hs-admin/".into()))
+    );
+    assert_eq!(admin_location(well_known, Some(b"")).await, None);
+    assert_eq!(
+        admin_location("/admin", None).await,
+        Some((302, "http://127.0.0.1:8081/hs-admin/".into()))
+    );
+    assert_eq!(
+        admin_location("/login/", None).await,
+        Some((302, "http://127.0.0.1:8081/hs-login".into()))
+    );
+}
+
+/// Embeds a block fetched are kept on the site, which every request's
+/// reads share.
+#[tokio::test(flavor = "multi_thread")]
+async fn embeds_are_kept_on_the_site() {
+    use hyscribe_render::site::Site as _;
+    let db = Db::connect(&fixture_config()).await.unwrap();
+    let site = Site::load(db, None, None).await.unwrap();
+    let handle = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        let first = Reads::new(&site, handle.clone());
+        let second = Reads::new(&site, handle);
+        let (one, two) = (
+            first.oembed_cache().unwrap(),
+            second.oembed_cache().unwrap(),
+        );
+        assert!(std::ptr::eq(one, two));
+    })
+    .await
+    .unwrap();
+}
+
+/// A shorthand of the admin goes nowhere while the permalinks are plain.
+#[tokio::test]
+async fn admin_shorthands_need_pretty_permalinks() {
+    let mut site = Arc::into_inner(oracle_site().await).unwrap();
+    Arc::make_mut(&mut site.options).insert("permalink_structure".into(), Vec::new());
+    site.build_rewriter();
+    let uri: Uri = "/admin".parse().unwrap();
+    let page = not_found(&site, false);
+    let outcome = canonical::admin_locations(&site, &uri, Outcome::Page(Box::new(page)));
+    assert!(matches!(outcome, Outcome::Page(_)));
 }

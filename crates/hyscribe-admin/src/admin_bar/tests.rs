@@ -166,7 +166,7 @@ fn fake() -> Fake {
 #[test]
 fn names_counts_and_avatars() {
     let bar = admin_bar(&fake(), &agent(b""), None);
-    assert!(bar.contains("<span class='display-name'>Ann</span><span class='username'>ann</span>"));
+    assert!(bar.contains("<span class='display-name howdy'>Howdy, <span class='user-display-name'>Ann</span></span><span class='username'>ann</span>"));
     assert!(bar.contains("1 Comment in moderation"));
     assert!(bar.contains("<li role='group' id='wp-admin-bar-my-account' class=\"menupop\">"));
     let bar = admin_bar(
@@ -182,10 +182,48 @@ fn names_counts_and_avatars() {
     assert!(bar.contains("<img size='28'/>") && bar.contains("<img size='64'/>"));
 }
 
+/// 7.2's account: no greeting in the bar, the login for an empty name
+/// (and `0`'s own name), the login hidden when it is the name.
+#[test]
+fn the_account_without_a_name() {
+    let account = |names| admin_bar(&Fake { names, ..fake() }, &agent(b""), None);
+    let bar = account(("", "ann"));
+    assert!(bar.contains("<span class=\"display-name user-display-name\">ann</span>"));
+    assert!(bar.contains(
+        "<span class='user-display-name'>ann</span></span><span class='username' hidden>ann</span>"
+    ));
+    assert!(bar.contains("aria-label='ann'"));
+    let bar = account(("0", "ann"));
+    assert!(bar.contains("<span class=\"display-name user-display-name\">ann</span>"));
+    let bar = account(("<b>Bo</b>", "bo"));
+    assert!(bar.contains("aria-label='Bo'"));
+}
+
+/// The icons 7.2 prints before a node's title.
+#[test]
+fn nodes_have_their_icons() {
+    let bar = admin_bar(&fake(), &agent(b""), None);
+    let icon = |id: &str, name: &str| {
+        let at = bar.find(&format!("id='wp-admin-bar-{id}'")).unwrap();
+        let rest = bar.get(at..).unwrap();
+        let svg = crate::icons::wp_get_icon(name, 24, "", "");
+        let wrapped = format!("<span class=\"ab-icon svg-icon\" aria-hidden=\"true\">{svg}</span>");
+        assert!(rest.contains(&wrapped), "{id}");
+    };
+    icon("menu-toggle", "core-admin/menu");
+    icon("site-name", "core-admin/home");
+    icon("command-palette", "core-admin/search");
+    icon("comments", "core-admin/comment");
+    icon("new-content", "core-admin/plus");
+    // The WordPress logo's place keeps HyScribe's own mark.
+    assert!(bar.contains("id='wp-admin-bar-hyscribe'><a class='ab-item' role=\"menuitem\" href='https://www.example.test/hs-admin/'><span class=\"ab-icon\" aria-hidden=\"true\"></span>"));
+}
+
 fn agent(user_agent: &[u8]) -> Browser<'_> {
     Browser {
         user_agent,
         mobile_hint: None,
+        isolated: false,
     }
 }
 
@@ -234,7 +272,9 @@ fn site_names_are_cut_as_php_cuts_them() {
         let bar = admin_bar(&Fake { blogname, ..fake() }, &agent(b""), None);
         let at = bar.find("id='wp-admin-bar-site-name'").unwrap();
         let title = bar.get(at..).unwrap().split("'>").nth(1).unwrap();
-        title.split("</a>").next().unwrap().to_string()
+        // The home icon comes first.
+        let title = title.split("</a>").next().unwrap();
+        title.rsplit_once("</span>").unwrap().1.to_string()
     };
     assert_eq!(name(""), "example.test");
     assert_eq!(name("0"), "example.test");
@@ -299,7 +339,8 @@ fn front_bars() {
     assert!(!bar.contains("site-editor") && !bar.contains("wp-admin-bar-themes"));
     assert!(bar.contains("<span class='display-name edit-profile'>"));
     assert!(bar.starts_with("\t\t<div id=\"wpadminbar\""));
-    assert!(bar.ends_with("</form></div></li></ul>\t\t\t</div>\n\t\t</div>\n\n\t\t"));
+    assert!(bar.ends_with("</form></div></li></ul>\t\t\t</div>\n\t\t\t\t\t\t\t<div id=\"wp-toolbar-skip-target\"></div>\n\t\t\t\t\t</div>\n\n\t\t"));
+    assert!(bar.contains("\">\n\t\t\t\t\t\t\t<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar-skip-target\">Skip toolbar</a>\n\t\t\t\t\t\t<div class=\"quicklinks\""));
     // A block theme offers no Customizer and no skip link.
     assert!(!bar.contains("customize") && !bar.contains("Skip to toolbar"));
     let reader = Fake {
@@ -310,7 +351,8 @@ fn front_bars() {
     assert!(!bar.contains("wp-admin-bar-dashboard"));
     assert!(!bar.contains("edit-profile"));
     assert!(bar.contains("<li role='group' id='wp-admin-bar-site-name'><a class='ab-item' role=\"menuitem\" href='https://www.example.test/'>"));
-    assert!(bar.contains("<li role='group' id='wp-admin-bar-my-account' class=\"menupop\"><div class=\"ab-item ab-empty-item\" tabindex=\"0\" role=\"menuitem\" aria-expanded=\"false\">Howdy,"));
+    assert!(bar.contains("<li role='group' id='wp-admin-bar-my-account' class=\"menupop\"><div class=\"ab-item ab-empty-item\" tabindex=\"0\" role=\"menuitem\" aria-expanded=\"false\"><span class=\"ab-icon svg-icon\" aria-hidden=\"true\"><svg"));
+    assert!(bar.contains("<span class=\"display-name user-display-name\">Ann</span></div>"));
     // Who may do everything also has Themes, Plugins, Edit Site for the
     // page's template, and the edit item given.
     let admin = Fake {
@@ -329,9 +371,10 @@ fn front_bars() {
         assert!(bar.contains(&format!("id='wp-admin-bar-{item}'")), "{item}");
     }
     assert!(bar.contains(
-        "site-editor?postType=wp_template&#038;postId=theme//single&#038;canvas=edit'>Edit Site</a>"
+        "site-editor?postType=wp_template&#038;postId=theme//single&#038;canvas=edit'><span class=\"ab-icon svg-icon\""
     ));
-    assert!(bar.contains("id='wp-admin-bar-edit'><a class='ab-item' role=\"menuitem\" href='https://www.example.test/hs-admin/post?post=1&#038;action=edit'>Edit Post</a>"));
+    assert!(bar.contains("id='wp-admin-bar-edit'><a class='ab-item' role=\"menuitem\" href='https://www.example.test/hs-admin/post?post=1&#038;action=edit'><span class=\"ab-icon svg-icon\""));
+    assert!(bar.contains("Edit Post</a>"));
 }
 
 /// A classic theme's toolbar: the Customizer's support script, a skip link
@@ -377,4 +420,11 @@ fn classic_front_bars() {
     let editor = bar(&fake(), ClassicBar::default());
     assert!(editor.starts_with("\t\t<div id=\"wpadminbar\""));
     assert!(!editor.contains("wp-admin-bar-themes"));
+}
+
+/// A well formed name nothing registered has no icon, and no span for it.
+#[test]
+fn an_unregistered_icon_has_no_span() {
+    assert_eq!(admin_bar_icon("core-admin/nothing"), "");
+    assert_eq!(admin_bar_icon("Not valid"), "");
 }

@@ -53,7 +53,7 @@ else
   sql < "$ROOT/reference/attachment-edit/content.sql"
   ids="801 802 803 805 807 808 810 811 812 813 815 817 818 819 820 821 822 823 824 825 826 828 829 830"
 fi
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts screen-options-nonce meta-box-order closedpostboxes
+actions="log-out heartbeat-nonce wp_rest screen-options-nonce meta-box-order closedpostboxes
   media-form media-send-to-editor set-attachment-thumbnail
   samplepermalink get-comments replyto-comment internal-linking fetch-list-WP_Post_Comments_List_Table"
 for id in $ids; do

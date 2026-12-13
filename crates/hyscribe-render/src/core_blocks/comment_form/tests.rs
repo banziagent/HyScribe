@@ -74,6 +74,7 @@ fn form(site: &Logins) -> String {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     let post = site.post(1).unwrap();
     String::from_utf8(open_comment_form(&context, Some(&post), &block())).unwrap()
@@ -338,6 +339,7 @@ fn a_closed_form_prints_its_action() {
         comment_held: false,
         terms: Default::default(),
         loading: Default::default(),
+        oembeds: Default::default(),
     };
     let dispatch: Arc<dyn Dispatch> = Arc::new(Marks {
         defaults: Vec::new(),
@@ -375,6 +377,7 @@ fn the_edit_link_is_for_those_who_may_edit() {
             comment_held: false,
             terms: Default::default(),
             loading: Default::default(),
+            oembeds: Default::default(),
         };
         let blocks = crate::blocks::parse_blocks(markup);
         let name = "core/comment-edit-link";

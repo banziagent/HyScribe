@@ -263,6 +263,11 @@ pub(crate) struct Renderer<'a> {
     pub(crate) autop_restored: bool,
     /// The theme has no `theme.json`: a classic theme without one.
     pub(crate) without_theme_json: bool,
+    /// The image block's lightbox filter is added: the last image that
+    /// rendered had the lightbox on.
+    pub(crate) lightbox: bool,
+    /// The gallery being rendered, its images' context.
+    pub(crate) gallery: Option<crate::lightbox::GalleryContext>,
 }
 
 /// A string attribute.
@@ -285,6 +290,7 @@ impl<'a> Renderer<'a> {
                 comment_held: false,
                 terms: Default::default(),
                 loading: Loading::in_the_loop(request.singular || request.feed),
+                oembeds: Default::default(),
             },
             assets: Assets::default(),
             open_parts: Vec::new(),
@@ -323,6 +329,8 @@ impl<'a> Renderer<'a> {
             shortcode_depth: 0,
             autop_restored: false,
             without_theme_json: false,
+            lightbox: false,
+            gallery: None,
         }
     }
 
@@ -392,6 +400,8 @@ impl Renderer<'_> {
         let block = styled.as_ref().unwrap_or(block);
         let varied = self.style_variation(block);
         let block = varied.as_ref().unwrap_or(block);
+        let custom = self.custom_css(block);
+        let block = custom.as_ref().unwrap_or(block);
         let root_interactive = !self.in_interactive
             && block.name.as_deref().and_then(block_type).is_some_and(|t| {
                 t.supports.get_str("interactivity") == Some(&Value::Bool(true))
@@ -457,7 +467,12 @@ impl Renderer<'_> {
                 let parsed = block.attrs.as_deref().unwrap_or_default();
                 let overrides = self.pattern_overrides.as_ref();
                 let computed = computed_attributes(&self.context, block, overrides);
-                let (mut content, mut inner_blocks) = self.saved_markup_at(block);
+                let (mut content, mut inner_blocks) =
+                    if core_blocks::comments_skip_inner_blocks(&self.context, name, parsed) {
+                        (Vec::new(), Vec::new())
+                    } else {
+                        self.saved_markup_at(block)
+                    };
                 if !content.is_empty() {
                     for (attribute, value) in &computed {
                         let replaced = replace_html(
@@ -486,8 +501,16 @@ impl Renderer<'_> {
                     let cpage = core_blocks::legacy_cpage(&self.context, &post);
                     self.assets.cpage = self.assets.cpage.or(cpage);
                 }
-                core_blocks::render_bound(&self.context, name, parsed, &computed, &content)
-                    .unwrap_or(content)
+                if let Some(module) = core_blocks::view_module(name, parsed, &computed, &content) {
+                    self.assets.enqueue_module(module);
+                }
+                let rendered =
+                    core_blocks::render_bound(&self.context, name, parsed, &computed, &content)
+                        .unwrap_or(content);
+                if name == "core/image" {
+                    self.image_rendered(parsed, &computed, &rendered);
+                }
+                rendered
             }
             None => self.saved_markup(block),
         };
@@ -520,27 +543,103 @@ impl Renderer<'_> {
         let core: Vec<CoreFilter<'_>> = vec![(10, Box::new(supports))];
         let html = apply_filters_among_with("render_block", Value::String(html), parsed, core);
         let named = format!("render_block_{}", block.name.as_deref().unwrap_or_default());
-        let own = |html: Value| Value::String(self.own_filters(block, html.to_php_string()));
-        let core: Vec<CoreFilter<'_>> = vec![(10, Box::new(own))];
+        let this = std::cell::RefCell::new(&mut *self);
+        let own =
+            |html: Value| Value::String(this.borrow().own_filters(block, html.to_php_string()));
+        let lightbox =
+            |html: Value| Value::String(this.borrow_mut().lightbox(block, html.to_php_string()));
+        let mut core: Vec<CoreFilter<'_>> = vec![(10, Box::new(own))];
+        // `add_filter( 'render_block_core/image', 'block_core_image_render_lightbox', 15, 3 )`,
+        // which an image with the lightbox on leaves added for the next.
+        if block.name.as_deref() == Some("core/image") && this.borrow().lightbox {
+            core.push((15, Box::new(lightbox)));
+        }
         let html = apply_filters_among_with(&named, html, parsed, core).to_php_string();
         if root_interactive {
             self.in_interactive = false;
-            return process_directives(&html);
+            let directed = process_directives(&html);
+            if directed.router_region {
+                self.add_router();
+            }
+            return directed.html;
         }
         html
+    }
+
+    /// What the first `data-wp-router-region` of a request adds: the
+    /// router's `state.url`, its loading bar's styles and, in the footer,
+    /// its markup.
+    fn add_router(&mut self) {
+        if std::mem::replace(&mut self.assets.router_region, true) {
+            return;
+        }
+        let url = crate::feed::self_link(self.context.site, self.context.request);
+        let url = vec![(Key::String(b"url".to_vec()), Value::String(url))];
+        self.assets.interactivity_state("core/router", url);
+        self.assets.enqueue_style(crate::head::ROUTER_STYLE);
     }
 
     /// Core's `render_block` callbacks: the block supports'.
     fn supports(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
         let html = elements_class(html, block);
         let html = self.layout(block, html);
+        let html = self.position(block, html);
         let html = crate::dimensions::dimensions(html, block);
         let html = self.duotone(block, html);
+        let html = self.fit_text(block, html);
         // The block visibility support hides a block set not to show.
         let types = block.name.as_deref().and_then(block_type);
         let hidden = types.is_some() && !visible(block);
         let html = if hidden { Vec::new() } else { html };
-        variation_class(html, block)
+        let html = variation_class(html, block);
+        let html = self.custom_css_class(block, html);
+        let html = self.states(block, html);
+        self.navigation_containers(block, html)
+    }
+
+    /// The fit text of `wp_render_typography_support()`: the block's first
+    /// tag gets the class and the directives that size its text, and the
+    /// script module that does it is enqueued.
+    fn fit_text(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
+        let fits = block
+            .attrs
+            .as_deref()
+            .and_then(|attrs| lookup(attrs, "fitText"))
+            .is_some_and(|fit| !fit.is_empty());
+        if !fits {
+            return html;
+        }
+        self.assets
+            .enqueue_module("@wordpress/block-editor/utils/fit-text-frontend");
+        if is_empty_string(&html) {
+            return html;
+        }
+        let mut tags = TagProcessor::new(&html);
+        if !tags.next_tag(None, None) {
+            return html;
+        }
+        tags.add_class(b"has-fit-text");
+        let interactive = match tags.get_attribute(b"data-wp-interactive") {
+            None => false,
+            Some(Attribute::True) => true,
+            Some(Attribute::Value(value)) => !is_empty_string(&value),
+        };
+        if !interactive {
+            tags.set_boolean_attribute(b"data-wp-interactive");
+        }
+        tags.set_attribute(
+            b"data-wp-context---core-fit-text",
+            br#"core/fit-text::{"fontSize":""}"#,
+        );
+        tags.set_attribute(
+            b"data-wp-init---core-fit-text",
+            b"core/fit-text::callbacks.init",
+        );
+        tags.set_attribute(
+            b"data-wp-style--font-size",
+            b"core/fit-text::context.fontSize",
+        );
+        tags.get_updated_html().to_vec()
     }
 
     /// Core's `render_block_{$name}` callbacks.
@@ -595,8 +694,46 @@ impl Renderer<'_> {
             attributes: &attributes,
             parent_layout: self.parent_layout.as_ref(),
             first_chunk,
+            disable_styles: self.context.site.theme_supports("disable-layout-styles"),
         };
         let (html, rules) = render_layout(&layout_block, &self.context.theme.global, html);
+        self.assets.rules.extend(rules);
+        html
+    }
+
+    /// The block states support's `render_block` filter.
+    fn states(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
+        let (Some(name), Some(block_type)) = (
+            block.name.as_deref(),
+            block.name.as_deref().and_then(block_type),
+        ) else {
+            return html;
+        };
+        let attributes = Value::Array(block.attrs.clone().unwrap_or_default());
+        let (html, rules) = crate::states::render(
+            html,
+            &attributes,
+            name,
+            block_type,
+            &self.context.theme.global,
+        );
+        self.assets.rules.extend(rules);
+        html
+    }
+
+    /// The position support's `render_block` filter.
+    fn position(&mut self, block: &Block, html: Vec<u8>) -> Vec<u8> {
+        let Some(block_type) = block.name.as_deref().and_then(block_type) else {
+            return html;
+        };
+        let attributes = Value::Array(block.attrs.clone().unwrap_or_default());
+        let global = &self.context.theme.global;
+        let mut counter = self.unique_id;
+        let (html, rules) = crate::position::render(html, &attributes, block_type, global, &mut || {
+            counter += 1;
+            format!("wp-container-{counter}")
+        });
+        self.unique_id = counter;
         self.assets.rules.extend(rules);
         html
     }

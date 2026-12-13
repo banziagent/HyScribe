@@ -14,6 +14,10 @@ const ODD: User<'static> = User {
     login: b"Tom O. Neil.",
     email: b"o'neil@example.test",
 };
+const ADMIN_USER: User<'static> = User {
+    login: b"admin",
+    email: ADMIN_EMAIL,
+};
 const NEW_EMAIL: &[u8] = b"new-address@example.test";
 const PERMALINK: &[u8] = b"http://127.0.0.1:8081/?p=1";
 const COMMENT_LINK: &[u8] = b"http://127.0.0.1:8081/?p=1#comment-1";
@@ -121,6 +125,23 @@ fn ours(name: &str, site: &Site<'_>) -> Vec<Mail> {
         "admin-email-changed-default" => {
             admin_email_changed(site, b"you@example.com", b"new-admin@example.test").into_iter().collect()
         }
+        "app-password" => application_password_created(site, &ADMIN_USER, b"admin", b"Laptop").into_iter().collect(),
+        "app-password-odd" => application_password_created(
+            site,
+            &ADMIN_USER,
+            b"Ad ###EMAIL### \"min\" ###SITEURL###",
+            b"###SITENAME### 'q' & ###ADMIN_EMAIL###",
+        )
+        .into_iter()
+        .collect(),
+        "app-password-bad-email" => application_password_created(
+            site,
+            &User { login: b"admin", email: b"not an email" },
+            b"admin",
+            b"Laptop",
+        )
+        .into_iter()
+        .collect(),
         "password-changed" => vec![password_changed(site, &ODD)],
         "email-changed" => vec![email_changed(site, &ODD, NEW_EMAIL)],
         "password-and-email-changed" => {
@@ -151,6 +172,51 @@ fn ours(name: &str, site: &Site<'_>) -> Vec<Mail> {
             &admin,
             0,
         ),
+        "postauthor-hostile" => postauthor(
+            comment(|c| {
+                c.author = b"  Evil\r\nBcc: victim@example.test\n\n";
+                c.author_email = b"reader@example.test\r\nBcc: victim@example.test";
+                c.author_url = b"https://reader.example.test/\r\nX-Injected: 1";
+            }),
+            &admin,
+            0,
+        ),
+        "postauthor-hostile-anonymous" => postauthor(
+            comment(|c| {
+                c.author = b" \r\n ";
+                c.author_email = b"  reader@example.test\r\n";
+            }),
+            &admin,
+            0,
+        ),
+        "postauthor-invalid-email" => postauthor(comment(|c| c.author_email = b"reader at example"), &admin, 0),
+        "postauthor-invalid-email-anonymous" => postauthor(
+            comment(|c| {
+                c.author = b"";
+                c.author_email = b"reader@@example.test";
+            }),
+            &admin,
+            0,
+        ),
+        "postauthor-hostile-trackback" => postauthor(
+            comment(|c| {
+                c.kind = b"trackback";
+                c.author = b"Site\r\nBcc: victim@example.test";
+                c.author_url = b"https://site.example.test/\r\nX-Injected: 1";
+            }),
+            &admin,
+            0,
+        ),
+        "postauthor-hostile-note" => postauthor(
+            comment(|c| {
+                c.kind = b"note";
+                c.user_id = 1;
+                c.author = b"N\r\note";
+                c.author_email = b"n@example.test\r\nBcc: victim@example.test";
+            }),
+            &editor,
+            1,
+        ),
         "postauthor-trackback" => postauthor(comment(|c| c.kind = b"trackback"), &admin, 0),
         "postauthor-pingback" => postauthor(comment(|c| c.kind = b"pingback"), &admin, 0),
         "postauthor-note" => postauthor(
@@ -174,6 +240,24 @@ fn ours(name: &str, site: &Site<'_>) -> Vec<Mail> {
         "postauthor-own-moderation" => postauthor(comment(|_| {}), &admin, 1),
         "moderator-comment" | "moderator-comment-no-trash" => moderator(comment(|_| {}), &admin, 1),
         "moderator-reply" => moderator(comment(|c| c.parent = 1), &admin, 1),
+        "moderator-hostile" => moderator(
+            comment(|c| {
+                c.author = b"Evil\r\n\r\nApprove it: http://evil.example.test/";
+                c.author_email = b"reader@example.test\r\nBcc: victim@example.test";
+                c.author_url = b"https://reader.example.test/\r\nURL: x";
+            }),
+            &admin,
+            1,
+        ),
+        "moderator-hostile-trackback" => moderator(
+            comment(|c| {
+                c.kind = b"pingback";
+                c.author = b"Site\r\nWebsite: x";
+                c.author_url = b"\r\nhttps://site.example.test/\r\n";
+            }),
+            &admin,
+            1,
+        ),
         "moderator-trackback" => moderator(comment(|c| c.kind = b"trackback"), &admin, 1),
         "moderator-pingback" => moderator(
             comment(|c| {
@@ -257,7 +341,7 @@ fn messages_match_php() {
         assert_eq!(ours, theirs);
     }
     assert_eq!(ours_lines.len(), theirs.len());
-    assert_eq!((labels.len(), theirs.len()), (85, 91));
+    assert_eq!((labels.len(), theirs.len()), (107, 113));
 }
 
 #[test]

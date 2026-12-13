@@ -211,7 +211,7 @@ pub(crate) fn core_capability(cap: &str) -> bool {
 /// filtered, or that see passwords, keys or mail; that can answer a REST
 /// request before its checks or replace what they, an upload's or a save's
 /// let through; or whose answer decides a check: a grant of their own.
-const SENSITIVE: [&str; 36] = [
+const SENSITIVE: [&str; 37] = [
     "after_password_reset",
     "authenticate",
     "determine_current_user",
@@ -240,6 +240,7 @@ const SENSITIVE: [&str; 36] = [
     "wp_handle_upload",
     "wp_insert_post_data",
     "wp_kses_allowed_html",
+    "wp_kses_force_legacy_parser",
     "wp_mail",
     "wp_mail_charset",
     "wp_mail_content_type",

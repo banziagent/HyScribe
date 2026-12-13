@@ -2,12 +2,13 @@
 
 //! The login screen, `wp-login.php`'s login action, at `/hs-login`.
 
-use hyscribe_kses::{esc_attr, esc_html, esc_url, str_contains, url_query};
+use hyscribe_kses::{esc_attr, esc_html, esc_url, parse_url, str_contains, url_query};
 use hyscribe_phpser::{Value, addslashes, is_empty_string, parse_str, urlencode};
 use hyscribe_render::formatting::sanitize_user;
 
-use crate::assets::{Assets, Urls, site_icon_tags};
+use crate::assets::{Assets, Urls, inline_script, site_icon_tags};
 use crate::look::{login_style, mark_icon};
+use crate::page::EDITOR_PREFETCH_STYLES;
 
 pub mod actions;
 pub mod authenticate;
@@ -104,6 +105,9 @@ pub trait Site: Urls {
     fn can_register(&self) -> bool;
     /// `wp_get_user_request( $id )`, none for no personal data request.
     fn user_request(&self, id: u64) -> Option<UserRequest>;
+    /// `wp_validate_redirect( $location, $fallback )` for a request to the
+    /// login screen.
+    fn validate_redirect(&self, location: &[u8], fallback: &[u8]) -> Vec<u8>;
     /// `get_site_icon_url( $size )`, `None` for no icon.
     fn site_icon(&self, size: i64) -> Option<Vec<u8>>;
     /// The site's own `authenticate` callbacks, added to core's or
@@ -189,6 +193,14 @@ impl Request<'_> {
     /// `$_POST[ $key ]`, none for a GET.
     pub fn posted(&self, key: &str) -> Option<&Value> {
         self.form.and_then(|form| form.get_str(key))
+    }
+
+    /// `$_REQUEST['redirect_to']` where it is a string that is not empty,
+    /// which `wp_prefetch_admin_assets()` reads: none is empty here.
+    pub fn requested_redirect(&self) -> &[u8] {
+        as_text(self.request("redirect_to"))
+            .filter(|to| !is_empty_string(to))
+            .unwrap_or_default()
     }
 
     /// The action `wp-login.php` takes: `login` for any it does not know.
@@ -381,6 +393,7 @@ pub fn login(site: &dyn Site, request: &Request) -> Login {
         remember,
         secure,
         redirect_to: &redirect_to,
+        requested: request.requested_redirect(),
     };
     Login::Page(screen.render(site))
 }
@@ -423,11 +436,8 @@ struct Screen<'a> {
     /// Under `force_ssl_admin()`.
     secure: bool,
     redirect_to: &'a [u8],
-}
-
-/// `wp_print_inline_script_tag()`.
-fn inline_script(js: &str) -> String {
-    format!("<script>\n{js}\n</script>\n")
+    /// `$_REQUEST['redirect_to']`, if it is a string that is not empty.
+    requested: &'a [u8],
 }
 
 /// What `login_header()` and `login_footer()` print around an action's
@@ -451,11 +461,13 @@ struct Frame<'a> {
     body: &'a str,
     /// `login_footer( $input_id )`.
     input_id: &'a str,
+    /// `$_REQUEST['redirect_to']`, if it is a string that is not empty.
+    requested: &'a [u8],
 }
 
 impl Frame<'_> {
     fn render(&self, site: &dyn Site) -> Vec<u8> {
-        let mut assets = Assets::new(true);
+        let mut assets = Assets::new();
         assets.enqueue_style("login");
         for script in self.head_scripts {
             assets.enqueue_script(script);
@@ -550,6 +562,7 @@ impl Frame<'_> {
         }
         bytes.extend(out.into_bytes());
         bytes.extend(assets.print_footer_scripts(site));
+        bytes.extend(prefetch(site, &assets, (self.requested, self.secure)));
         bytes.extend(b"\t</body>\n\t</html>\n\t");
         bytes
     }
@@ -571,19 +584,116 @@ impl Frame<'_> {
             .collect();
         if let [only] = errors.as_slice() {
             out.push_str(&format!(
-                "<div id=\"login_error\" class=\"notice notice-error\"><p>{only}</p></div>"
+                "<div class=\"notice notice-error\" id=\"login_error\"><p>{only}</p></div>"
             ));
         } else if !errors.is_empty() {
             let items: String = errors.iter().map(|e| format!("<li>{e}</li>")).collect();
-            out.push_str(&format!("<div id=\"login_error\" class=\"notice notice-error\"><ul class=\"login-error-list\">{items}</ul></div>"));
+            out.push_str(&format!("<div class=\"notice notice-error\" id=\"login_error\"><ul class=\"login-error-list\">{items}</ul></div>"));
         }
         if !messages.is_empty() {
             out.push_str(&format!(
-                "<div id=\"login-message\" class=\"notice notice-info message\">{messages}</div>"
+                "<div class=\"notice notice-info message\" id=\"login-message\">{messages}</div>"
             ));
         }
         out
     }
+}
+
+/// The block editor's own screens: `post-new.php`, and `post.php` to edit.
+fn opens_block_editor(file: &str, query: &Value) -> bool {
+    let file = file.strip_suffix(".php").unwrap_or(file);
+    let edits = file == "post" && as_text(query.get_str("action")) == Some(&b"edit"[..]);
+    if file != "post-new" && !edits {
+        return false;
+    }
+    // `use_block_editor_for_post_type()`: the types that support the editor
+    // and the REST API.
+    match query.get_str("post_type") {
+        None => true,
+        Some(Value::String(kind)) => [
+            &b"post"[..],
+            b"page",
+            b"wp_block",
+            b"wp_navigation",
+            b"wp_template",
+            b"wp_template_part",
+        ]
+        .contains(&kind.as_slice()),
+        Some(_) => false,
+    }
+}
+
+/// A URL's port, the scheme's own when it names none.
+fn port_of(parts: &hyscribe_kses::Parts) -> Option<u16> {
+    parts.port.or(
+        match parts
+            .scheme
+            .clone()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_slice()
+        {
+            b"http" => Some(80),
+            b"https" => Some(443),
+            _ => None,
+        },
+    )
+}
+
+/// `wp_prefetch_admin_assets()` on the login screens' footer: what the admin
+/// screen the login leads to loads first, unless it is not this site's admin.
+fn prefetch(site: &dyn Site, assets: &Assets, (requested, secure): (&[u8], bool)) -> Vec<u8> {
+    // A user with `use_ssl` has `force_ssl_admin( true )`, so the admin is https.
+    let mut admin_url = site.admin_url("");
+    if secure {
+        admin_url = set_url_scheme(&admin_url, "https");
+    }
+    let next = if requested.is_empty() {
+        admin_url.clone().into_bytes()
+    } else {
+        site.validate_redirect(requested, admin_url.as_bytes())
+    };
+    let admin = parse_url(admin_url.as_bytes()).unwrap_or_default();
+    let target = parse_url(&next).unwrap_or_default();
+    let admin_path = admin.path.clone().unwrap_or_default();
+    // `trailingslashit()` of the destination's path.
+    let mut path = target.path.clone().unwrap_or_default();
+    while matches!(path.last(), Some(b'/' | b'\\')) {
+        path.pop();
+    }
+    path.push(b'/');
+    if admin_path.is_empty() || !path.starts_with(&admin_path) {
+        return Vec::new();
+    }
+    // Another host, scheme or port is another admin.
+    if let Some(host) = &target.host {
+        let lower = |part: &Option<Vec<u8>>| part.clone().unwrap_or_default().to_ascii_lowercase();
+        if host.to_ascii_lowercase() != lower(&admin.host)
+            || lower(&target.scheme) != lower(&admin.scheme)
+            || port_of(&target) != port_of(&admin)
+        {
+            return Vec::new();
+        }
+    }
+    let query = parse_str(target.query.as_deref().unwrap_or_default());
+    let file = target.path.as_deref().unwrap_or_default();
+    let file = file.rsplit(|b| *b == b'/').find(|part| !part.is_empty());
+    let file = String::from_utf8_lossy(file.unwrap_or_default()).into_owned();
+    let mut styles = vec![
+        "wp-admin",
+        "buttons",
+        "admin-bar",
+        "wp-auth-check",
+        "wp-commands",
+    ];
+    if opens_block_editor(&file, &query) {
+        styles.extend(EDITOR_PREFETCH_STYLES);
+    }
+    assets.prefetch(
+        site,
+        (&["jquery", "utils"], &styles),
+        &String::from_utf8_lossy(&next),
+    )
 }
 
 impl Screen<'_> {
@@ -602,6 +712,7 @@ impl Screen<'_> {
             scripts: &["user-profile", "wp-tooltip"],
             body: &body,
             input_id: "",
+            requested: self.requested,
         }
         .render(site)
     }
@@ -624,7 +735,7 @@ impl Screen<'_> {
             ""
         };
         out.push_str(&format!("\t\t\t\t\t\t\t\t\t<p class=\"forgetmenot\">\n\t\t\t\t<input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\" {checked} />\n\t\t\t\t<label for=\"rememberme\">Remember Me</label>\n"));
-        out.push_str("\t\t\t\t<span class=\"wp-tooltip wp-is-toggletip\">\n\t\t\t\t<button aria-haspopup=\"dialog\" aria-label=\"Help\" class=\"wp-tooltip__toggle\" popovertarget=\"rememberme-help-toggletip\" type=\"button\"><span aria-hidden=\"true\" class=\"dashicons dashicons-editor-help\"></span></button>\n\t\t\t\t<span popover=\"auto\" id=\"rememberme-help-toggletip\" class=\"wp-tooltip__bubble\" role=\"dialog\" aria-label=\"Help\" tabindex=\"-1\" autofocus><span id=\"rememberme-help-toggletip-text\" class=\"wp-tooltip__text\">Selecting &quot;Remember Me&quot; increases the length of time until you&#8217;re asked to log in again on this device. To keep your account secure, use this option only on your personal devices.</span><button type=\"button\" class=\"wp-tooltip__close\" popovertarget=\"rememberme-help-toggletip\" popovertargetaction=\"hide\" aria-label=\"Close\"><span class=\"dashicons dashicons-no-alt\" aria-hidden=\"true\"></span></button></span></span>\t\t\t</p>\n");
+        out.push_str("\t\t\t\t<span class=\"wp-tooltip wp-is-toggletip\">\n\t\t\t\t<button aria-haspopup=\"dialog\" aria-label=\"Help\" class=\"wp-tooltip__toggle\" popovertarget=\"rememberme-help-toggletip\" type=\"button\"><span aria-hidden=\"true\" class=\"dashicons dashicons-editor-help\"></span></button>\n\t\t\t\t<span popover=\"hint\" id=\"rememberme-help-toggletip-hint\" class=\"wp-tooltip__bubble wp-tooltip__hint\" aria-hidden=\"true\"><span class=\"wp-tooltip__text\">Help</span></span><span popover=\"auto\" id=\"rememberme-help-toggletip\" class=\"wp-tooltip__bubble\" role=\"dialog\" aria-label=\"Help\" tabindex=\"-1\" autofocus><span id=\"rememberme-help-toggletip-text\" class=\"wp-tooltip__text\">Selecting &quot;Remember Me&quot; increases the length of time until you&#8217;re asked to log in again on this device. To keep your account secure, use this option only on your personal devices.</span><button type=\"button\" class=\"wp-tooltip__close\" popovertarget=\"rememberme-help-toggletip\" popovertargetaction=\"hide\" aria-label=\"Close\"><span class=\"dashicons dashicons-no-alt\" aria-hidden=\"true\"></span></button></span></span>\t\t\t</p>\n");
         out.push_str("\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"Log In\" />\n");
         if self.interim {
             out.push_str(

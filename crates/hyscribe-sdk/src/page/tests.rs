@@ -36,7 +36,7 @@ fn escapes_as_php_does() {
         );
         cases += 1;
     }
-    assert_eq!(cases, 1815);
+    assert_eq!(cases, 1828);
 }
 
 fn raw(bytes: &[u8]) -> Html {

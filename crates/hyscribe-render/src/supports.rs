@@ -13,6 +13,7 @@ use hyscribe_theme_json::GlobalStyles;
 
 use crate::registry::{BlockType, block_type};
 use crate::style::{get_styles, preset_value_slug};
+use crate::theme::Theme;
 
 /// The block being rendered, as the supports see it.
 struct Block<'a> {
@@ -72,6 +73,17 @@ pub fn get_block_wrapper_attributes(
     global: &GlobalStyles,
 ) -> String {
     wrapper_attributes(name, block_type(name), attributes, extra, global)
+}
+
+/// [`get_block_wrapper_attributes`] with `theme` active: the block type is
+/// the one its `block_type_metadata` filter leaves.
+pub fn get_block_wrapper_attributes_in(
+    theme: &Theme,
+    name: &str,
+    attributes: &[(Key, Value)],
+    extra: &[(&str, Value)],
+) -> String {
+    wrapper_attributes(name, theme.block_type(name), attributes, extra, &theme.global)
 }
 
 /// [`get_block_wrapper_attributes`] for a given block type.
@@ -264,6 +276,14 @@ impl Block<'_> {
         }
     }
 
+    /// Whether the block's `style.background.backgroundClip` is `text`, and
+    /// the block supports and serializes it.
+    fn clips_to_text(&self) -> bool {
+        self.attribute(&["style", "background", "backgroundClip"]) == string("text")
+            && self.has_support(&["background", "backgroundClip"], false)
+            && !self.skips("background", Some("backgroundClip"))
+    }
+
     /// `wp_has_border_feature_support()`.
     fn has_border_support(&self, feature: &str) -> bool {
         *self.support("__experimentalBorder") == Value::Bool(true)
@@ -357,7 +377,25 @@ fn colors(block: &Block<'_>) -> Attributes {
         let custom = block.attribute(&["style", "color", "gradient"]);
         styles.push(("gradient", block.preset_or("gradient", "gradient", custom)));
     }
-    styled(&array([("color", array(styles))]), true)
+    let has_gradient = styles
+        .iter()
+        .any(|(name, value)| *name == "gradient" && truthy(Some(value)));
+    let mut attributes = styled(&array([("color", array(styles))]), true);
+    // A color clipped to the text paints the glyphs, not the box, so only
+    // a gradient still adds `has-background`.
+    if !has_gradient && block.clips_to_text() {
+        for (name, value) in &mut attributes {
+            if let (&mut "class", Value::String(classes)) = (name, value) {
+                *classes = classes
+                    .split(|b| *b == b' ')
+                    .filter(|class| *class != b"has-background")
+                    .collect::<Vec<_>>()
+                    .join(&b' ');
+            }
+        }
+        attributes.retain(|(_, value)| !matches!(value, Value::String(v) if v.is_empty()));
+    }
+    attributes
 }
 
 /// `wp_apply_colors_support()` on `attributes` with the color support set
@@ -452,6 +490,13 @@ fn typography(block: &Block<'_>) -> Attributes {
                 preset.map_or_else(|| value.clone(), |p| inline_style_value(value.clone(), p)),
             ));
         }
+    }
+    if on("textShadow", "textShadow") {
+        let custom = block.attribute(&path("textShadow"));
+        styles.push((
+            "textShadow",
+            block.preset_or("textShadow", "text-shadow", custom),
+        ));
     }
     let compiled = get_styles(&array([("typography", array(styles))]), true);
     let mut classnames = Vec::new();

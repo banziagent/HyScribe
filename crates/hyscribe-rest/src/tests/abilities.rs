@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! `the Abilities API (`/wp-abilities/v1`)` answered as PHP 7.2
+//! answers them for a visitor and each role, over the default install.
+
+#[test]
+fn abilities_answer_as_php() {
+    let goldens = [(
+        super::content::default_install(),
+        include_str!("../../tests/golden/abilities.tsv"),
+        false,
+    )];
+    let (failures, not_served) = super::mismatches(&goldens, true, &|case| {
+        // PHP's answers a visitor and the wrong methods get never reach
+        // the ability that reads the PHP environment.
+        case.status == 200
+            && case.method == "GET"
+            && case.target.contains("get-environment-info/run")
+    });
+    assert!(
+        failures.is_empty(),
+        "{} failures\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(not_served, 1);
+}
+
+/// Ipsum's ability is registered while Ipsum is the active theme: listed,
+/// filtered and read as PHP does, and refused (501) where PHP runs it.
+#[test]
+fn a_theme_s_ability_answers_as_php() {
+    static CONTENT: std::sync::OnceLock<super::Content> = std::sync::OnceLock::new();
+    let content = CONTENT.get_or_init(|| {
+        super::content::default_install_with(include_str!(
+            "../../../../reference/rest/abilities-ipsum.sql"
+        ))
+    });
+    let golden = include_str!("../../tests/golden/abilities-ipsum.tsv");
+    let guide_runs = |case: &super::RestCase| case.status == 200 && case.target.contains("/run");
+    let (failures, not_served) = super::mismatches(&[(content, golden, false)], true, &guide_runs);
+    assert!(
+        failures.is_empty(),
+        "{} failures\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(not_served, 1);
+}
+
+/// The content query over posts and pages of every status, by each role,
+/// in the time zone of Kolkata, as PHP answers it.
+#[test]
+fn content_queries_answer_as_php() {
+    static CONTENT: std::sync::OnceLock<super::Content> = std::sync::OnceLock::new();
+    let content = CONTENT.get_or_init(|| {
+        super::content::default_install_with(include_str!(
+            "../../../../reference/rest/abilities-content.sql"
+        ))
+    });
+    let golden = include_str!("../../tests/golden/abilities-content.tsv");
+    let (failures, not_served) = super::mismatches(&[(content, golden, false)], true, &|_| false);
+    assert!(
+        failures.is_empty(),
+        "{} failures\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert_eq!(not_served, 0);
+}
+
+use hyscribe_phpser::parse_str;
+
+use super::{Content, Oracle, Request, Served, content, serve};
+
+fn body(served: &Served) -> String {
+    String::from_utf8_lossy(&served.body).into_owned()
+}
+
+/// A `GET` of `target` as `who` over `content`, with or without the cookie
+/// of a post password.
+fn asked(content: &'static Content, who: &str, target: &str, postpass: bool) -> Served {
+    let oracle = Oracle::over(content, false);
+    let (path, query) = target.split_once('?').unwrap();
+    let get = parse_str(query.as_bytes()).as_array().unwrap().to_vec();
+    let route = super::route(path, &get);
+    let user = super::role(who).1;
+    let request = Request {
+        method: "GET",
+        route: &route,
+        uri: target.as_bytes(),
+        get: &get,
+        post: &[],
+        cookie_user: user,
+        origin: None,
+        nonce: (user != 0).then_some(b"%nonce%"),
+        remote_addr: b"",
+        postpass,
+        user_agent: None,
+        method_override: None,
+        content_type: None,
+        body: b"",
+        host: Some(b"127.0.0.1:8081"),
+        now: 0,
+    };
+    serve(&oracle, &request)
+}
+
+fn run_of(name: &str, query: &str) -> String {
+    format!("/?rest_route=/wp-abilities/v1/abilities/core/{name}/run{query}")
+}
+
+/// The default install with `set` stored and `unset` not stored.
+fn options(set: &[(&str, &[u8])], unset: &[&str]) -> &'static Content {
+    let default = content::default_install();
+    let mut options = default.options.clone();
+    for (name, value) in set {
+        options.insert((*name).into(), value.to_vec());
+    }
+    for name in unset {
+        options.remove(*name);
+    }
+    Box::leak(Box::new(Content {
+        options,
+        users: default.users.clone(),
+        usermeta: default.usermeta.clone(),
+        ..Content::default()
+    }))
+}
+
+/// `core/get-site-info` without fields gives all of them in order, a field
+/// asked twice once, and the language of the `WPLANG` option.
+#[test]
+fn site_info_gives_every_field() {
+    let default = content::default_install();
+    let all = asked(
+        default,
+        "administrator",
+        &run_of("get-site-info", ""),
+        false,
+    );
+    let all = body(&all);
+    let order = [
+        "name",
+        "description",
+        "url",
+        "wpurl",
+        "admin_email",
+        "charset",
+        "language",
+        "version",
+    ];
+    let at: Vec<usize> = order
+        .iter()
+        .map(|field| all.find(&format!("\"{field}\":")).unwrap())
+        .collect();
+    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{all}");
+    assert!(
+        all.contains(r#""charset":"UTF-8","language":"en-US""#),
+        "{all}"
+    );
+    let twice = "&input[fields][]=charset&input[fields][]=charset";
+    let twice = asked(
+        default,
+        "administrator",
+        &run_of("get-site-info", twice),
+        false,
+    );
+    assert_eq!(body(&twice), r#"{"charset":"UTF-8"}"#);
+    let german = options(&[("WPLANG", b"de_DE")], &[]);
+    let german = asked(german, "administrator", &run_of("get-site-info", ""), false);
+    assert!(body(&german).contains(r#""language":"de-DE""#));
+}
+
+/// `core/get-user-info` without fields gives the user's own, in order.
+#[test]
+fn user_info_gives_every_field() {
+    let default = content::default_install();
+    let served = asked(
+        default,
+        "administrator",
+        &run_of("get-user-info", ""),
+        false,
+    );
+    let text = body(&served);
+    let order = [
+        "id",
+        "display_name",
+        "user_nicename",
+        "user_login",
+        "roles",
+        "locale",
+        "first_name",
+        "last_name",
+        "nickname",
+        "description",
+        "user_url",
+    ];
+    let at: Vec<usize> = order
+        .iter()
+        .map(|field| text.find(&format!("\"{field}\":")).unwrap())
+        .collect();
+    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
+}
+
+/// `core/settings-get` leaves out a setting never stored and with no
+/// default, or stored as a value its schema refuses, and reads a boolean
+/// stored as the empty string as false.
+#[test]
+fn settings_leave_out_what_they_cannot_give() {
+    let setting = |content, name: &str| {
+        let query = format!("&input[fields][]={name}");
+        body(&asked(
+            content,
+            "administrator",
+            &run_of("settings-get", &query),
+            false,
+        ))
+    };
+    let missing = options(&[], &["default_post_format"]);
+    assert_eq!(setting(missing, "default_post_format"), "{}");
+    let refused = options(&[("posts_per_page", b"many")], &[]);
+    assert_eq!(setting(refused, "posts_per_page"), "{}");
+    let stored = options(&[("posts_per_page", b"7")], &[]);
+    assert_eq!(setting(stored, "posts_per_page"), r#"{"posts_per_page":7}"#);
+    let off = options(&[("use_smilies", b"")], &[]);
+    assert_eq!(setting(off, "use_smilies"), r#"{"use_smilies":false}"#);
+}
+
+/// A caller who may list users and asks for authors of a type no one views
+/// gets no users, without a query.
+#[test]
+fn users_with_published_posts_of_an_unviewable_type_are_none() {
+    let default = content::default_install();
+    let query = "&input[where][has_published_posts][]=attachment";
+    let served = asked(
+        default,
+        "administrator",
+        &run_of("users-query", query),
+        false,
+    );
+    assert_eq!(served.status, 200);
+    assert_eq!(
+        body(&served),
+        r#"{"items":[],"pagination":{"total":0,"total_pages":0}}"#
+    );
+}
+
+/// The content query of a post that is password protected where the
+/// request carries a password cookie, of content that writes where PHP
+/// renders it, and of a post with no dates stored.
+#[test]
+fn content_queries_of_posts_that_cannot_be_rendered() {
+    let post = |id: u64, date: &str, password: &str, content: &str| {
+        format!(
+            "('{id}',1,'{date}','{date}','{content}','T{id}','','publish','open','open','{password}','p{id}','','','{date}','{date}','',0,'http://wp.test/?p={id}',0,'post','',0)"
+        )
+    };
+    let state = format!(
+        "INSERT INTO `wp_posts` VALUES {},{},{};",
+        post(9901, "2026-11-01 10:00:00", "secret", "Hidden"),
+        post(9902, "2026-11-01 10:00:00", "", "[gallery ids=\"1\"]"),
+        post(9903, "0000-00-00 00:00:00", "", "Undated"),
+    );
+    let site: &'static Content = Box::leak(Box::new(content::default_install_with(&state)));
+    let query = |id: u64, fields: &str| {
+        run_of(
+            "content-query",
+            &format!("&input[where][type]=post&input[where][ids][]={id}{fields}"),
+        )
+    };
+    let content = "&input[fields][]=content";
+    let protected = asked(site, "administrator", &query(9901, content), true);
+    assert_eq!(protected.status, 501, "{}", body(&protected));
+    let writes = asked(site, "administrator", &query(9902, content), false);
+    assert_eq!(writes.status, 501, "{}", body(&writes));
+    let dates = "&input[fields][]=date&input[fields][]=modified.gmt";
+    let undated = asked(site, "administrator", &query(9903, dates), false);
+    assert_eq!(undated.status, 200, "{}", body(&undated));
+    assert!(
+        body(&undated).contains(r#""date":{"site":null,"gmt":null},"modified":{"gmt":null}"#),
+        "{}",
+        body(&undated)
+    );
+    // A reader who cannot edit has no raw content to be given.
+    let raw = "&input[fields][]=content.raw";
+    let served = asked(site, "subscriber", &query(9903, raw), false);
+    assert!(!body(&served).contains("content"), "{}", body(&served));
+    // A field gives only the parts asked for, and none when none is.
+    for (fields, has, hasnt) in [
+        (
+            "&input[fields][]=title.rendered",
+            "\"rendered\":\"T9903\"",
+            "protected",
+        ),
+        (
+            "&input[fields][]=content.protected",
+            "\"protected\":false",
+            "rendered",
+        ),
+    ] {
+        let served = asked(site, "administrator", &query(9903, fields), false);
+        let text = body(&served);
+        assert!(text.contains(has) && !text.contains(hasnt), "{text}");
+        assert!(!text.contains("excerpt"), "{text}");
+    }
+}
+
+/// The users query gives each field it is asked for, an email as it is
+/// stored when it is one.
+#[test]
+fn users_query_gives_the_profile_fields() {
+    let default = content::default_install();
+    let fields = ["description", "url", "first_name", "last_name", "nickname"]
+        .iter()
+        .chain(&["locale", "email", "name", "id"])
+        .map(|field| format!("&input[fields][]={field}"))
+        .collect::<String>();
+    let query = format!("{fields}&input[where][ids][]=701");
+    let served = asked(
+        default,
+        "administrator",
+        &run_of("users-query", &query),
+        false,
+    );
+    assert_eq!(served.status, 200);
+    let text = body(&served);
+    for field in [
+        "description",
+        "url",
+        "first_name",
+        "last_name",
+        "nickname",
+        "locale",
+        "name",
+    ] {
+        assert!(text.contains(&format!("\"{field}\":")), "{field} {text}");
+    }
+    assert!(text.contains(r#""email":"editor@example.test""#), "{text}");
+}
+
+/// The users query gives no email for an address that is none.
+#[test]
+fn users_query_gives_null_for_a_bad_email() {
+    let state = "INSERT INTO `wp_users` VALUES (9001,'odd','','odd','not-an-email','','2026-11-01 00:00:00','',0,'odd');";
+    let site: &'static Content = Box::leak(Box::new(content::default_install_with(state)));
+    let query = "&input[fields][]=email&input[where][ids][]=9001";
+    let served = asked(site, "administrator", &run_of("users-query", query), false);
+    assert_eq!(served.status, 200, "{}", body(&served));
+    assert!(
+        body(&served).contains(r#""email":null"#),
+        "{}",
+        body(&served)
+    );
+}

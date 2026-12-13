@@ -38,7 +38,7 @@ fn headers_are_read_as_get_file_data_reads_them() {
 fn headers_are_shown_as_wp_theme_displays_them() {
     let css = b"/*\nTheme Name: <em>Kite</em><script>x</script>\nAuthor: Ann <b>B</b>\nAuthor URI: http://a.test/?x=1&y=2\nDescription: It's \"kite\" <a href=\"http://k.test\" onclick=\"x\">site</a>\nTags: one-column, fixed-width, custom-menu, , 0, <b>blue</b>\nVersion: 1.<i>2</i>\nText Domain: kite\n*/";
     let kite = shown("kite", css);
-    assert_eq!(kite.name, "<em>Kite</em>x");
+    assert_eq!(kite.name, "<em>Kite</em>");
     assert_eq!(kite.author, "Ann B");
     assert_eq!(
         kite.author_and_uri,

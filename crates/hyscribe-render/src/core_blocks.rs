@@ -48,6 +48,9 @@ pub(crate) struct Context<'a> {
     pub(crate) comment_held: bool,
     /// The loop and image counts images' loading attributes depend on.
     pub(crate) loading: Loading,
+    /// How many embeds this render has fetched, which `embed::MAX_FETCHES`
+    /// caps; every copy of the context counts in the same place.
+    pub(crate) oembeds: std::rc::Rc<std::cell::Cell<u32>>,
     /// The terms query block's context and the term template's.
     pub(crate) terms: TermContext,
 }
@@ -102,6 +105,28 @@ pub(crate) fn merged(attributes: Value, computed: &[(Key, Value)]) -> Value {
         }
     }
     Value::Array(attributes)
+}
+
+/// The script module a render callback enqueues before it renders: a
+/// cover's with a video background, and an autoplaying video's.
+pub(crate) fn view_module(
+    name: &str,
+    parsed: &[(Key, Value)],
+    computed: &[(Key, Value)],
+    content: &[u8],
+) -> Option<&'static str> {
+    match name {
+        "core/cover" => {
+            let attributes = merged(prepared(name, parsed), computed);
+            let video = matches!(
+                attributes.get_str("backgroundType"),
+                Some(Value::String(kind)) if kind == b"video" || kind == b"embed-video"
+            );
+            video.then_some(cover::VIEW_MODULE)
+        }
+        "core/video" => video::autoplays(content).then_some(video::VIEW_MODULE),
+        _ => None,
+    }
 }
 
 /// The output of `name`'s render callback, `None` for a block that renders
@@ -353,7 +378,7 @@ fn comment_date(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
             date::format(&String::from_utf8_lossy(&site_format), &comment.date, zone).into_bytes()
         }
     };
-    // Escaped as WordPress 7.1.5 escapes it.
+    // Escaped as WordPress 7.2 escapes it.
     date = esc_html(&date).into_bytes();
     if block.attribute("isLink").is_some_and(|v| !v.is_empty()) {
         date = [
@@ -745,6 +770,24 @@ fn comments(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     block.content.to_vec()
 }
 
+/// Whether `WP_Block::render()` leaves the inner blocks of this comments
+/// block unrendered: the block type has `skip_inner_blocks`, so its callback
+/// alone decides, and it returns early or runs `comments_template()`.
+pub(crate) fn comments_skip_inner_blocks(
+    context: &Context<'_>,
+    name: &str,
+    parsed: &[(Key, Value)],
+) -> bool {
+    if !matches!(name, "core/post-comments" | "core/comments") {
+        return false;
+    }
+    let Some(post) = context.post() else {
+        return true;
+    };
+    (!comments_open(context, &post) && post.comment_count == 0)
+        || is_legacy_comments(name, &prepared(name, parsed))
+}
+
 /// The comments block that runs `comments_template()`: the old
 /// `core/post-comments`, or `core/comments` with `legacy` set.
 fn is_legacy_comments(name: &str, attributes: &Value) -> bool {
@@ -853,6 +896,7 @@ fn post_navigation_link(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
         _ => return Vec::new(),
     };
     let mut classes = [&b"post-navigation-link-"[..], &kind].concat();
+    let mut extra_style = Vec::new();
     if let Some(align) = block.attribute("textAlign") {
         classes.extend_from_slice(b" has-text-align-");
         classes.extend(align.to_php_string());
@@ -924,8 +968,22 @@ fn post_navigation_link(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
         .filter(|v| !v.is_empty())
         .map(Value::to_php_string);
     let content = adjacent_post_link(context, &format, &link, previous, taxonomy.as_deref());
+    // Without an adjacent post the wrapper stays, with none of the styles.
+    if !content.is_empty() {
+        let (class, style) = post_navigation_link::support_styles(block);
+        if !class.is_empty() {
+            classes.push(b' ');
+            classes.extend(class.into_bytes());
+        }
+        extra_style = style;
+    }
+    let extra = [
+        ("class", Value::String(classes)),
+        ("style", Value::String(extra_style)),
+    ];
+    let wrapper = get_block_wrapper_attributes(block.name, block.parsed, &extra, &context.theme.global);
     [
-        format!("<div {}>", block.wrapper(context, &classes)).as_bytes(),
+        format!("<div {wrapper}>").as_bytes(),
         &content,
         b"</div>",
     ]
@@ -1159,8 +1217,12 @@ fn post_excerpt(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
             b"</p>",
         ]
         .concat()
+    } else if more_text.is_empty() {
+        b"</p>".to_vec()
     } else {
-        [b" ".as_slice(), &more_text, b"</p>"].concat()
+        // 7.2: the separating space only follows an excerpt.
+        let separator: &[u8] = if excerpt.is_empty() { b"" } else { b" " };
+        [separator, &more_text, b"</p>"].concat()
     };
     let content = [
         b"<p class=\"wp-block-post-excerpt__excerpt\">".as_slice(),
@@ -1799,6 +1861,7 @@ mod image;
 mod latest_comments;
 mod legacy_comments;
 mod loginout;
+mod post_navigation_link;
 mod site_logo;
 pub(crate) use site_logo::{custom_logo, logo};
 pub(crate) mod tag_cloud;

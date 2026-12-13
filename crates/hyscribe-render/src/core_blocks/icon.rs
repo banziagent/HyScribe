@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use hyscribe_html::{Attribute, TagProcessor};
-use hyscribe_phpser::{Key, Value, is_empty_string, json_decode};
+use hyscribe_phpser::{Key, Value, is_empty_string, json_decode, php_trim};
 
 use super::{Block, Context};
 use crate::blocks::is_pcre_space;
@@ -35,7 +35,16 @@ pub(super) fn icon(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     let mut tags = TagProcessor::new(&svg);
     tags.next_tag(Some(b"SVG"), None);
     if !styles.css.is_empty() {
-        tags.set_attribute(b"style", &styles.css);
+        let existing = style_of(&mut tags);
+        tags.set_attribute(b"style", &merge_style(&existing, &styles.css));
+    }
+    // The style engine only adds `has-background` for a gradient.
+    if block
+        .attributes
+        .get_path(&["style", "background", "backgroundImage"])
+        .is_some_and(|image| !image.is_empty())
+    {
+        tags.add_class(b"has-background");
     }
     let flag = |name| block.attribute(name).is_some_and(|v| !v.is_empty());
     if flag("flipHorizontal") {
@@ -47,11 +56,8 @@ pub(super) fn icon(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
     let rotation = block.attribute("rotation").map_or(0, Value::to_int);
     if rotation != 0 {
         let rotate = format!("rotate: {rotation}deg;");
-        let style = match tags.get_attribute(b"style") {
-            Some(Attribute::Value(style)) => [&style[..], b" ", rotate.as_bytes()].concat(),
-            _ => rotate.into_bytes(),
-        };
-        tags.set_attribute(b"style", &style);
+        let existing = style_of(&mut tags);
+        tags.set_attribute(b"style", &merge_style(&existing, rotate.as_bytes()));
     }
     [
         format!("<div {}>", block.wrapper(context, b"")).as_bytes(),
@@ -59,6 +65,28 @@ pub(super) fn icon(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
         b"</div>",
     ]
     .concat()
+}
+
+/// The `style` attribute of the tag the processor is on, empty without one.
+fn style_of(tags: &mut TagProcessor) -> Vec<u8> {
+    match tags.get_attribute(b"style") {
+        Some(Attribute::Value(style)) => style,
+        _ => Vec::new(),
+    }
+}
+
+/// The SVG's own style (`fill: none` on stroke icons) with `added` after
+/// it: `rtrim( trim( $existing ), ';' ) . '; ' . $added`.
+fn merge_style(existing: &[u8], added: &[u8]) -> Vec<u8> {
+    let mut trimmed = php_trim(existing);
+    while let Some(rest) = trimmed.strip_suffix(b";") {
+        trimmed = rest;
+    }
+    if trimmed.is_empty() {
+        added.to_vec()
+    } else {
+        [trimmed, b"; ", added].concat()
+    }
 }
 
 /// The styles the block hands the style engine: its colors and border
@@ -89,6 +117,13 @@ fn block_styles(attributes: &Value) -> Value {
         let values = ["color", "style", "width"].map(|key| entry(key, part(key)));
         border.push(entry(side, Value::Array(values.to_vec())));
     }
+    let dimensions = ["width", "minWidth", "minHeight"]
+        .into_iter()
+        .filter_map(|key| {
+            let value = attributes.get_path(&["style", "dimensions", key])?;
+            (*value != Value::Null).then(|| entry(key, value.clone()))
+        })
+        .collect();
     let only = |key: &str, at: &[&str]| {
         Value::Array(
             attributes
@@ -110,13 +145,56 @@ fn block_styles(attributes: &Value) -> Value {
                 ),
             ]),
         ),
+        entry("background", background(attributes)),
         entry("border", Value::Array(border)),
+        entry("shadow", path(&["style", "shadow"])),
         entry("spacing", only("padding", &["style", "spacing", "padding"])),
-        entry(
-            "dimensions",
-            only("width", &["style", "dimensions", "width"]),
-        ),
+        entry("dimensions", Value::Array(dimensions)),
     ])
+}
+
+/// The block's background image, size, position, repeat, attachment and
+/// gradient, with the defaults of the background block support: a `cover`
+/// size, and a centred position for `contain`.
+fn background(attributes: &Value) -> Value {
+    let Some(background) = attributes
+        .get_path(&["style", "background"])
+        .filter(|background| background.as_array().is_some())
+    else {
+        return Value::Array(Vec::new());
+    };
+    let set = |name: &str| {
+        background
+            .get_str(name)
+            .filter(|value| **value != Value::Null)
+    };
+    let text = |value: &str| Value::String(value.as_bytes().to_vec());
+    let image = set("backgroundImage").is_some_and(|image| !image.is_empty());
+    let size = set("backgroundSize").cloned();
+    let size = size.or_else(|| image.then(|| text("cover")));
+    let contain = size
+        .as_ref()
+        .is_some_and(|size| size.to_php_string() == b"contain");
+    let position = set("backgroundPosition").cloned();
+    let position = if image && contain && position.as_ref().is_none_or(Value::is_empty) {
+        Some(text("50% 50%"))
+    } else {
+        position
+    };
+    let others = [
+        "backgroundImage",
+        "backgroundRepeat",
+        "backgroundAttachment",
+        "gradient",
+    ];
+    let mut entries: Vec<(Key, Value)> = others
+        .into_iter()
+        .filter_map(|name| Some((Key::String(name.as_bytes().to_vec()), set(name)?.clone())))
+        .collect();
+    for (name, value) in [("backgroundSize", size), ("backgroundPosition", position)] {
+        entries.extend(value.map(|value| (Key::String(name.as_bytes().to_vec()), value)));
+    }
+    Value::Array(entries)
 }
 
 /// `wp_get_icon( $name, array( 'size' => null, ... ) )`: the icon with the

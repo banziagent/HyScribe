@@ -147,7 +147,7 @@ fn an_existing_site_is_copied() {
              ? Port to listen on [8080]: \
              ? The site's uploads folder (empty for hyscribe/uploads) [{site}/wp-content/uploads]: \
              \x20 Keys and salts: 8 copied, 0 generated\n\
-             \x20 Connected to wordpress on {}:{}, db_version 61833\n",
+             \x20 Connected to wordpress on {}:{}, db_version 64486\n",
             db.host, db.port
         )
     );
@@ -293,7 +293,7 @@ fn a_socket_host_is_copied() {
     let ran = wizard(&install.home, DEFAULTS);
     assert_eq!(ran.result, Ok(install.written()));
     let connected = format!(
-        "  Connected to wordpress on localhost:{}, db_version 61833\n",
+        "  Connected to wordpress on localhost:{}, db_version 64486\n",
         socket.display()
     );
     assert!(ran.out.ends_with(&connected), "{}", ran.out);
@@ -441,7 +441,7 @@ fn unsupported_db_versions_are_refused() {
     let newer = |version: &str| {
         format!(
             "the database's db_version ({version}) is not one this release supports \
-             (61833 to 61833, WordPress 7.0 and 7.1)"
+             (61833, WordPress 7.0 and 7.1, or 64486, WordPress 7.2)"
         )
     };
     let older = "the database's db_version (61832) is older than WordPress 7.0's (61833): \

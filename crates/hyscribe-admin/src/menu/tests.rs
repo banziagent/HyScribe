@@ -628,3 +628,66 @@ fn extension_pages_take_php_s_places() {
         Some("/x/options-general?page=ext-first")
     );
 }
+
+#[test]
+fn the_menu_image_follows_the_icon() {
+    let image = |icon| menu_image(icon);
+    assert_eq!(
+        image(""),
+        (" dashicons-before".into(), String::new(), String::new())
+    );
+    for icon in ["none", "div"] {
+        assert_eq!(
+            image(icon),
+            (" dashicons-before".into(), String::new(), "<br />".into())
+        );
+    }
+    let (class, style, content) = image("data:image/svg+xml;base64,PHN2Zy8+");
+    assert_eq!(class, " svg");
+    assert_eq!(
+        style,
+        " style=\"background-image:url('data:image/svg+xml;base64,PHN2Zy8+')\""
+    );
+    assert_eq!(content, "<br />");
+    // A Dashicon with a replacement, and a namespaced name itself.
+    for icon in ["dashicons-dashboard", "core-admin/dashboard"] {
+        let (class, style, content) = image(icon);
+        assert_eq!(class, " dashicons-before svg-icon");
+        assert_eq!(style, "");
+        assert!(content.starts_with("<svg aria-hidden=\"true\""), "{icon}");
+    }
+    // Without a replacement the Dashicons font draws it; an unregistered
+    // name leaves the image empty.
+    assert_eq!(
+        image("dashicons-awards"),
+        (
+            " dashicons-before dashicons-awards".into(),
+            String::new(),
+            "<br />".into()
+        )
+    );
+    assert_eq!(
+        image("plugin/icon"),
+        (" dashicons-before".into(), String::new(), "<br />".into())
+    );
+    assert_eq!(
+        image("http://example.org/a.png"),
+        (
+            " dashicons-before".into(),
+            String::new(),
+            "<img src=\"http://example.org/a.png\" alt=\"\" />".into()
+        )
+    );
+}
+
+#[test]
+fn appearance_leaves_out_the_screens_answered_501() {
+    let titles = |look| {
+        let mut menu = Registry::default();
+        menu.appearance(&Role("administrator"), look);
+        let sub = menu.submenu.get("themes.php");
+        sub.iter().map(|s| s.title.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(Look::Block), ["Themes ", "Editor", "Fonts"]);
+    assert_eq!(titles(Look::Classic(false)), ["Themes ", "Fonts"]);
+}

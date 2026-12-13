@@ -32,7 +32,7 @@ trap cleanup EXIT
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/privacy-requests/variants.php"
 sql < "$ROOT/reference/privacy-requests/content.sql"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts screen-options-nonce personal-data-request
+actions="log-out heartbeat-nonce wp_rest screen-options-nonce personal-data-request
   bulk-privacy_requests"
 for id in 861 862 863 864 865; do
   actions="$actions wp-privacy-export-personal-data-$id"

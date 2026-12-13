@@ -6,9 +6,10 @@
 //! Ported: menus from inner blocks or a `wp_navigation` post (`ref`), the
 //! fallback (the latest published `wp_navigation` post, else the post made
 //! of a classic menu, else the post of a page list: `classic`), the page
-//! list block and submenus with their directives, the responsive overlay and
-//! unique `aria-label`s. Not yet: custom overlay template parts and the
-//! viewport layout classes.
+//! list block and submenus with their directives, the responsive overlay,
+//! the custom overlay template part and unique `aria-label`s, and the render
+//! filter that gives the inner lists the block's state and viewport layout
+//! classes. Not yet: block hooks in an overlay's template part.
 
 use hyscribe_html::TagProcessor;
 use hyscribe_kses::{esc_attr, esc_url, safecss_filter_attr, wp_strip_all_tags};
@@ -22,12 +23,14 @@ use crate::core_blocks::{merged, prepared};
 use crate::formatting::find;
 use crate::kses::wp_kses_post;
 use crate::pages::add_child;
+use crate::style::get_styles;
 use crate::site::{Archive, Request, Site};
 use crate::supports::forced_colors;
 use crate::supports::get_block_wrapper_attributes;
 use crate::template::Renderer;
 
 mod classic;
+mod containers;
 
 use classic::Conversion;
 pub(crate) use classic::has_location;
@@ -69,7 +72,7 @@ pub fn navigation_fallback(site: &dyn Site, request: &Request) -> Fallback {
         Conversion::Made(classic) => Fallback::Create(classic),
         // `create_default_fallback()`.
         Conversion::Error => Fallback::Create(Classic {
-            title: b"Navigation".to_vec(),
+            title: b"Main".to_vec(),
             name: b"navigation".to_vec(),
             content: b"<!-- wp:page-list /-->".to_vec(),
         }),
@@ -88,6 +91,8 @@ const SUBMENU_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="1
 const OPEN_DIRECTIVES: &[u8] = b"\n\t\t\t\tdata-wp-on--click=\"actions.openMenuOnClick\"\n\t\t\t\tdata-wp-on--keydown=\"actions.handleMenuKeydown\"\n\t\t\t";
 const CONTAINER_DIRECTIVES: &[u8] = b"\n\t\t\t\tdata-wp-class--has-modal-open=\"state.isMenuOpen\"\n\t\t\t\tdata-wp-class--is-menu-open=\"state.isMenuOpen\"\n\t\t\t\tdata-wp-watch=\"callbacks.initMenu\"\n\t\t\t\tdata-wp-on--keydown=\"actions.handleMenuKeydown\"\n\t\t\t\tdata-wp-on--focusout=\"actions.handleMenuFocusout\"\n\t\t\t\ttabindex=\"-1\"\n\t\t\t";
 const DIALOG_DIRECTIVES: &[u8] = b"\n\t\t\t\tdata-wp-bind--aria-modal=\"state.ariaModal\"\n\t\t\t\tdata-wp-bind--aria-label=\"state.ariaLabel\"\n\t\t\t\tdata-wp-bind--role=\"state.roleAttribute\"\n\t\t\t";
+/// The context of a responsive container whose overlay is a template part.
+const CUSTOM_OVERLAY_CONTEXT: &[u8] = b" data-wp-context='{\"hasCustomOverlay\":true}'";
 const CLOSE_DIRECTIVES: &[u8] = b"\n\t\t\t\tdata-wp-on--click=\"actions.closeMenuOnClick\"\n\t\t\t";
 const CONTENT_DIRECTIVES: &[u8] =
     b"\n\t\t\t\tdata-wp-watch=\"callbacks.focusFirstElement\"\n\t\t\t";
@@ -122,6 +127,9 @@ impl Renderer<'_> {
                 .filter(|(k, _)| *k != key);
             attributes = Value::Array(kept.cloned().collect());
         }
+        // Submenu detection is memoized while a navigation block renders: a
+        // previous block's answer is not reused.
+        self.has_submenus = false;
         // `navigationMenuId`, the older name, wins over `ref`.
         let menu = ["navigationMenuId", "ref"]
             .into_iter()
@@ -248,6 +256,11 @@ impl Renderer<'_> {
         let mut list_open = false;
         for inner in inner_blocks {
             let mut markup = self.block(inner);
+            // A block hidden from this view renders nothing: it is not a
+            // break in the list.
+            if markup.is_empty() {
+                continue;
+            }
             if !is_empty_string(&markup)
                 && LISTABLE.contains(&inner.name.as_deref().unwrap_or_default())
             {
@@ -318,16 +331,28 @@ impl Renderer<'_> {
         }))
     }
 
-    /// `get_responsive_container_markup()`, without custom overlays.
+    /// `get_responsive_container_markup()`.
     fn responsive_container(&mut self, attributes: &Value, inner_html: &[u8]) -> Vec<u8> {
         let colors = colors(attributes);
         let modal_id = esc_attr(&self.unique_id("modal-")).into_bytes();
         let hidden_by_default = attributes.get_str("overlayMenu") == Some(&string("always"));
+        // The overlay template part renders before the classes are built, as
+        // whether it has blocks decides them.
+        let overlay_html = attributes
+            .get_str("overlay")
+            .map(|id| self.overlay_html(id))
+            .unwrap_or_default();
+        let has_custom_overlay = !is_empty_string(&overlay_html);
+        let has_close_block = overlay_has_close_block(&overlay_html);
         let mut container_classes = vec![b"wp-block-navigation__responsive-container".to_vec()];
         if hidden_by_default {
             container_classes.push(b"hidden-by-default".to_vec());
         }
-        container_classes.push(colors.overlay_classes.join(&b' '));
+        if has_custom_overlay {
+            container_classes.push(b"disable-default-overlay".to_vec());
+        } else {
+            container_classes.push(colors.overlay_classes.join(&b' '));
+        }
         let open_classes = [
             b"wp-block-navigation__responsive-container-open".to_vec(),
             if hidden_by_default {
@@ -352,11 +377,46 @@ impl Renderer<'_> {
             } else {
                 (b"Menu", b"Close", b"", b"")
             };
-        let overlay_styles = esc_attr(&safecss_filter_attr(&colors.overlay_styles));
+        // A custom overlay styles itself.
+        let overlay_styles = if has_custom_overlay {
+            String::new()
+        } else {
+            esc_attr(&safecss_filter_attr(&colors.overlay_styles))
+        };
         let overlay_styles = if is_empty_string(overlay_styles.as_bytes()) {
             Vec::new()
         } else {
             format!("style=\"{overlay_styles}\"").into_bytes()
+        };
+        let custom_context: &[u8] = if has_custom_overlay {
+            CUSTOM_OVERLAY_CONTEXT
+        } else {
+            b""
+        };
+        let custom_overlay = if has_custom_overlay {
+            [
+                &b"<div class=\"wp-block-navigation__overlay-container\">"[..],
+                &overlay_html,
+                b"</div>",
+            ]
+            .concat()
+        } else {
+            Vec::new()
+        };
+        // The default close button, unless the overlay has its own.
+        let close_button = if has_close_block {
+            Vec::new()
+        } else {
+            [
+                &b"<button "[..],
+                close_label,
+                b" class=\"wp-block-navigation__responsive-container-close\" ",
+                CLOSE_DIRECTIVES,
+                b">",
+                close_content,
+                b"</button>",
+            ]
+            .concat()
         };
         let joined = |classes: &[Vec<u8>]| esc_attr(php_trim(&classes.join(&b' '))).into_bytes();
         [
@@ -376,23 +436,69 @@ impl Renderer<'_> {
             &modal_id,
             b"\" ",
             CONTAINER_DIRECTIVES,
+            custom_context,
             b">\n\t\t\t\t\t<div class=\"wp-block-navigation__responsive-close\" tabindex=\"-1\">\n\t\t\t\t\t\t<div class=\"wp-block-navigation__responsive-dialog\" ",
             DIALOG_DIRECTIVES,
-            b">\n\t\t\t\t\t\t\t<button ",
-            close_label,
-            b" class=\"wp-block-navigation__responsive-container-close\" ",
-            CLOSE_DIRECTIVES,
-            b">",
-            close_content,
-            b"</button>\n\t\t\t\t\t\t\t<div class=\"wp-block-navigation__responsive-container-content\" ",
+            b">\n\t\t\t\t\t\t\t",
+            &close_button,
+            b"\n\t\t\t\t\t\t\t<div class=\"wp-block-navigation__responsive-container-content\" ",
             CONTENT_DIRECTIVES,
             b" id=\"",
             &modal_id,
             b"-content\">\n\t\t\t\t\t\t\t\t",
             inner_html,
-            b"\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t</div>",
+            b"\n\t\t\t\t\t\t\t\t",
+            &custom_overlay,
+            b"\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t</div>",
         ]
         .concat()
+    }
+
+    /// The overlay template part `id` names, rendered:
+    /// `get_overlay_blocks_from_template_part()` and
+    /// `get_template_part_blocks_html()`, the close buttons given their
+    /// directive (a responsive container is always interactive) and the
+    /// images `fetchpriority="low"`.
+    fn overlay_html(&mut self, id: &Value) -> Vec<u8> {
+        let blocks = self.overlay_blocks(id);
+        let mut html = Vec::new();
+        for block in &blocks {
+            html.extend(self.block(block));
+        }
+        if overlay_has_close_block(&html) {
+            let mut tags = TagProcessor::new(&html);
+            while tags.next_tag(Some(b"BUTTON"), Some(b"wp-block-navigation-overlay-close")) {
+                tags.set_attribute(b"data-wp-on--click", b"actions.closeMenuOnClick");
+            }
+            html = tags.get_updated_html().to_vec();
+        }
+        low_priority_images(&html)
+    }
+
+    /// `get_overlay_blocks_from_template_part()`: the blocks of the
+    /// template part `theme//slug` (or a slug of the active theme), those of
+    /// a navigation block turned into plain lists.
+    fn overlay_blocks(&self, id: &Value) -> Vec<Block> {
+        // Only a string names a template part, and the others' text names none.
+        let id = id.to_php_string();
+        if id.is_empty() || id == b"0" {
+            return Vec::new();
+        }
+        let theme = self.context.theme;
+        let (owner, slug) = match id.windows(2).position(|pair| pair == b"//") {
+            Some(at) => (id.get(..at).unwrap_or_default(), id.get(at + 2..).unwrap_or_default()),
+            None => (theme.slug().as_bytes(), id.as_slice()),
+        };
+        if owner != theme.slug().as_bytes() {
+            return Vec::new();
+        }
+        let Some((content, _)) = crate::site_templates::template_part(theme, self.context.site, slug)
+        else {
+            return Vec::new();
+        };
+        let mut blocks = menu_blocks(&content);
+        disable_nested_overlays(&mut blocks);
+        blocks
     }
 
     /// The prepared attributes with those block bindings computed.
@@ -601,7 +707,16 @@ impl Renderer<'_> {
                     wp_array_set(&mut attributes, path, color.clone());
                 }
             }
-            let (class, style) = forced_colors(&attributes);
+            let (class, mut style) = forced_colors(&attributes);
+            // The block skips its shadow's serialization: it belongs to the
+            // dropdown panel, not to the menu item.
+            if let Some(shadow) = attributes
+                .get_path(&["style", "shadow"])
+                .filter(|v| !v.is_empty())
+            {
+                let shadow = Value::Array(vec![(Key::String(b"shadow".to_vec()), shadow.clone())]);
+                style.extend(get_styles(&shadow, false).css);
+            }
             let mut container = b"wp-block-navigation__submenu-container".to_vec();
             if !class.is_empty() {
                 container.push(b' ');
@@ -1350,6 +1465,41 @@ pub(crate) fn post_ancestors(site: &dyn Site, post: &Post) -> Vec<u64> {
         parent = site.post(parent).map_or(0, |post| post.parent);
     }
     ancestors
+}
+
+/// `html` with `fetchpriority="low"` on each of its images.
+fn low_priority_images(html: &[u8]) -> Vec<u8> {
+    let mut tags = TagProcessor::new(html);
+    while tags.next_tag(Some(b"IMG"), None) {
+        tags.set_attribute(b"fetchpriority", b"low");
+    }
+    tags.get_updated_html().to_vec()
+}
+
+/// `block_core_navigation_overlay_html_has_close_block()`.
+fn overlay_has_close_block(html: &[u8]) -> bool {
+    TagProcessor::new(html).next_tag(Some(b"BUTTON"), Some(b"wp-block-navigation-overlay-close"))
+}
+
+/// `disable_overlay_menu_for_nested_navigation_blocks()`: a navigation block
+/// in an overlay has no overlay of its own, and knows it is in one.
+fn disable_nested_overlays(blocks: &mut [Block]) {
+    for block in blocks {
+        if block.name.as_deref() == Some("core/navigation") {
+            let attrs = block.attrs.get_or_insert_with(Vec::new);
+            for (name, value) in [
+                ("overlayMenu", Value::String(b"never".to_vec())),
+                ("_isWithinOverlayTemplatePart", Value::Bool(true)),
+            ] {
+                let key = Key::String(name.as_bytes().to_vec());
+                match attrs.iter_mut().find(|(known, _)| *known == key) {
+                    Some((_, old)) => *old = value,
+                    None => attrs.push((key, value)),
+                }
+            }
+        }
+        disable_nested_overlays(&mut block.inner_blocks);
+    }
 }
 
 /// A navigation post's blocks: `block_core_navigation_filter_out_empty_blocks()`

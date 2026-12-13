@@ -32,7 +32,7 @@ trap cleanup EXIT
 "$ROOT/reference/admin-look/look.sh" add
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 "$DOCKER" exec -i "$NAME" sh -c "cat > $MU/hyscribe-variants.php" < "$ROOT/reference/terms-list/variants.php"
-actions="log-out heartbeat-nonce wp_rest update_can_compress_scripts screen-options-nonce add-tag taxinlineeditnonce bulk-tags"
+actions="log-out heartbeat-nonce wp_rest screen-options-nonce add-tag taxinlineeditnonce bulk-tags"
 for id in 1 401 402 403 404 405 406 407 411 412 413 414 415 416; do
   actions="$actions delete-tag_$id"
 done

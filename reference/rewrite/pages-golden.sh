@@ -34,9 +34,12 @@ PATHS=(
   '/?p=1' '/?page_id=2' '/?cat=1' '/?m=2026' '/?m=202610' '/?m=20261027' '/?feed=rss2' '/?feed=comments-rss2' '/?s=hello'
   '/?paged=2' '/?p=1&cpage=2' '/?p=1&page=2' '/?p=1&feed=rss2' '/?cat=1&feed=rss2' '/?p=1&embed=true' '/?p=1&tb=1'
   /hello-world /2026/10/27/hello-world /sample-page /wp-sitemap.xml /wp-sitemap-posts-post-1.xml '/?sitemap=index' /robots.txt
+  /random/ /random/category/uncategorized/ /random/author/admin/ /random/tag/nope/ '/?random=1' '/?random=1&s=hello' /random/?s=hello
   /hello-world/comment-page-2/ /topics/uncategorized/ '/?year=2026&monthnum=10' '/?year=2026' '/?name=hello-world'
   '/?pagename=sample-page' /sample-page/2/ /hello-world/2/ '/?cat=1&paged=2' /page/1/ '/hello-world/?replytocom=1' '/?p=999'
   /wp-sitemap-taxonomies-category-1.xml /feed/rss/ /hello-world/feed/rss2/ '/?feed=rss' '/?p=1&preview=true' '/?p=1.'
+  /admin /admin/ /dashboard /login /login/ /login.php /.well-known/change-password /.well-known/change-password/ /.well-known/other
+  '/admin?x=1' '/.well-known/change-password?x=1' /hello-world/admin
   '/hello-world/?x=1' '/?page_id=2&x=y' '/?page=2&paged=0' '/?page=2' '/?pagename=' '/?x=1' '/?cat=' '/?year=' /sample-page/feed/ '/?page_id=2&feed=rss2'
 )
 # Under a page for posts only: elsewhere `paged` on a page is redirected

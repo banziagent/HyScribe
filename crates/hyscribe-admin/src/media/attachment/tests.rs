@@ -60,6 +60,7 @@ fn answer(
     let browser = Browser {
         user_agent: agent(variant),
         mobile_hint: None,
+        isolated: false,
     };
     let request = Request {
         canonical: &canonical,
@@ -269,4 +270,16 @@ fn durations_read_as_php_s() {
         assert_eq!(duration(bad), "", "{bad}");
     }
     assert_eq!(human_readable_duration(&Value::Int(61)), "");
+}
+
+/// The Screen Options tab's reordering checkbox follows the user's option.
+#[test]
+fn the_reordering_checkbox_follows_the_option() {
+    let on = screen_options("", 2, "n", true);
+    assert!(on.contains("id=\"meta-box-reordering\" value=\"enabled\" checked='checked' />"));
+    let off = screen_options("", 2, "n", false);
+    assert!(off.contains("id=\"meta-box-reordering\" value=\"enabled\" />"));
+    // The layout and the editor's toggle keep theirs.
+    assert_eq!(off.matches("checked='checked'").count(), 2);
+    assert_eq!(on.matches("checked='checked'").count(), 3);
 }

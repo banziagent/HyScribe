@@ -19,8 +19,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::UNIX_EPOCH;
 
-const VERSION: &str = "7.1.5";
-const SHA256: &str = "053857d980eaee8702c617c685948becb9be2523ba0dcbc98e4dbb2300367c79";
+const VERSION: &str = "7.2";
+const SHA256: &str = "acacf7a3a824549863e0815ad0f6b2733af8e57483957d44144bf1ba0fa8fc40";
 const TARBALL_ENV: &str = "HYSCRIBE_WORDPRESS_TARBALL";
 const THEME_ZIPS_ENV: &str = "HYSCRIBE_THEME_ZIPS";
 const THEMES: &str = "wp-content/themes";
@@ -45,8 +45,6 @@ const OWN: [(&str, &str); 5] = [
     ),
     ("images/hyscribe-mark.svg", "../../brand/hyscribe-mark.svg"),
 ];
-/// Files with a `.min` twin, so not served, that PHP reads as they are.
-const READ: [&str; 1] = ["css/dist/block-editor/default-editor-styles.css"];
 /// As the web server sends them; a file with no extension gets no type.
 const CONTENT_TYPES: [(&str, &str); 18] = [
     ("css", "text/css"),
@@ -157,17 +155,6 @@ fn main() -> io::Result<()> {
         let name = dir.replace('-', "_");
         std::fs::write(out.join(format!("{name}.rs")), format!("&[\n{entries}]\n"))?;
     }
-    let includes = tree.join("wordpress").join("wp-includes");
-    let read: String = READ
-        .iter()
-        .map(|file| {
-            format!(
-                "    ({file:?}, include_bytes!({:?})),\n",
-                includes.join(file)
-            )
-        })
-        .collect();
-    std::fs::write(out.join("read.rs"), format!("&[\n{read}]\n"))?;
     for slug in &themes {
         let theme = format!("{THEMES}/{slug}");
         let mut files = Vec::new();

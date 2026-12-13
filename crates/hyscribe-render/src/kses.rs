@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `wp_kses()`, ported from WordPress 7.1.3's `wp-includes/kses.php` with
-//! the default `pre_kses` filters (`wp_pre_kses_less_than()` and
-//! `wp_pre_kses_block_attributes()`), and `wp_kses_post()` over the exported
-//! `wp_kses_allowed_html( 'post' )`.
+//! `wp_kses()`, ported from WordPress 7.2's `wp-includes/kses.php`, and
+//! `wp_kses_post()` over the exported `wp_kses_allowed_html( 'post' )`.
+//! WordPress 7.2 runs the HTML API sanitizer of [`sanitize`] unless the
+//! `wp_kses_force_legacy_parser` filter returns true (core's own callback,
+//! `__return_false`, says it does not); the legacy parser runs the default
+//! `pre_kses` filters (`wp_pre_kses_less_than()` and
+//! `wp_pre_kses_block_attributes()`).
 //!
 //! WordPress filters comments and invalid declarations again until they
 //! stop changing. The port caps that recursion with a depth limit and a
@@ -18,14 +21,23 @@ use hyscribe_kses::{
     ALLOWED_PROTOCOLS, esc_attr, esc_html, safecss_filter_attr, url_host, url_scheme,
     wp_kses_bad_protocol, wp_kses_no_null_keep_slash_zero, wp_kses_normalize_entities,
 };
+use hyscribe_model::hooks::{CoreFilter, apply_filters_among_untyped, core_removed};
 use hyscribe_phpser::{Key, Value, is_empty_string, json_decode, php_trim};
 
 use crate::blocks::{Block, is_pcre_space, parse_blocks, serialize_blocks};
 use crate::formatting::{Next, find};
 use crate::template::replace;
 
+mod sanitize;
+
 /// Nested comments and declarations deeper than this are dropped.
 const MAX_DEPTH: usize = 8;
+
+/// Arrays of block attributes nested deeper than this, counted across the
+/// block attribute strings they sit in, are dropped with what they hold:
+/// one JSON document's own limit, as a budget for every level together,
+/// so that no input recurses past a worker's stack.
+const MAX_NESTING: usize = 512;
 
 /// Bytes of repeated filtering allowed for an input of `len` bytes.
 fn budget(len: usize) -> usize {
@@ -103,6 +115,12 @@ enum Check {
 /// One attribute's entry in an `$allowed_html` element.
 struct Rules {
     checks: Vec<Check>,
+    /// Set and not `''`: `null` and `''` allow nothing.
+    usable: bool,
+    /// Not `null`: `isset()`.
+    isset: bool,
+    /// Not PHP-empty: `! empty()`.
+    truthy: bool,
     /// Truthy and not an array: any value goes.
     any_value: bool,
     /// An array with a limit other than `required` and `valueless`, which
@@ -114,9 +132,17 @@ impl Rules {
     /// `true`.
     const ANY: Rules = Rules {
         checks: Vec::new(),
+        usable: true,
+        isset: true,
+        truthy: true,
         any_value: true,
         restricts: false,
     };
+
+    /// `'required' => true`.
+    fn required(&self) -> bool {
+        self.checks.iter().any(|c| matches!(c, Check::Required))
+    }
 }
 
 /// An element's allowed attributes.
@@ -156,8 +182,12 @@ fn rules(spec: Value) -> Rules {
     let restricts = matches!(&spec, Value::Array(limits) if limits.iter().any(|(name, _)| {
         !matches!(name.to_php_string().to_ascii_lowercase().as_slice(), b"required" | b"valueless")
     }));
+    let blank = spec == Value::String(Vec::new());
     Rules {
         any_value: !matches!(spec, Value::Array(_)) && !spec.is_empty(),
+        usable: spec != Value::Null && !blank,
+        isset: spec != Value::Null,
+        truthy: !spec.is_empty(),
         restricts,
         checks: checks(spec),
     }
@@ -335,6 +365,27 @@ pub(crate) fn is_internal_link(link: &[u8], home: Option<&[u8]>) -> bool {
 
 /// `wp_kses( $content, $allowed_html )` with the default protocols.
 pub(crate) fn wp_kses(content: &[u8], allowed: &AllowedHtml, upload_host: &[u8]) -> Vec<u8> {
+    if force_legacy_parser() {
+        wp_kses_legacy(content, allowed, upload_host)
+    } else {
+        sanitize::wp_sanitize_html_kses(content, allowed, upload_host, 0, 0)
+    }
+}
+
+/// Whether `apply_filters( 'wp_kses_force_legacy_parser', true )` is
+/// truthy, as `wp_kses()` asks: core's `__return_false` at 10 from
+/// `default-filters.php`, then an answer of any type.
+fn force_legacy_parser() -> bool {
+    const HOOK: &str = "wp_kses_force_legacy_parser";
+    let mut core: Vec<CoreFilter<'_>> = Vec::new();
+    if !core_removed(HOOK, "__return_false", 10) {
+        core.push((10, Box::new(|_| Value::Bool(false))));
+    }
+    !apply_filters_among_untyped(HOOK, Value::Bool(true), core).is_empty()
+}
+
+/// `wp_kses()` with the legacy parser.
+fn wp_kses_legacy(content: &[u8], allowed: &AllowedHtml, upload_host: &[u8]) -> Vec<u8> {
     Kses {
         allowed,
         upload_host,
@@ -482,7 +533,10 @@ impl Kses<'_> {
     /// `wp_kses_attr_check()`: the attribute as it may stay, or `None`.
     fn attr_check(&self, attribute: &Hair, allowed: &Attributes) -> Option<Vec<u8>> {
         let name = attribute.name.as_slice();
-        let rules = allowed.get(name).or_else(|| data_rules(name, allowed))?;
+        let rules = allowed
+            .get(name)
+            .filter(|rules| rules.usable)
+            .or_else(|| data_rules(name, allowed).filter(|rules| rules.truthy))?;
         if binds_restricted_value(name, allowed) {
             return None;
         }
@@ -505,32 +559,8 @@ impl Kses<'_> {
         rules
             .checks
             .iter()
-            .all(|check| self.check_attr_val(check, &value, attribute.valueless))
+            .all(|check| check_attr_val(check, &value, attribute.valueless, self.upload_host))
             .then_some(whole)
-    }
-
-    /// `wp_kses_check_attr_val()`.
-    fn check_attr_val(&self, check: &Check, value: &[u8], valueless: bool) -> bool {
-        match check {
-            Check::Required => true,
-            Check::Valueless(expected) => expected == if valueless { b"y" } else { b"n" },
-            Check::Values(values) => values.contains(&value.to_ascii_lowercase()),
-            Check::PdfObject => self.allow_pdf_object(value),
-            Check::Unported => false,
-        }
-    }
-
-    /// `_wp_kses_allow_pdf_objects()`.
-    fn allow_pdf_object(&self, url: &[u8]) -> bool {
-        let on_upload_host = |scheme: &[u8]| {
-            url.strip_prefix(scheme)
-                .and_then(|rest| rest.strip_prefix(self.upload_host))
-                .is_some_and(|rest| rest.starts_with(b"/"))
-        };
-        !url.contains(&b'?')
-            && !url.contains(&b'#')
-            && url.ends_with(b".pdf")
-            && (on_upload_host(b"http://") || on_upload_host(b"https://"))
     }
 
     /// `filter_block_content()`, as `wp_pre_kses_block_attributes()` runs it:
@@ -547,69 +577,121 @@ impl Kses<'_> {
     fn filter_block_kses(&mut self, block: &mut Block, depth: usize) {
         let template_part = block.name.as_deref() == Some("core/template-part");
         if let Some(attrs) = block.attrs.take() {
-            block.attrs = Some(self.filter_array(&attrs, template_part, depth));
+            let allowed = self.allowed;
+            // Its strings go through kses without blocks: no deeper arrays.
+            block.attrs = Some(filter_block_kses_array(
+                &attrs,
+                1,
+                template_part,
+                allowed,
+                &mut |text, _| self.kses(text, false, depth),
+            ));
         }
         for inner in &mut block.inner_blocks {
             self.filter_block_kses(inner, depth);
         }
     }
+}
 
-    /// `filter_block_kses_value()`.
-    fn filter_value(&mut self, value: &Value, template_part: bool, depth: usize) -> Value {
-        match value {
-            Value::Array(entries) => Value::Array(self.filter_array(entries, template_part, depth)),
-            Value::String(text) => Value::String(self.kses(text, false, depth)),
-            other => other.clone(),
+/// `wp_kses_check_attr_val()`; embedded PDFs must come from `upload_host`.
+fn check_attr_val(check: &Check, value: &[u8], valueless: bool, upload_host: &[u8]) -> bool {
+    match check {
+        Check::Required => true,
+        Check::Valueless(expected) => expected == if valueless { b"y" } else { b"n" },
+        Check::Values(values) => values.contains(&value.to_ascii_lowercase()),
+        Check::PdfObject => allow_pdf_object(value, upload_host),
+        Check::Unported => false,
+    }
+}
+
+/// `_wp_kses_allow_pdf_objects()`.
+fn allow_pdf_object(url: &[u8], upload_host: &[u8]) -> bool {
+    let on_upload_host = |scheme: &[u8]| {
+        url.strip_prefix(scheme)
+            .and_then(|rest| rest.strip_prefix(upload_host))
+            .is_some_and(|rest| rest.starts_with(b"/"))
+    };
+    !url.contains(&b'?')
+        && !url.contains(&b'#')
+        && url.ends_with(b".pdf")
+        && (on_upload_host(b"http://") || on_upload_host(b"https://"))
+}
+
+/// `filter_block_kses_value()` in an array `nesting` deep, its strings
+/// through `kses` with that nesting.
+fn filter_block_kses_value(
+    value: &Value,
+    nesting: usize,
+    template_part: bool,
+    allowed: &AllowedHtml,
+    kses: &mut dyn FnMut(&[u8], usize) -> Vec<u8>,
+) -> Value {
+    match value {
+        Value::Array(entries) => Value::Array(filter_block_kses_array(
+            entries,
+            nesting + 1,
+            template_part,
+            allowed,
+            kses,
+        )),
+        Value::String(text) => Value::String(kses(text, nesting)),
+        other => other.clone(),
+    }
+}
+
+/// `filter_block_kses_value()` for an array `nesting` deep: keys and values
+/// filtered; past [`MAX_NESTING`], empty.
+fn filter_block_kses_array(
+    entries: &[(Key, Value)],
+    nesting: usize,
+    template_part: bool,
+    allowed: &AllowedHtml,
+    kses: &mut dyn FnMut(&[u8], usize) -> Vec<u8>,
+) -> Vec<(Key, Value)> {
+    if nesting > MAX_NESTING {
+        return Vec::new();
+    }
+    // PHP's ordered array: unset keys leave a gap, set keys keep their
+    // place or go last, and an index finds each key. Every entry's value is
+    // set or unset below, so the slots start empty rather than as copies.
+    let mut out: Vec<Option<(Key, Value)>> = entries
+        .iter()
+        .map(|(key, _)| Some((key.clone(), Value::Null)))
+        .collect();
+    let mut at: HashMap<Key, usize> = HashMap::new();
+    for (i, (key, _)) in entries.iter().enumerate() {
+        at.entry(key.clone()).or_insert(i);
+    }
+    for (key, value) in entries {
+        let filtered_key = match key {
+            Key::String(name) => Key::from_php_string(kses(name, nesting)),
+            Key::Int(_) => key.clone(),
+        };
+        let mut filtered = filter_block_kses_value(value, nesting, template_part, allowed, kses);
+        // filter_block_core_template_part_attributes()
+        if template_part && filtered_key == Key::String(b"tagName".to_vec()) && !filtered.is_empty()
+        {
+            let known = filtered
+                .as_bytes()
+                .is_some_and(|tag| allowed.0.contains_key(tag));
+            if !known {
+                filtered = Value::String(Vec::new());
+            }
+        }
+        if filtered_key != *key
+            && let Some(i) = at.remove(key)
+            && let Some(entry) = out.get_mut(i)
+        {
+            *entry = None;
+        }
+        if let Some(Some((_, slot))) = at.get(&filtered_key).and_then(|&i| out.get_mut(i)) {
+            *slot = filtered
+        } else {
+            at.insert(filtered_key.clone(), out.len());
+            out.push(Some((filtered_key, filtered)));
         }
     }
-
-    /// `filter_block_kses_value()` for an array: keys and values filtered.
-    fn filter_array(
-        &mut self,
-        entries: &[(Key, Value)],
-        template_part: bool,
-        depth: usize,
-    ) -> Vec<(Key, Value)> {
-        // PHP's ordered array: unset keys leave a gap, set keys keep their
-        // place or go last, and an index finds each key.
-        let mut out: Vec<Option<(Key, Value)>> = entries.iter().cloned().map(Some).collect();
-        let mut at: HashMap<Key, usize> = HashMap::new();
-        for (i, (key, _)) in entries.iter().enumerate() {
-            at.entry(key.clone()).or_insert(i);
-        }
-        for (key, value) in entries {
-            let filtered_key = match key {
-                Key::String(name) => Key::from_php_string(self.kses(name, false, depth)),
-                Key::Int(_) => key.clone(),
-            };
-            let mut filtered = self.filter_value(value, template_part, depth);
-            // filter_block_core_template_part_attributes()
-            if template_part
-                && filtered_key == Key::String(b"tagName".to_vec())
-                && !filtered.is_empty()
-            {
-                let allowed = filtered
-                    .as_bytes()
-                    .is_some_and(|tag| self.allowed.0.contains_key(tag));
-                if !allowed {
-                    filtered = Value::String(Vec::new());
-                }
-            }
-            if filtered_key != *key
-                && let Some(i) = at.remove(key)
-                && let Some(entry) = out.get_mut(i)
-            {
-                *entry = None;
-            }
-            if let Some(Some((_, slot))) = at.get(&filtered_key).and_then(|&i| out.get_mut(i)) {
-                *slot = filtered
-            } else {
-                at.insert(filtered_key.clone(), out.len());
-                out.push(Some((filtered_key, filtered)));
-            }
-        }
-        out.into_iter().flatten().collect()
-    }
+    out.into_iter().flatten().collect()
 }
 
 /// The end of the `wp_kses_split()` token at `start`, a `<` or `>`.
@@ -715,12 +797,9 @@ pub(crate) struct Hair {
 
 /// The `data-*` entry for a `data-` attribute named `/^data-[a-z0-9_-]+$/`.
 fn data_rules<'a>(name: &[u8], allowed: &'a Attributes) -> Option<&'a Rules> {
-    let suffix = name.strip_prefix(b"data-")?;
-    let valid = !suffix.is_empty()
-        && suffix
-            .iter()
-            .all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-');
-    allowed.get(&b"data-*"[..]).filter(|_| valid)
+    allowed
+        .get(&b"data-*"[..])
+        .filter(|_| sanitize::is_data_name(name))
 }
 
 /// `_wp_kses_directive_binds_value_restricted_attribute()` (7.1.4): a binding, on an
@@ -740,7 +819,8 @@ fn binds_restricted_value(name: &[u8], allowed: &Attributes) -> bool {
         .any(|attribute| {
             !allowed
                 .get(attribute)
-                .or_else(|| data_rules(attribute, allowed))
+                .filter(|rules| rules.isset)
+                .or_else(|| data_rules(attribute, allowed).filter(|rules| rules.isset))
                 .is_some_and(|rules| rules.any_value)
         })
 }

@@ -31,6 +31,14 @@
             "name": "twentytwentythree/footer-default"
         },
         {
+            "title": "Header",
+            "description": "Site header with site title and navigation.",
+            "categories": [
+                "header"
+            ],
+            "name": "twentytwentythree/header"
+        },
+        {
             "title": "Hidden 404",
             "description": "",
             "inserter": false,
@@ -76,7 +84,7 @@
         "requires_php": "5.6",
         "requires_wp": "6.1",
         "textdomain": "twentytwentythree",
-        "version": "1.7",
+        "version": "1.8",
         "screenshot": "%siteurl%/wp-content/themes/twentytwentythree/screenshot.png",
         "author": {
             "raw": "the WordPress team",
@@ -362,7 +370,7 @@
         "author": "the WordPress team",
         "authorAndUri": "<a href=\"https://wordpress.org\">the WordPress team</a>",
         "tags": "One Column, Custom Colors, custom-menu, Custom Logo, Editor Style, Featured Images, Site Editor, Block Editor Patterns, rtl-language-support, Sticky Post, threaded-comments, translation-ready, Wide Blocks, Block Editor Styles, Style Variations, Accessibility Ready, Blog, Portfolio, News",
-        "version": "1.7"
+        "version": "1.8"
     },
     "block_variations": {
         "core/template-part": [
@@ -510,5 +518,16 @@
             }
         ]
     },
-    "binding_sources": []
+    "binding_sources": [],
+    "block_types": [],
+    "html5": [
+        "comment-form",
+        "comment-list",
+        "search-form",
+        "gallery",
+        "caption",
+        "style",
+        "script"
+    ],
+    "editor_styles": []
 }

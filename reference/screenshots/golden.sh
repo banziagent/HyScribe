@@ -99,6 +99,8 @@ wait_for() {
 if [ -z "$KEEP_PHP" ]; then
   echo "PHP WordPress"
   fresh
+  # 7.2 no longer bundles Twenty Twenty-Two; php.sh mounts the pinned copy.
+  "$ROOT/reference/themes/pin.sh" twentytwentytwo >/dev/null
   HYSCRIBE_PHP_CONTAINER="$PHP_NAME" HYSCRIBE_PHP_PORT="$((PORT + 1))" HYSCRIBE_PHP_HOME="$URL" HYSCRIBE_PHP_ALIAS="$SITE" \
     HYSCRIBE_PHP_EXTRA="define( 'DISABLE_WP_CRON', true ); define( 'AUTOMATIC_UPDATER_DISABLED', true ); define( 'WP_HTTP_BLOCK_EXTERNAL', true ); define( 'DISALLOW_FILE_MODS', true ); define( 'DISALLOW_UNFILTERED_HTML', true );" \
     "$ROOT/reference/default-install/php.sh" up >/dev/null

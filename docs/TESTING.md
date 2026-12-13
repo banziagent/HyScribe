@@ -52,8 +52,12 @@ Coverage tools cannot instrument code running inside the WebAssembly sandbox wel
 
 The first fixture, and the first thing every layer is tested against, is a plain WordPress install with nothing changed: what `wp-admin/install.php` produces for a site title, an admin user and an email, with the bundled default theme, the sample post, the sample page, the sample comment and the bundled plugins left inactive.
 
-- Built by `reference/default-install/build.sh` for each pinned WordPress version (7.0.x and the latest 7.x), dumped to `fixtures/default-install/<version>/`
-- The tests and the PHP oracle (WordPress 7.1.5) run on the 7.1.3 install and its Theme Test Data, upgraded in place: no 7.1.4 or 7.1.5 upgrade routine changes a row, so `fixtures/default-install/7.1.5` only checks the `db_version`
+- Built by `reference/default-install/build.sh` for each pinned WordPress version, dumped to `fixtures/default-install/<version>/`: 7.0.0, 7.0.7, 7.1.3, 7.1.5 and 7.2. The dates a build writes are moved to a fixed install time by `reference/default-install/pin-time.php` (the 7.1.3 fixture's, 2026-10-27 08:08:15 UTC, and the 7.1.3 Theme Test Data's, 2026-11-11 05:09:42, for the Theme Test Data), so the tests' clocks and the goldens' dates hold over every fixture; rebuilding a fixture still changes its hashes, so the script is given only the versions to build
+- The PHP oracle is WordPress 7.2 (`wordpress:7.2-php8.4-apache`). A new 7.2 install activates Ipsum, while a site upgraded from 7.0 or 7.1 keeps Twenty Twenty-Five, so there are two 7.2 fixtures with the same content:
+  - `7.2-twentytwentyfive`, the default of `db.sh up` and the fixture of every golden that is not about a new install or Ipsum: the 7.2 dump with Twenty Twenty-Five active and its pattern cache in place of Ipsum's. `build.sh <version>-<theme>` makes such a fixture from the committed `<version>` dump, and `reference/theme-test-data/build.sh 7.2-twentytwentyfive` the Theme Test Data's from the built 7.2 one, with the same uploads
+  - `7.2`, the install as PHP's installer leaves it (`db_version` 64486, Ipsum active), for the install goldens and Ipsum's: `db.sh up 7.2`
+- `db.sh up <version>` loads an older install instead (7.0.0, 7.0.7, 7.1.3, 7.1.5), for the tests of sites that have not been upgraded, with that version's Theme Test Data when it has been built
+- `fixtures/default-install/7.1.3-upgraded-7.2` is the committed 7.1.3 dump after WordPress 7.2's database upgrade: `wp_upgrade()` as `upgrade.php?step=1` runs it, then the `db_upgraded` step of the next admin page (`wp-admin/admin.php`: rewrite rules flushed, `db_upgraded` cleared, `after_db_upgrade`). `build.sh <old>-upgraded-<new>` builds such a fixture from the committed `<old>` dump. Every 7.0.x and 7.1.x release has `db_version` 61833, so a 7.0 site takes the same upgrade
 - **Read:** HyScribe reads every row of the dump; every serialized option and meta value round trips byte for byte (M1 exit)
 - **Install:** HyScribe's new-site install, given the same answers, produces the same database as WordPress's installer, ignoring only values WordPress randomizes (salts, password hashes, timestamps, the cron schedule) (M2 exit)
 - **Serve:** the front page, the sample post, the sample page, archives, feeds and `wp-login.php` match PHP WordPress (M3 exit)
@@ -64,7 +68,7 @@ Further fixtures are added only after the default install passes at the current 
 ## Reference environment
 
 - Containers: PHP WordPress 7.0 and later (pinned versions), MariaDB and MySQL (both pinned by digest), WP-CLI
-- One golden stays on an older oracle image: `reference/date/zones-golden.sh` records on WordPress 7.1.3's, whose PHP carries tzdata 2026e as `jiff-tzdb` does (7.1.5's carries 2026f); it moves when `jiff-tzdb` does
+- One golden stays on an older oracle image: `reference/date/zones-golden.sh` records on WordPress 7.1.3's, whose PHP carries tzdata 2026e as `jiff-tzdb` does (the images of 7.1.5 and 7.2 carry 2026f); it moves when `jiff-tzdb` does
 - Fixture sites built by scripts, never by hand:
   - default install
   - Theme Unit Test data imported

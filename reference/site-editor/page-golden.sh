@@ -15,8 +15,8 @@
 # also masked. The navigation menu and theme mods php.sh's first page view
 # wrote are taken out first, so the first view writes the theme's
 # global styles post as on the fixture: start from a fresh db.sh up and
-# php.sh up, and take both down after. A case ending in -tt4 or -tt3 is
-# recorded with Twenty Twenty-Four or Twenty Twenty-Three active
+# php.sh up, and take both down after. A case ending in -tt4, -tt3 or -ip7 is
+# recorded with Twenty Twenty-Four, Twenty Twenty-Three or Ipsum active
 # (reference/admin-menu/as-role.php); its first view writes that theme's
 # global styles post.
 set -euo pipefail
@@ -43,7 +43,7 @@ SQL
 "$DOCKER" exec -i "$NAME" sh -c "mkdir -p $MU && cat > $MU/hyscribe-as-role.php" < "$ROOT/reference/admin-menu/as-role.php"
 # User 1's nonces, without a session as the requests have none.
 "$DOCKER" exec "$NAME" php -r 'require "/var/www/html/wp-load.php"; wp_set_current_user( 1 ); foreach ( array_slice( $argv, 1 ) as $action ) { echo wp_create_nonce( $action ), "\t", $action, "\n"; }' \
-  wp_rest heartbeat-nonce log-out media-form media-send-to-editor set-attachment-thumbnail update_can_compress_scripts \
+  wp_rest heartbeat-nonce log-out media-form media-send-to-editor set-attachment-thumbnail \
   screen-options-nonce internal-linking > "$TMP/nonces"
 : > "$OUT"
 record() {
@@ -62,8 +62,8 @@ record se-draft '?p=/&postId=3'
 record se-post '?p=/&postId=1&postType=post'
 record se-styles '?p=/styles&postType=wp_global_styles'
 record se-template '?p=/wp_template/twentytwentyfive//index&canvas=edit'
-for variant in tt4 tt3; do
-  theme=twentytwentyfour; [ "$variant" != tt3 ] || theme=twentytwentythree
+for variant in tt4 tt3 ip7; do
+  theme=twentytwentyfour; [ "$variant" != tt3 ] || theme=twentytwentythree; [ "$variant" != ip7 ] || theme=ipsum
   record "se-first-$variant" '' "$variant"
   record "se-page-2-$variant" '?p=/page/2&canvas=edit' "$variant"
   record "se-template-$variant" "?p=/wp_template/$theme//index&canvas=edit" "$variant"

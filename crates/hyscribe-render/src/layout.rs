@@ -24,7 +24,7 @@ pub(crate) struct Rule {
     pub(crate) group: Option<String>,
 }
 
-fn rule(selector: String, declarations: &[(&str, Value)]) -> Rule {
+pub(crate) fn rule(selector: String, declarations: &[(&str, Value)]) -> Rule {
     Rule {
         selector,
         declarations: declarations
@@ -49,7 +49,7 @@ fn second_part<'a>(text: &'a [u8], delimiter: &[u8]) -> Option<&'a [u8]> {
     )
 }
 
-fn string(text: impl Into<Vec<u8>>) -> Value {
+pub(crate) fn string(text: impl Into<Vec<u8>>) -> Value {
     Value::String(text.into())
 }
 
@@ -92,7 +92,7 @@ pub(crate) fn stylesheet(rules: &[Rule]) -> String {
 }
 
 /// `wp_unique_id_from_values( $data, $prefix )`.
-fn unique_id(data: &Value, prefix: &str) -> String {
+pub(crate) fn unique_id(data: &Value, prefix: &str) -> String {
     let hash = md5(&json_encode(data).unwrap_or_default());
     format!("{prefix}{}", hash.get(..8).unwrap_or_default())
 }
@@ -125,37 +125,50 @@ fn child_values(layout: Option<&Value>) -> Vec<(Key, Value)> {
         .collect()
 }
 
-/// `wp_sanitize_block_gap_value( $gap )`: values that could break out of a
-/// declaration (`\`, `(`, `&`, `=`, `}` or a comment) become null.
+/// `wp_sanitize_block_gap_value( $gap )`: a string that could break out of a
+/// declaration (`\`, `(`, `&`, `=`, `}` or a comment) becomes null, a
+/// numeric zero is `'0'` and any other non-string is rejected; in an array
+/// the rejected sides are dropped, and an array left empty is null.
 fn sanitize_gap(gap: Option<&Value>) -> Value {
-    let unsafe_value = |value: &Value| {
-        let text = value.to_php_string();
-        !value.is_empty()
-            && (text.iter().any(|b| b"\\(&=}".contains(b)) || text.windows(2).any(|w| w == b"/*"))
-    };
     match gap {
-        None | Some(Value::Null) => Value::Null,
-        Some(Value::Array(sides)) => Value::Array(
-            sides
+        Some(Value::Array(sides)) => {
+            let kept: Vec<(Key, Value)> = sides
                 .iter()
-                .map(|(key, value)| {
-                    let scalar = matches!(
-                        value,
-                        Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::String(_)
-                    );
-                    (
-                        key.clone(),
-                        if !scalar || unsafe_value(value) {
-                            Value::Null
-                        } else {
-                            value.clone()
-                        },
-                    )
+                .filter_map(|(key, value)| match sanitize_gap(Some(value)) {
+                    clean @ Value::String(_) => Some((key.clone(), clean)),
+                    _ => None,
                 })
-                .collect(),
-        ),
-        Some(value) if unsafe_value(value) => Value::Null,
-        Some(value) => value.clone(),
+                .collect();
+            if kept.is_empty() {
+                Value::Null
+            } else {
+                Value::Array(kept)
+            }
+        }
+        Some(Value::Int(0)) => string("0"),
+        Some(float @ Value::Float(_)) if float.to_float() == 0.0 => string("0"),
+        Some(Value::String(text)) => {
+            if text.iter().all(u8::is_ascii_whitespace) {
+                return Value::Null;
+            }
+            let custom_property = text
+                .strip_prefix(b"var(--")
+                .and_then(|t| t.strip_suffix(b")"));
+            let plain = custom_property.is_some_and(|name| {
+                !name.is_empty()
+                    && name
+                        .iter()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(b))
+            });
+            let unsafe_text =
+                text.iter().any(|b| b"\\(&=}".contains(b)) || text.windows(2).any(|w| w == b"/*");
+            if plain || !unsafe_text {
+                Value::String(text.clone())
+            } else {
+                Value::Null
+            }
+        }
+        _ => Value::Null,
     }
 }
 
@@ -174,19 +187,12 @@ fn gap_css(value: &Value) -> Value {
     }
 }
 
-/// The gap of a flex or grid layout: one value, or `top left` from an
-/// array, sides missing from it taking the fallback's.
-fn combined_gap(gap: &Value, fallback: &Value) -> String {
-    let sides: &[&str] = if matches!(gap, Value::Array(_)) {
-        &["top", "left"]
-    } else {
-        &["top"]
-    };
-    let mut combined = String::new();
-    for side in sides {
-        let value = match gap {
-            Value::Array(_) => gap
-                .get_str(side)
+/// The CSS of one side of a flex or grid gap, a side missing from an array
+/// taking the fallback's.
+fn gap_side(gap: &Value, fallback: &Value, side: &str) -> String {
+    let value = match gap {
+        Value::Array(_) => {
+            gap.get_str(side)
                 .filter(|v| **v != Value::Null)
                 .cloned()
                 .unwrap_or_else(|| match fallback {
@@ -194,13 +200,38 @@ fn combined_gap(gap: &Value, fallback: &Value) -> String {
                         entries.first().map(|(_, v)| v.clone()).unwrap_or_default()
                     }),
                     other => other.clone(),
-                }),
-            other => other.clone(),
-        };
-        combined.push_str(&String::from_utf8_lossy(&gap_css(&value).to_php_string()));
-        combined.push(' ');
-    }
-    combined.trim().to_string()
+                })
+        }
+        other => other.clone(),
+    };
+    String::from_utf8_lossy(&gap_css(&value).to_php_string()).into_owned()
+}
+
+/// The gap of a flex or grid layout: one value, or `top left` from an array.
+fn combined_gap(gap: &Value, fallback: &Value) -> String {
+    let sides: &[&str] = if matches!(gap, Value::Array(_)) {
+        &["top", "left"]
+    } else {
+        &["top"]
+    };
+    sides
+        .iter()
+        .map(|side| gap_side(gap, fallback, side))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim()
+        .to_string()
+}
+
+/// The gap a grid's column width is computed with: the one value, or the
+/// left side of an array.
+fn grid_column_gap(gap: &Value, fallback: &Value) -> String {
+    let side = if matches!(gap, Value::Array(_)) {
+        "left"
+    } else {
+        "top"
+    };
+    gap_side(gap, fallback, side)
 }
 
 /// What `wp_get_layout_style()` reads besides the selector and layout.
@@ -388,7 +419,7 @@ fn layout_style(selector: &str, layout: &Value, gap: &Gap<'_>) -> Vec<Rule> {
             let mut gap_value = gap.value.clone();
             if gap.supported && *gap.value != Value::Null {
                 gap_value = string(combined_gap(gap.value, gap.fallback));
-                responsive_gap = gap_value.clone();
+                responsive_gap = string(grid_column_gap(gap.value, gap.fallback));
             }
             if matches!(&responsive_gap, Value::String(t) if t == b"0")
                 || responsive_gap == Value::Int(0)
@@ -584,6 +615,8 @@ pub(crate) struct LayoutBlock<'a> {
     pub(crate) parent_layout: Option<&'a Value>,
     /// The first chunk of the block's markup, when it has inner blocks.
     pub(crate) first_chunk: Option<&'a [u8]>,
+    /// The theme supports `disable-layout-styles`.
+    pub(crate) disable_styles: bool,
 }
 
 /// `wp_render_layout_support_flag()`: the layout classes on the block's
@@ -702,63 +735,67 @@ pub(crate) fn render_layout(
     if !layout_classname.is_empty() {
         classes.push(sanitize_title(&layout_classname));
     }
-    let gap_value = sanitize_gap(style.get_path(&["spacing", "blockGap"]));
-    let fallback_gap = block_type
-        .supports
-        .get_path(&["spacing", "blockGap", "__experimentalDefault"])
-        .cloned()
-        .unwrap_or_else(|| string("0.5em"));
-    let spacing = style.get_str("spacing").filter(|v| **v != Value::Null);
-    let skip = match block_type
-        .supports
-        .get_path(&["spacing", "__experimentalSkipSerialization"])
-    {
-        Some(Value::Array(features)) => features.iter().any(|(_, f)| *f == string("blockGap")),
-        skip => skip.is_some_and(|v| !v.is_empty()),
-    };
-    let has_gap_support = global.has_block_gap_support();
-    // `??` passes over nulls as well as missing keys.
-    let global_gap = global
-        .block_style(block.name, &["spacing", "blockGap"])
-        .filter(|v| **v != Value::Null)
-        .or_else(|| {
-            global
-                .style(&["spacing", "blockGap"])
-                .filter(|v| **v != Value::Null)
-        });
-    let fallback_gap = global_gap.cloned().unwrap_or(fallback_gap);
-    let input = Value::Array(
-        [
-            used.clone(),
-            Value::Bool(has_gap_support),
-            gap_value.clone(),
-            Value::Bool(skip),
-            fallback_gap.clone(),
-            spacing.cloned().unwrap_or_default(),
-        ]
-        .into_iter()
-        .zip(0..)
-        .map(|(value, i)| (Key::Int(i), value))
-        .collect(),
-    );
-    let container = unique_id(
-        &input,
-        &format!(
-            "wp-container-{}-is-layout-",
-            String::from_utf8_lossy(&sanitize_title(block.name.as_bytes()))
-        ),
-    );
-    let gap = Gap {
-        supported: has_gap_support,
-        value: &gap_value,
-        skip,
-        fallback: &fallback_gap,
-        spacing,
-    };
-    let container_rules = layout_style(&format!(".{container}"), &used, &gap);
-    if !stylesheet(&container_rules).is_empty() {
-        classes.push(container.into_bytes());
-        rules.extend(container_rules);
+    // Only generate layout styles if the theme has not opted out; the
+    // classes of the attributes are added in every case.
+    if !block.disable_styles {
+        let gap_value = sanitize_gap(style.get_path(&["spacing", "blockGap"]));
+        let fallback_gap = block_type
+            .supports
+            .get_path(&["spacing", "blockGap", "__experimentalDefault"])
+            .cloned()
+            .unwrap_or_else(|| string("0.5em"));
+        let spacing = style.get_str("spacing").filter(|v| **v != Value::Null);
+        let skip = match block_type
+            .supports
+            .get_path(&["spacing", "__experimentalSkipSerialization"])
+        {
+            Some(Value::Array(features)) => features.iter().any(|(_, f)| *f == string("blockGap")),
+            skip => skip.is_some_and(|v| !v.is_empty()),
+        };
+        let has_gap_support = global.has_block_gap_support();
+        // `??` passes over nulls as well as missing keys.
+        let global_gap = global
+            .block_style(block.name, &["spacing", "blockGap"])
+            .filter(|v| **v != Value::Null)
+            .or_else(|| {
+                global
+                    .style(&["spacing", "blockGap"])
+                    .filter(|v| **v != Value::Null)
+            });
+        let fallback_gap = global_gap.cloned().unwrap_or(fallback_gap);
+        let input = Value::Array(
+            [
+                used.clone(),
+                Value::Bool(has_gap_support),
+                gap_value.clone(),
+                Value::Bool(skip),
+                fallback_gap.clone(),
+                spacing.cloned().unwrap_or_default(),
+            ]
+            .into_iter()
+            .zip(0..)
+            .map(|(value, i)| (Key::Int(i), value))
+            .collect(),
+        );
+        let container = unique_id(
+            &input,
+            &format!(
+                "wp-container-{}-is-layout-",
+                String::from_utf8_lossy(&sanitize_title(block.name.as_bytes()))
+            ),
+        );
+        let gap = Gap {
+            supported: has_gap_support,
+            value: &gap_value,
+            skip,
+            fallback: &fallback_gap,
+            spacing,
+        };
+        let container_rules = layout_style(&format!(".{container}"), &used, &gap);
+        if !stylesheet(&container_rules).is_empty() {
+            classes.push(container.into_bytes());
+            rules.extend(container_rules);
+        }
     }
     let short_name = match block.name.split_once('/') {
         Some(("core", name)) => name.to_string(),

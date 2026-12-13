@@ -1,0 +1,802 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The rewrite rules `WP_Rewrite::rewrite_rules()` generates for a
+//! permalink structure: regexes in the order requests are matched against
+//! them, each with the query it stands for.
+
+use hyscribe_model::Post;
+
+use crate::formatting::sanitize_title_for_query;
+use crate::permalinks::{Permalinks, tokens};
+use hyscribe_phpser::{rawurlencode, urldecode};
+
+/// The options the rules depend on.
+#[derive(Debug, Default)]
+pub struct Settings<'a> {
+    /// `permalink_structure`.
+    pub structure: &'a str,
+    /// `category_base`.
+    pub category_base: &'a str,
+    /// `tag_base`.
+    pub tag_base: &'a str,
+    /// `page_on_front`.
+    pub page_on_front: &'a str,
+    /// The path of the home URL, which keeps the robots, favicon and
+    /// sitemap rules out when it is not the root.
+    pub home_path: &'a str,
+    /// The extensions' rules, `add_rewrite_rule()`'s, which a plugin adds
+    /// on `init` after core's.
+    pub added: &'a [AddedRule],
+    /// The random content base (`WP_Rewrite::get_random_base()`), or
+    /// `None` when `wp_enable_random_content_redirect` turns the rules off.
+    pub random_base: Option<&'a str>,
+    /// The randomable post types an extension registered with a rewrite, as
+    /// their name and archive slug: each has a rule under the random base.
+    pub random_types: &'a [(String, String)],
+}
+
+/// A rule an extension added with `add_rewrite_rule()`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedRule {
+    /// The regex.
+    pub regex: String,
+    /// The query it stands for.
+    pub query: String,
+    /// Whether it was added to the top.
+    pub top: bool,
+}
+
+const INDEX: &str = "index.php";
+const FEED_REGEX2: &str = "(feed|rdf|rss|rss2|atom)/?$";
+const TRACKBACK_REGEX: &str = "trackback/?$";
+const PAGE_REGEX: &str = "page/?([0-9]{1,})/?$";
+const COMMENT_REGEX: &str = "comment-page-([0-9]{1,})/?$";
+const EMBED_REGEX: &str = "embed/?$";
+
+/// Endpoint masks, which decide which comment page rules a structure gets,
+/// and whether it walks its folders, is paged and has comment feeds.
+#[derive(Clone, Copy, PartialEq)]
+enum Mask {
+    None,
+    Permalink,
+    Root,
+    Comments,
+    Pages,
+}
+
+/// Rules in PHP array order: setting a regex already there keeps its place.
+#[derive(Default)]
+struct Rules(Vec<(String, String)>);
+
+impl Rules {
+    fn set(&mut self, regex: String, query: String) {
+        match self.0.iter_mut().find(|(r, _)| *r == regex) {
+            Some(rule) => rule.1 = query,
+            None => self.0.push((regex, query)),
+        }
+    }
+
+    /// `array_merge( $self, $later )`.
+    fn merge(mut self, later: Rules) -> Rules {
+        for (regex, query) in later.0 {
+            self.set(regex, query);
+        }
+        self
+    }
+
+    /// `later`'s rules after these, but those whose regex these have.
+    fn extend(mut self, later: Rules) -> Rules {
+        for (regex, query) in later.0 {
+            if !self.0.iter().any(|(seen, _)| *seen == regex) {
+                self.0.push((regex, query));
+            }
+        }
+        self
+    }
+}
+
+impl<const N: usize> From<[(String, String); N]> for Rules {
+    fn from(rules: [(String, String); N]) -> Rules {
+        Rules::default().merge(Rules(rules.into()))
+    }
+}
+
+/// `WP_Rewrite`: the rewrite tags with their regexes and query vars, and
+/// the page on the front, which gets the root's comment page rule.
+struct Rewrite<'a> {
+    tags: Vec<(&'static str, &'static str, &'static str)>,
+    page_on_front: &'a str,
+}
+
+/// The rules, in order.
+pub fn rules(settings: &Settings) -> Vec<(String, String)> {
+    let structure = settings.structure;
+    if structure.is_empty() {
+        return Vec::new();
+    }
+    let links = Permalinks::new(structure, settings.category_base, settings.tag_base);
+    let (front, root) = (links.front(), links.root());
+    let mut rewrite = Rewrite {
+        tags: vec![
+            ("%year%", "([0-9]{4})", "year="),
+            ("%monthnum%", "([0-9]{1,2})", "monthnum="),
+            ("%day%", "([0-9]{1,2})", "day="),
+            ("%hour%", "([0-9]{1,2})", "hour="),
+            ("%minute%", "([0-9]{1,2})", "minute="),
+            ("%second%", "([0-9]{1,2})", "second="),
+            ("%postname%", "([^/]+)", "name="),
+            ("%post_id%", "([0-9]+)", "p="),
+            ("%author%", "([^/]+)", "author_name="),
+            ("%pagename%", "([^/]+?)", "pagename="),
+            ("%search%", "(.+)", "s="),
+            ("%category%", "(.+?)", "category_name="),
+            ("%post_tag%", "([^/]+)", "tag="),
+            ("%post_format%", "([^/]+)", "post_format="),
+        ],
+        page_on_front: settings.page_on_front,
+    };
+    let extra = ["category", "post_tag", "post_format"]
+        .iter()
+        .filter_map(|taxonomy| links.term_structure(taxonomy))
+        .map(|structure| rewrite.generate(&structure, Mask::None));
+
+    let mut top = Rules::from(
+        [
+            ("^wp-json/?$", "index.php?rest_route=/"),
+            ("^wp-json/(.*)?", "index.php?rest_route=/$matches[1]"),
+            ("^index.php/wp-json/?$", "index.php?rest_route=/"),
+            (
+                "^index.php/wp-json/(.*)?",
+                "index.php?rest_route=/$matches[1]",
+            ),
+            ("^wp-sitemap\\.xml$", "index.php?sitemap=index"),
+            (
+                "^wp-sitemap-([a-z]+?)-([a-z\\d_-]+?)-(\\d+?)\\.xml$",
+                "index.php?sitemap=$matches[1]&sitemap-subtype=$matches[2]&paged=$matches[3]",
+            ),
+            (
+                "^wp-sitemap-([a-z]+?)-(\\d+?)\\.xml$",
+                "index.php?sitemap=$matches[1]&paged=$matches[2]",
+            ),
+        ]
+        .map(|(r, q)| (r.to_string(), q.to_string())),
+    );
+    // A plugin's rules from `init` follow core's top rules; a regex of
+    // core's keeps core's query.
+    let added = |top: bool| {
+        let each = settings.added.iter().filter(move |rule| rule.top == top);
+        let rules = each.map(|rule| (rule.regex.clone(), rule.query.clone()));
+        Rules::default().merge(Rules(rules.collect()))
+    };
+    top = top.extend(added(true));
+    for rules in extra {
+        top = top.merge(rules);
+    }
+    let random = random_rules(settings, &links, &top);
+    if matches!(settings.home_path, "" | "/") {
+        top = top.merge(Rules::from(
+            [
+                ("robots\\.txt$", "index.php?robots=1"),
+                ("favicon\\.ico$", "index.php?favicon=1"),
+                ("sitemap\\.xml", "index.php?sitemap=index"),
+            ]
+            .map(|(r, q)| (r.to_string(), q.to_string())),
+        ));
+    }
+    top = top.merge(Rules::from(
+        [
+            (
+                ".*wp-(atom|rdf|rss|rss2|feed|commentsrss2)\\.php$",
+                "index.php?feed=old",
+            ),
+            (".*wp-app\\.php(/.*)?$", "index.php?error=403"),
+            (".*wp-register.php$", "index.php?register=true"),
+        ]
+        .map(|(r, q)| (r.to_string(), q.to_string())),
+    ));
+
+    let post = rewrite.generate(structure, Mask::Permalink);
+    let date = rewrite.generate(&links.date_structure(), Mask::None);
+    let root_rules = rewrite.generate(&format!("{root}/"), Mask::Root);
+    let comments = rewrite.generate(&format!("{root}comments"), Mask::Comments);
+    let search = rewrite.generate(&format!("{root}search/%search%"), Mask::None);
+    let author = rewrite.generate(&format!("{front}author/%author%"), Mask::None);
+    // `page_rewrite_rules()` widens the page name tag once the post rules
+    // are built.
+    for tag in &mut rewrite.tags {
+        if tag.0 == "%pagename%" {
+            tag.1 = "(.?.+?)";
+        }
+    }
+    let page = rewrite.generate(&format!("{root}%pagename%"), Mask::Pages);
+    let verbose = verbose_page_rules(structure);
+    let (first, second) = if verbose { (page, post) } else { (post, page) };
+    [
+        random, root_rules, comments, search, author, date, first, second,
+    ]
+    .into_iter()
+    .fold(top, Rules::merge)
+    .extend(added(false))
+    .0
+}
+
+/// `use_verbose_page_rules`: the structure starts with a token that page
+/// paths could be mistaken for.
+pub fn verbose_page_rules(structure: &str) -> bool {
+    let first = structure
+        .split_once('%')
+        .and_then(|(_, rest)| rest.split_once('%'))
+        .map(|(token, _)| token);
+    matches!(first, Some("postname" | "category" | "tag" | "author"))
+}
+
+fn preg_index(n: usize) -> String {
+    format!("$matches[{n}]")
+}
+
+impl Rewrite<'_> {
+    /// `str_replace( $this->rewritecode, $replacements, $subject )`.
+    fn replace(&self, subject: &str, query: bool) -> String {
+        self.tags
+            .iter()
+            .fold(subject.to_string(), |s, (code, regex, var)| {
+                s.replace(code, if query { var } else { regex })
+            })
+    }
+
+    /// `generate_rewrite_rules()`, without endpoints (none are registered).
+    fn generate(&self, structure: &str, mask: Mask) -> Rules {
+        let (paged, for_comments) = (mask != Mask::Comments, mask == Mask::Comments);
+        let walk_dirs = !matches!(mask, Mask::Comments | Mask::Pages);
+        let feed_regex = format!("feed/{FEED_REGEX2}");
+        let front = structure
+            .get(..structure.find('%').unwrap_or(0))
+            .unwrap_or_default();
+        let mut queries: Vec<String> = Vec::new();
+        for (i, token) in tokens(structure).into_iter().enumerate() {
+            let previous = queries.last().map(|q| format!("{q}&")).unwrap_or_default();
+            queries.push(format!(
+                "{previous}{}{}",
+                self.replace(token, true),
+                preg_index(i + 1)
+            ));
+        }
+        let rest = if front == "/" || front.is_empty() {
+            structure.to_string()
+        } else {
+            structure.replace(front, "")
+        };
+        let rest = rest.trim_matches('/');
+        let dirs: Vec<&str> = if walk_dirs {
+            rest.split('/').collect()
+        } else {
+            vec![rest]
+        };
+        let mut post_rewrite = Rules::default();
+        let mut path = front.trim_start_matches('/').to_string();
+        for dir in dirs {
+            path = format!("{path}{dir}/").trim_start_matches('/').to_string();
+            let mut regex = self.replace(&path, false);
+            let num_toks = tokens(&path).len();
+            let query = num_toks
+                .checked_sub(1)
+                .and_then(|i| queries.get(i))
+                .cloned()
+                .unwrap_or_default();
+            let next = preg_index(num_toks + 1);
+            let feed_query = format!(
+                "{INDEX}?{query}&feed={next}{}",
+                if for_comments { "&withcomments=1" } else { "" }
+            );
+            let embed = (
+                format!("{regex}{EMBED_REGEX}"),
+                format!("{INDEX}?{query}&embed=true"),
+            );
+            let mut rewrite = Rules::from([
+                (format!("{regex}{feed_regex}"), feed_query.clone()),
+                (format!("{regex}{FEED_REGEX2}"), feed_query),
+                embed.clone(),
+            ]);
+            if paged {
+                rewrite.set(
+                    format!("{regex}{PAGE_REGEX}"),
+                    format!("{INDEX}?{query}&paged={next}"),
+                );
+            }
+            if matches!(mask, Mask::Pages | Mask::Permalink) {
+                rewrite.set(
+                    format!("{regex}{COMMENT_REGEX}"),
+                    format!("{INDEX}?{query}&cpage={next}"),
+                );
+            } else if mask == Mask::Root && !matches!(self.page_on_front, "" | "0") {
+                rewrite.set(
+                    format!("{regex}{COMMENT_REGEX}"),
+                    format!(
+                        "{INDEX}?{query}&page_id={}&cpage={next}",
+                        self.page_on_front
+                    ),
+                );
+            }
+            if num_toks > 0 {
+                let time = [
+                    "%year%",
+                    "%monthnum%",
+                    "%day%",
+                    "%hour%",
+                    "%minute%",
+                    "%second%",
+                ];
+                let post = ["%postname%", "%post_id%", "%pagename%"]
+                    .iter()
+                    .any(|t| path.contains(t))
+                    || time.iter().all(|t| path.contains(t));
+                let page = path.contains("%pagename%");
+                if post {
+                    let trackback = (
+                        format!("{regex}{TRACKBACK_REGEX}"),
+                        format!("{INDEX}?{query}&tb=1"),
+                    );
+                    let base: String = regex.trim_end_matches('/').replace(['(', ')'], "");
+                    let sub = |sub: &str| {
+                        let attachment = format!("{INDEX}?attachment={}", preg_index(1));
+                        Rules::from([
+                            (format!("{sub}?$"), attachment.clone()),
+                            (
+                                format!("{sub}{TRACKBACK_REGEX}"),
+                                format!("{attachment}&tb=1"),
+                            ),
+                            (
+                                format!("{sub}{feed_regex}"),
+                                format!("{attachment}&feed={}", preg_index(2)),
+                            ),
+                            (
+                                format!("{sub}{FEED_REGEX2}"),
+                                format!("{attachment}&feed={}", preg_index(2)),
+                            ),
+                            (
+                                format!("{sub}{COMMENT_REGEX}"),
+                                format!("{attachment}&cpage={}", preg_index(2)),
+                            ),
+                            (
+                                format!("{sub}{EMBED_REGEX}"),
+                                format!("{attachment}&embed=true"),
+                            ),
+                        ])
+                    };
+                    regex = format!("{}(?:/([0-9]+))?/?$", regex.trim_end_matches('/'));
+                    rewrite.set(regex, format!("{INDEX}?{query}&page={next}"));
+                    rewrite = Rules::from([embed, trackback]).merge(rewrite);
+                    if !page {
+                        rewrite = rewrite.merge(sub(&format!("{base}/([^/]+)/")));
+                    }
+                    rewrite = sub(&format!("{base}/attachment/([^/]+)/")).merge(rewrite);
+                } else {
+                    rewrite.set(format!("{regex}?$"), format!("{INDEX}?{query}"));
+                }
+            }
+            post_rewrite = rewrite.merge(post_rewrite);
+        }
+        post_rewrite
+    }
+}
+
+/// `WP_Rewrite::random_rewrite_rules()` without the check for a page or
+/// post at the base, which a request makes (see [`taken`]), and
+/// `rewrite_rules()`'s steps on them: the rules `top` already has go, then
+/// the `random_rewrite_rules` filter.
+fn random_rules(settings: &Settings, links: &Permalinks, top: &Rules) -> Rules {
+    let Some(slug) = settings.random_base else {
+        return Rules::default();
+    };
+    let base = format!("{}{slug}", links.root());
+    let mut rules = Rules::from([(format!("{base}/?$"), format!("{INDEX}?random=1"))]);
+    // The author archive, then the taxonomies' in registration order, each
+    // through `generate_rewrite_rules()` with no feeds, paging or endpoints:
+    // one rule, `/?$` after the tag's regex and the query var of the tag.
+    let terms = [
+        ("category", "category_name", "(.+?)", links.category_slug()),
+        ("post_tag", "tag", "([^/]+)", links.tag_slug()),
+        ("post_format", "post_format", "([^/]+)", "type"),
+    ];
+    let author = ("author_name", "([^/]+)", "author");
+    let archives = std::iter::once(author).chain(
+        terms
+            .into_iter()
+            .map(|(_, var, regex, slug)| (var, regex, slug)),
+    );
+    for (var, regex, slug) in archives {
+        rules.set(
+            format!("{base}/{slug}/{regex}/?$"),
+            format!("{INDEX}?{var}=$matches[1]&random=1"),
+        );
+    }
+    for (name, slug) in settings.random_types {
+        rules.set(
+            format!("{base}/{slug}/?$"),
+            format!("{INDEX}?post_type={name}&random=1"),
+        );
+    }
+    let rules = Rules(
+        rules
+            .0
+            .into_iter()
+            .filter(|(regex, _)| !top.0.iter().any(|(seen, _)| seen == regex))
+            .collect(),
+    );
+    filtered(rules)
+}
+
+/// `apply_filters( 'random_rewrite_rules', $rules )`: an answer that is not
+/// an array of text keys and values leaves the rules as they were.
+fn filtered(rules: Rules) -> Rules {
+    use hyscribe_phpser::{Key, Value};
+    if !hyscribe_model::hooks::has_action("random_rewrite_rules") {
+        return rules;
+    }
+    let given = Value::Array(
+        rules
+            .0
+            .iter()
+            .map(|(regex, query)| {
+                (
+                    Key::String(regex.clone().into_bytes()),
+                    Value::String(query.clone().into_bytes()),
+                )
+            })
+            .collect(),
+    );
+    let answer = hyscribe_model::hooks::apply_filters("random_rewrite_rules", given, &[]);
+    let Some(items) = answer.as_array() else {
+        return rules;
+    };
+    let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).ok();
+    let mut made = Rules::default();
+    for (key, value) in items {
+        let regex = text(&key.to_php_string());
+        let query = value.as_bytes().and_then(text);
+        if let Some((regex, query)) = regex.zip(query) {
+            made.set(regex, query);
+        }
+    }
+    made
+}
+
+/// `WP_Rewrite::get_random_base()` of the `wp_random_base` option's value
+/// (`get_option()`'s, which `_wp_filter_taxonomy_base()` has trimmed): the
+/// default `random` when it is empty.
+pub fn random_base(option: &[u8]) -> String {
+    let base = taxonomy_base(option);
+    if base.is_empty() {
+        "random".into()
+    } else {
+        base
+    }
+}
+
+/// `untrailingslashit()` and `_wp_filter_taxonomy_base()`, which `get_option()`
+/// runs over `wp_random_base`: the slashes at both ends and a leading
+/// `/index.php/` gone.
+pub fn taxonomy_base(option: &[u8]) -> String {
+    let text = String::from_utf8_lossy(option);
+    let text = text.trim_end_matches(['/', '\\']);
+    let text = text.strip_prefix("/index.php/").unwrap_or(text);
+    text.trim_matches('/').to_string()
+}
+
+/// `WP_Rewrite::post_permalinks_share_random_base()`: the structure is the
+/// post name alone, as `/%postname%/`.
+pub fn shares_base(structure: &str) -> bool {
+    let root = Permalinks::new(structure, "", "").root();
+    let alone = format!("/{root}%postname%");
+    !structure.is_empty() && (structure == alone || structure == format!("{alone}/"))
+}
+
+/// Whether a page, or with `share` a post, publicly viewable holds the
+/// random base: the part of `random_rewrite_rules()` that reads the
+/// database. `page` and `post` are what `get_page_by_path()` finds for the
+/// base as a page and as a post.
+pub fn taken(page: Option<&Post>, post: Option<&Post>, share: bool) -> bool {
+    page.into_iter().chain(post.filter(|_| share)).any(viewable)
+}
+
+/// `is_post_publicly_viewable()` of a page, post or attachment: published,
+/// an attachment as `get_post_status()` resolves it.
+fn viewable(post: &Post) -> bool {
+    if post.post_type != "attachment" {
+        return post.status == "publish";
+    }
+    // An attachment that inherits from a parent is published, or not, as the
+    // parent is; one the path finds has none, so it is published.
+    !matches!(post.status.as_str(), "private" | "trash" | "auto-draft")
+}
+
+/// `get_page_by_path()`'s parts of `path`: its names between slashes, each
+/// through `sanitize_title_for_query()`.
+pub fn page_path(path: &str) -> Vec<Vec<u8>> {
+    let path = rawurlencode(&urldecode(path.as_bytes()));
+    let path = String::from_utf8_lossy(&path)
+        .replace("%2F", "/")
+        .replace("%20", " ");
+    path.trim_matches('/')
+        .split('/')
+        .map(|part| sanitize_title_for_query(part.as_bytes()))
+        .collect()
+}
+
+/// `get_page_by_path()`'s choice among `pages`: one named the last of
+/// `parts` whose parents are named the parts before it, up to a top level
+/// one, a page before an attachment.
+pub fn page_by_path<'a>(parts: &[Vec<u8>], pages: &'a [Post]) -> Option<&'a Post> {
+    page_by_path_of(parts, pages, "page")
+}
+
+/// [`page_by_path`] of a post of `post_type`, which it prefers to an
+/// attachment.
+pub fn page_by_path_of<'a>(
+    parts: &[Vec<u8>],
+    pages: &'a [Post],
+    post_type: &str,
+) -> Option<&'a Post> {
+    let by_id = |id: u64| pages.iter().find(|page| page.id == id);
+    let mut found = None;
+    for page in pages.iter().filter(|page| Some(&page.name) == parts.last()) {
+        let mut count = 0;
+        let mut at = page;
+        while let Some(parent) = (at.parent != 0).then(|| by_id(at.parent)).flatten() {
+            count += 1;
+            match parts
+                .len()
+                .checked_sub(count + 1)
+                .and_then(|i| parts.get(i))
+            {
+                Some(name) if *name == parent.name => at = parent,
+                _ => break,
+            }
+        }
+        // Every name on the way up matched, the last name included.
+        if at.parent == 0 && parts.len() == count + 1 {
+            found = Some(page);
+            if page.post_type == post_type {
+                break;
+            }
+        }
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hyscribe_model::hooks::{Dispatch, scoped};
+    use hyscribe_phpser::{Key, Value};
+    use std::sync::Arc;
+
+    fn settings(base: Option<&'static str>) -> Settings<'static> {
+        Settings {
+            structure: "/%postname%/",
+            random_base: base,
+            random_types: &[],
+            ..Settings::default()
+        }
+    }
+
+    fn query<'a>(made: &'a [(String, String)], regex: &str) -> Option<&'a str> {
+        made.iter()
+            .find(|(seen, _)| seen == regex)
+            .map(|(_, query)| query.as_str())
+    }
+
+    fn post(post_type: &str, status: &str) -> Post {
+        Post {
+            post_type: post_type.into(),
+            status: status.into(),
+            ..Post::default()
+        }
+    }
+
+    #[test]
+    fn the_random_base_has_its_rules() {
+        let made = rules(&settings(Some("random")));
+        assert_eq!(query(&made, "random/?$"), Some("index.php?random=1"));
+        let expected = [
+            (
+                "random/author/([^/]+)/?$",
+                "index.php?author_name=$matches[1]&random=1",
+            ),
+            (
+                "random/category/(.+?)/?$",
+                "index.php?category_name=$matches[1]&random=1",
+            ),
+            (
+                "random/tag/([^/]+)/?$",
+                "index.php?tag=$matches[1]&random=1",
+            ),
+            (
+                "random/type/([^/]+)/?$",
+                "index.php?post_format=$matches[1]&random=1",
+            ),
+        ];
+        for (regex, want) in expected {
+            assert_eq!(query(&made, regex), Some(want), "{regex}");
+        }
+        // They come before the rules of the root, which would take them.
+        let at = |regex: &str| made.iter().position(|(seen, _)| seen == regex);
+        assert!(at("random/?$") < at("(.?.+?)/embed/?$"));
+        assert!(
+            rules(&settings(None))
+                .iter()
+                .all(|(_, q)| !q.contains("random=1"))
+        );
+    }
+
+    #[test]
+    fn the_random_base_follows_the_taxonomy_bases_and_the_root() {
+        let made = rules(&Settings {
+            structure: "/index.php/%postname%/",
+            category_base: "topics",
+            tag_base: "labels",
+            random_base: Some("any"),
+            random_types: &[],
+            ..Settings::default()
+        });
+        assert_eq!(
+            query(&made, "index.php/any/topics/(.+?)/?$"),
+            Some("index.php?category_name=$matches[1]&random=1")
+        );
+        assert!(query(&made, "index.php/any/labels/([^/]+)/?$").is_some());
+        assert!(query(&made, "index.php/any/?$").is_some());
+    }
+
+    #[test]
+    fn the_random_base_takes_the_taxonomy_bases_as_get_option_answers() {
+        // `_wp_filter_taxonomy_base()` trims the slashes and `/index.php/`.
+        let made = rules(&Settings {
+            structure: "/%postname%/",
+            category_base: "/topics/",
+            tag_base: "/index.php/labels",
+            random_base: Some("random"),
+            ..Settings::default()
+        });
+        assert!(query(&made, "random/topics/(.+?)/?$").is_some());
+        assert!(query(&made, "random/labels/([^/]+)/?$").is_some());
+        // Slashes alone are no base.
+        let made = rules(&Settings {
+            structure: "/%postname%/",
+            category_base: "/",
+            random_base: Some("random"),
+            ..Settings::default()
+        });
+        assert!(query(&made, "random/category/(.+?)/?$").is_some());
+    }
+
+    #[test]
+    fn a_randomable_post_type_has_a_rule_under_the_base() {
+        let types = [("rnd_note".to_string(), "notes".to_string())];
+        let made = rules(&Settings {
+            random_types: &types,
+            ..settings(Some("random"))
+        });
+        assert_eq!(
+            query(&made, "random/notes/?$"),
+            Some("index.php?post_type=rnd_note&random=1")
+        );
+    }
+
+    #[test]
+    fn a_rule_added_on_top_keeps_its_place() {
+        let added = [AddedRule {
+            regex: "random/?$".into(),
+            query: "index.php?mine=1".into(),
+            top: true,
+        }];
+        let made = rules(&Settings {
+            added: &added,
+            ..settings(Some("random"))
+        });
+        assert_eq!(query(&made, "random/?$"), Some("index.php?mine=1"));
+        assert_eq!(made.iter().filter(|(r, _)| r == "random/?$").count(), 1);
+    }
+
+    struct Answer(Value);
+
+    impl Dispatch for Answer {
+        fn attached(&self, hook: &str) -> bool {
+            hook == "random_rewrite_rules"
+        }
+        fn filter(&self, _hook: &str, _value: Value, _args: &[Value]) -> Value {
+            self.0.clone()
+        }
+        fn action(&self, _hook: &str, _args: &[Value]) {}
+    }
+
+    fn filtered_by(answer: Value) -> Vec<(String, String)> {
+        let dispatch: Arc<dyn Dispatch> = Arc::new(Answer(answer));
+        scoped(&dispatch, || {
+            // An action of the hook is no business of the rules.
+            hyscribe_model::hooks::do_action("random_rewrite_rules", &[]);
+            rules(&settings(Some("random")))
+        })
+    }
+
+    #[test]
+    fn the_random_rules_are_filtered() {
+        let item =
+            |key: &[u8], value: &[u8]| (Key::String(key.to_vec()), Value::String(value.to_vec()));
+        let made = filtered_by(Value::Array(vec![
+            item(b"mine/?$", b"index.php?random=1&mine=1"),
+            item(b"\xff", b"bad"),
+            (Key::String(b"x".to_vec()), Value::Int(3)),
+        ]));
+        assert_eq!(query(&made, "mine/?$"), Some("index.php?random=1&mine=1"));
+        assert!(query(&made, "random/?$").is_none());
+        assert!(query(&made, "x").is_none());
+        // What is no array leaves the rules as they were.
+        let kept = filtered_by(Value::Bool(false));
+        assert_eq!(query(&kept, "random/?$"), Some("index.php?random=1"));
+    }
+
+    #[test]
+    fn the_base_is_the_option_or_random() {
+        assert_eq!(random_base(b""), "random");
+        assert_eq!(random_base(b"/"), "random");
+        assert_eq!(random_base(b"/any/"), "any");
+        assert_eq!(random_base(b"/index.php/any"), "any");
+        assert_eq!(taxonomy_base(b"/a/b\\"), "a/b");
+    }
+
+    #[test]
+    fn only_the_post_name_alone_shares_the_base() {
+        assert!(shares_base("/%postname%/"));
+        assert!(shares_base("/%postname%"));
+        assert!(shares_base("/index.php/%postname%/"));
+        assert!(!shares_base("/%year%/%postname%/"));
+        assert!(!shares_base("/blog/%postname%/"));
+        assert!(!shares_base(""));
+    }
+
+    #[test]
+    fn a_published_page_or_shared_post_takes_the_base() {
+        let page = post("page", "publish");
+        let draft = post("page", "draft");
+        let posted = post("post", "publish");
+        assert!(taken(Some(&page), None, false));
+        assert!(!taken(Some(&draft), None, false));
+        assert!(!taken(None, None, true));
+        assert!(!taken(None, Some(&posted), false));
+        assert!(taken(None, Some(&posted), true));
+        assert!(taken(Some(&post("attachment", "inherit")), None, false));
+        assert!(!taken(Some(&post("attachment", "private")), None, false));
+        assert!(!taken(Some(&post("attachment", "trash")), None, false));
+        assert!(!taken(Some(&post("attachment", "auto-draft")), None, false));
+    }
+
+    #[test]
+    fn a_nested_page_is_found_through_its_parents() {
+        let mut parent = post("page", "publish");
+        (parent.id, parent.name) = (1, "parent".into());
+        let mut child = post("page", "publish");
+        (child.id, child.parent, child.name) = (2, 1, "child".into());
+        let mut stray = post("page", "publish");
+        (stray.id, stray.parent, stray.name) = (3, 9, "child".into());
+        let pages = [stray.clone(), child.clone(), parent.clone()];
+        assert_eq!(
+            page_by_path(&page_path("parent/child"), &pages),
+            Some(&child)
+        );
+        assert_eq!(page_by_path(&page_path("parent"), &pages), Some(&parent));
+        assert_eq!(page_by_path(&page_path("other/child"), &pages), None);
+        assert_eq!(page_by_path(&page_path("child"), &[child, stray]), None);
+    }
+
+    #[test]
+    fn a_page_is_found_by_the_type_asked() {
+        let mut page = post("page", "publish");
+        page.name = "random".into();
+        let mut posted = post("post", "publish");
+        posted.name = "random".into();
+        let pages = [posted.clone(), page.clone()];
+        let parts = page_path("random");
+        assert_eq!(page_by_path(&parts, &pages), Some(&page));
+        assert_eq!(page_by_path_of(&parts, &pages, "post"), Some(&posted));
+    }
+}

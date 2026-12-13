@@ -2,8 +2,9 @@
 		%notices%
 		<div class="wrap" id="profile-page">
 			<h1 class="wp-heading-inline">
-					%heading%			</h1>
+				%heading%			</h1>
 
+			%new_email%
 			%add%
 			<hr class="wp-header-end">
 
@@ -49,7 +50,7 @@
 				<table class="form-table" role="presentation">
 					<tr class="user-user-login-wrap">
 						<th><label for="user_login">Username</label></th>
-						<td><input type="text" name="user_login" id="user_login" value="%login%" readonly="readonly" class="regular-text ltr" /> <span class="description">Usernames cannot be changed.</span></td>
+						<td><input type="text" name="user_login" id="user_login" aria-describedby="user-login-description" value="%login%" readonly="readonly" class="regular-text ltr" /> <span class="description" id="user-login-description">Usernames cannot be changed.</span></td>
 					</tr>
 
 					%role%
@@ -109,8 +110,8 @@
 				<table class="form-table" role="presentation">
 					<tr class="user-description-wrap">
 						<th><label for="description">Biographical Info</label></th>
-						<td><textarea name="description" id="description" rows="5" cols="30">%description%</textarea>
-						<p class="description">Share a little biographical information to fill out your profile. This may be shown publicly.</p></td>
+						<td><textarea name="description" id="description" rows="5" cols="30" aria-describedby="description-description">%description%</textarea>
+						<p class="description" id="description-description">Share a little biographical information to fill out your profile. This may be shown publicly.</p></td>
 					</tr>
 
 %picture%																					</table>

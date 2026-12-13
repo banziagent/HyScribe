@@ -1304,8 +1304,11 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -1336,6 +1339,11 @@
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/posts/{id}"
                 },
                 {
                     "rel": "https://api.w.org/action-assign-categories",
@@ -2140,8 +2148,11 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -2172,6 +2183,11 @@
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/posts/{id}"
                 },
                 {
                     "rel": "https://api.w.org/action-assign-categories",
@@ -4467,8 +4483,11 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -4486,6 +4505,21 @@
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/pages/{id}"
+                },
+                {
+                    "rel": "https://api.w.org/action-set-homepage",
+                    "title": "The current user can set this page as the homepage.",
+                    "href": "%rest_url%/wp/v2/pages/{id}"
+                },
+                {
+                    "rel": "https://api.w.org/action-set-posts-page",
+                    "title": "The current user can set this page as the posts page.",
+                    "href": "%rest_url%/wp/v2/pages/{id}"
                 }
             ]
         },
@@ -5164,8 +5198,11 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -5183,6 +5220,21 @@
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/pages/{id}"
+                },
+                {
+                    "rel": "https://api.w.org/action-set-homepage",
+                    "title": "The current user can set this page as the homepage.",
+                    "href": "%rest_url%/wp/v2/pages/{id}"
+                },
+                {
+                    "rel": "https://api.w.org/action-set-posts-page",
+                    "title": "The current user can set this page as the posts page.",
+                    "href": "%rest_url%/wp/v2/pages/{id}"
                 }
             ]
         }
@@ -7328,6 +7380,14 @@
                         "edit"
                     ]
                 },
+                "edit_root": {
+                    "description": "The ID of the attachment this attachment's chain of edits started from, or 0 if none is recorded.",
+                    "type": "integer",
+                    "context": [
+                        "edit"
+                    ],
+                    "readonly": true
+                },
                 "source_url": {
                     "description": "URL to the original attachment file.",
                     "type": "string",
@@ -7458,8 +7518,11 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -7477,6 +7540,11 @@
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/media/{id}"
                 }
             ]
         },
@@ -8062,6 +8130,14 @@
                         "edit"
                     ]
                 },
+                "edit_root": {
+                    "description": "The ID of the attachment this attachment's chain of edits started from, or 0 if none is recorded.",
+                    "type": "integer",
+                    "context": [
+                        "edit"
+                    ],
+                    "readonly": true
+                },
                 "source_url": {
                     "description": "URL to the original attachment file.",
                     "type": "string",
@@ -8192,8 +8268,11 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -8211,6 +8290,11 @@
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/media/{id}"
                 }
             ]
         }
@@ -9163,8 +9247,11 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -9677,8 +9764,11 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
@@ -10264,6 +10354,24 @@
                         "format": "date-time",
                         "required": false
                     },
+                    "author": {
+                        "description": "Limit result set to posts assigned to specific authors.",
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "default": [],
+                        "required": false
+                    },
+                    "author_exclude": {
+                        "description": "Ensure result set excludes posts assigned to specific authors.",
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "default": [],
+                        "required": false
+                    },
                     "before": {
                         "description": "Limit response to posts published before a given ISO8601 compliant date.",
                         "type": "string",
@@ -10565,6 +10673,11 @@
                         },
                         "required": false
                     },
+                    "author": {
+                        "description": "The ID for the author of the post.",
+                        "type": "integer",
+                        "required": false
+                    },
                     "excerpt": {
                         "description": "The excerpt for the post.",
                         "type": "object",
@@ -10833,6 +10946,15 @@
                         }
                     }
                 },
+                "author": {
+                    "description": "The ID for the author of the post.",
+                    "type": "integer",
+                    "context": [
+                        "view",
+                        "edit",
+                        "embed"
+                    ]
+                },
                 "excerpt": {
                     "description": "The excerpt for the post.",
                     "type": "object",
@@ -10943,12 +11065,33 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-assign-author",
+                    "title": "The current user can change the author on this post.",
+                    "href": "%rest_url%/wp/v2/blocks/{id}",
+                    "targetSchema": {
+                        "type": "object",
+                        "properties": {
+                            "author": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/blocks/{id}"
                 },
                 {
                     "rel": "https://api.w.org/action-assign-wp_pattern_category",
@@ -11139,6 +11282,11 @@
                                 "readonly": true
                             }
                         },
+                        "required": false
+                    },
+                    "author": {
+                        "description": "The ID for the author of the post.",
+                        "type": "integer",
                         "required": false
                     },
                     "excerpt": {
@@ -11430,6 +11578,15 @@
                         }
                     }
                 },
+                "author": {
+                    "description": "The ID for the author of the post.",
+                    "type": "integer",
+                    "context": [
+                        "view",
+                        "edit",
+                        "embed"
+                    ]
+                },
                 "excerpt": {
                     "description": "The excerpt for the post.",
                     "type": "object",
@@ -11540,12 +11697,33 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-assign-author",
+                    "title": "The current user can change the author on this post.",
+                    "href": "%rest_url%/wp/v2/blocks/{id}",
+                    "targetSchema": {
+                        "type": "object",
+                        "properties": {
+                            "author": {
+                                "type": "integer"
+                            }
+                        }
+                    }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/blocks/{id}"
                 },
                 {
                     "rel": "https://api.w.org/action-assign-wp_pattern_category",
@@ -11886,16 +12064,6 @@
                         "edit"
                     ],
                     "properties": {
-                        "wp_pattern_sync_status": {
-                            "type": "string",
-                            "title": "",
-                            "description": "",
-                            "default": "",
-                            "enum": [
-                                "partial",
-                                "unsynced"
-                            ]
-                        },
                         "footnotes": {
                             "type": "string",
                             "title": "",
@@ -12173,16 +12341,6 @@
                         "edit"
                     ],
                     "properties": {
-                        "wp_pattern_sync_status": {
-                            "type": "string",
-                            "title": "",
-                            "description": "",
-                            "default": "",
-                            "enum": [
-                                "partial",
-                                "unsynced"
-                            ]
-                        },
                         "footnotes": {
                             "type": "string",
                             "title": "",
@@ -12320,6 +12478,11 @@
                                 "readonly": true
                             }
                         },
+                        "required": false
+                    },
+                    "author": {
+                        "description": "The ID for the author of the post.",
+                        "type": "integer",
                         "required": false
                     },
                     "excerpt": {
@@ -12602,16 +12765,6 @@
                         "edit"
                     ],
                     "properties": {
-                        "wp_pattern_sync_status": {
-                            "type": "string",
-                            "title": "",
-                            "description": "",
-                            "default": "",
-                            "enum": [
-                                "partial",
-                                "unsynced"
-                            ]
-                        },
                         "footnotes": {
                             "type": "string",
                             "title": "",
@@ -12874,16 +13027,6 @@
                         "edit"
                     ],
                     "properties": {
-                        "wp_pattern_sync_status": {
-                            "type": "string",
-                            "title": "",
-                            "description": "",
-                            "default": "",
-                            "enum": [
-                                "partial",
-                                "unsynced"
-                            ]
-                        },
                         "footnotes": {
                             "type": "string",
                             "title": "",
@@ -18436,12 +18579,20 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/navigation/{id}"
                 }
             ]
         },
@@ -18900,12 +19051,20 @@
                         "type": "object",
                         "properties": {
                             "content": {
-                                "raw": {
-                                    "type": "string"
+                                "type": "object",
+                                "properties": {
+                                    "raw": {
+                                        "type": "string"
+                                    }
                                 }
                             }
                         }
                     }
+                },
+                {
+                    "rel": "https://api.w.org/action-trash",
+                    "title": "The current user can move this post to the trash.",
+                    "href": "%rest_url%/wp/v2/navigation/{id}"
                 }
             ]
         }
@@ -25464,7 +25623,8 @@
                         "description": "Limit result set to comments of specific parent IDs.",
                         "type": "array",
                         "items": {
-                            "type": "integer"
+                            "type": "integer",
+                            "minimum": 0
                         },
                         "required": false
                     },
@@ -25487,9 +25647,14 @@
                         "required": false
                     },
                     "status": {
-                        "default": "approve",
-                        "description": "Limit result set to comments assigned a specific status. Requires authorization.",
-                        "type": "string",
+                        "default": [
+                            "approve"
+                        ],
+                        "description": "Limit result set to comments assigned one or more statuses. Requires authorization.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
                         "required": false
                     },
                     "type": {
@@ -25583,12 +25748,14 @@
                         "default": 0,
                         "description": "The ID for the parent of the comment.",
                         "type": "integer",
+                        "minimum": 0,
                         "required": false
                     },
                     "post": {
                         "default": 0,
                         "description": "The ID of the associated post object.",
                         "type": "integer",
+                        "minimum": 0,
                         "required": false
                     },
                     "status": {
@@ -25743,6 +25910,7 @@
                 "parent": {
                     "description": "The ID for the parent of the comment.",
                     "type": "integer",
+                    "minimum": 0,
                     "context": [
                         "view",
                         "edit",
@@ -25753,6 +25921,7 @@
                 "post": {
                     "description": "The ID of the associated post object.",
                     "type": "integer",
+                    "minimum": 0,
                     "context": [
                         "view",
                         "edit"
@@ -25777,6 +25946,30 @@
                     ],
                     "readonly": true,
                     "default": "comment"
+                },
+                "reaction_summary": {
+                    "description": "Aggregated reaction counts for this note, keyed by emoji hex key.",
+                    "type": "object",
+                    "context": [
+                        "view",
+                        "edit"
+                    ],
+                    "readonly": true,
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                            "count": {
+                                "description": "Total number of reactions with this emoji.",
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "current_user_reaction": {
+                                "description": "The current user's reaction comment ID for this emoji, or 0 if they have not reacted.",
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        }
+                    }
                 },
                 "author_avatar_urls": {
                     "description": "Avatar URLs for the comment author.",
@@ -25972,11 +26165,13 @@
                     "parent": {
                         "description": "The ID for the parent of the comment.",
                         "type": "integer",
+                        "minimum": 0,
                         "required": false
                     },
                     "post": {
                         "description": "The ID of the associated post object.",
                         "type": "integer",
+                        "minimum": 0,
                         "required": false
                     },
                     "status": {
@@ -26154,6 +26349,7 @@
                 "parent": {
                     "description": "The ID for the parent of the comment.",
                     "type": "integer",
+                    "minimum": 0,
                     "context": [
                         "view",
                         "edit",
@@ -26164,6 +26360,7 @@
                 "post": {
                     "description": "The ID of the associated post object.",
                     "type": "integer",
+                    "minimum": 0,
                     "context": [
                         "view",
                         "edit"
@@ -26188,6 +26385,30 @@
                     ],
                     "readonly": true,
                     "default": "comment"
+                },
+                "reaction_summary": {
+                    "description": "Aggregated reaction counts for this note, keyed by emoji hex key.",
+                    "type": "object",
+                    "context": [
+                        "view",
+                        "edit"
+                    ],
+                    "readonly": true,
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                            "count": {
+                                "description": "Total number of reactions with this emoji.",
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "current_user_reaction": {
+                                "description": "The current user's reaction comment ID for this emoji, or 0 if they have not reacted.",
+                                "type": "integer",
+                                "minimum": 0
+                            }
+                        }
+                    }
                 },
                 "author_avatar_urls": {
                     "description": "Avatar URLs for the comment author.",
@@ -28686,7 +28907,7 @@
                     },
                     "url": {
                         "title": "",
-                        "description": "Site URL.",
+                        "description": "The URL where WordPress core files are served. May differ from the public site URL.",
                         "type": "string",
                         "format": "uri",
                         "required": false
@@ -28770,6 +28991,12 @@
                         "type": "integer",
                         "required": false
                     },
+                    "page_for_privacy_policy": {
+                        "title": "",
+                        "description": "The ID of the page that should be displayed as the privacy policy page",
+                        "type": "integer",
+                        "required": false
+                    },
                     "default_ping_status": {
                         "title": "",
                         "description": "Allow link notifications from other blogs (pingbacks and trackbacks) on new articles.",
@@ -28825,7 +29052,7 @@
                 "url": {
                     "type": "string",
                     "title": "",
-                    "description": "Site URL.",
+                    "description": "The URL where WordPress core files are served. May differ from the public site URL.",
                     "default": null,
                     "format": "uri"
                 },
@@ -28906,6 +29133,12 @@
                     "type": "integer",
                     "title": "",
                     "description": "The ID of the page that should display the latest posts",
+                    "default": null
+                },
+                "page_for_privacy_policy": {
+                    "type": "integer",
+                    "title": "",
+                    "description": "The ID of the page that should be displayed as the privacy policy page",
                     "default": null
                 },
                 "default_ping_status": {
@@ -33360,6 +33593,12 @@
                         },
                         "additionalProperties": true,
                         "required": false
+                    },
+                    "has_required_capabilities": {
+                        "description": "Limit results to abilities whose required capabilities the current user has. Abilities without required capabilities are always included. Permission callbacks don't run, so an included ability can still deny execution.",
+                        "type": "boolean",
+                        "default": false,
+                        "required": false
                     }
                 }
             }
@@ -33405,6 +33644,18 @@
                         "view",
                         "edit",
                         "embed"
+                    ],
+                    "readonly": true
+                },
+                "required_capabilities": {
+                    "description": "Capabilities the current user must have to run the ability.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "context": [
+                        "view",
+                        "edit"
                     ],
                     "readonly": true
                 },
@@ -33540,6 +33791,18 @@
                         "view",
                         "edit",
                         "embed"
+                    ],
+                    "readonly": true
+                },
+                "required_capabilities": {
+                    "description": "Capabilities the current user must have to run the ability.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "context": [
+                        "view",
+                        "edit"
                     ],
                     "readonly": true
                 },
@@ -33702,6 +33965,19 @@
                         "edit",
                         "embed"
                     ]
+                },
+                "keywords": {
+                    "description": "Additional search terms for the icon.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "readonly": true,
+                    "context": [
+                        "view",
+                        "edit",
+                        "embed"
+                    ]
                 }
             }
         },
@@ -33808,6 +34084,19 @@
                         "edit",
                         "embed"
                     ]
+                },
+                "keywords": {
+                    "description": "Additional search terms for the icon.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "readonly": true,
+                    "context": [
+                        "view",
+                        "edit",
+                        "embed"
+                    ]
                 }
             }
         }
@@ -33880,6 +34169,19 @@
                 "collection": {
                     "description": "The slug of the collection this icon belongs to.",
                     "type": "string",
+                    "readonly": true,
+                    "context": [
+                        "view",
+                        "edit",
+                        "embed"
+                    ]
+                },
+                "keywords": {
+                    "description": "Additional search terms for the icon.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
                     "readonly": true,
                     "context": [
                         "view",
@@ -34104,29 +34406,34 @@
                             "type": "object",
                             "properties": {
                                 "styles": {
+                                    "description": "Column styles keyed by field id, for the columns listed in the view fields. The primary column (title, media, and description fields) ignores these styles; in the table layout it takes the width left over by the other columns, or the last column does when there is no primary column.",
                                     "type": "object",
                                     "additionalProperties": {
                                         "type": "object",
                                         "properties": {
                                             "width": {
+                                                "description": "The width of the column.",
                                                 "type": [
                                                     "string",
                                                     "number"
                                                 ]
                                             },
                                             "maxWidth": {
+                                                "description": "The maximum width of the column.",
                                                 "type": [
                                                     "string",
                                                     "number"
                                                 ]
                                             },
                                             "minWidth": {
+                                                "description": "The minimum width of the column.",
                                                 "type": [
                                                     "string",
                                                     "number"
                                                 ]
                                             },
                                             "align": {
+                                                "description": "The horizontal alignment of the column content.",
                                                 "type": "string",
                                                 "enum": [
                                                     "start",
@@ -34371,29 +34678,34 @@
                                     "type": "object",
                                     "properties": {
                                         "styles": {
+                                            "description": "Column styles keyed by field id, for the columns listed in the view fields. The primary column (title, media, and description fields) ignores these styles; in the table layout it takes the width left over by the other columns, or the last column does when there is no primary column.",
                                             "type": "object",
                                             "additionalProperties": {
                                                 "type": "object",
                                                 "properties": {
                                                     "width": {
+                                                        "description": "The width of the column.",
                                                         "type": [
                                                             "string",
                                                             "number"
                                                         ]
                                                     },
                                                     "maxWidth": {
+                                                        "description": "The maximum width of the column.",
                                                         "type": [
                                                             "string",
                                                             "number"
                                                         ]
                                                     },
                                                     "minWidth": {
+                                                        "description": "The minimum width of the column.",
                                                         "type": [
                                                             "string",
                                                             "number"
                                                         ]
                                                     },
                                                     "align": {
+                                                        "description": "The horizontal alignment of the column content.",
                                                         "type": "string",
                                                         "enum": [
                                                             "start",
@@ -35011,29 +35323,34 @@
                                     "type": "object",
                                     "properties": {
                                         "styles": {
+                                            "description": "Column styles keyed by field id, for the columns listed in the view fields. The primary column (title, media, and description fields) ignores these styles; in the table layout it takes the width left over by the other columns, or the last column does when there is no primary column.",
                                             "type": "object",
                                             "additionalProperties": {
                                                 "type": "object",
                                                 "properties": {
                                                     "width": {
+                                                        "description": "The width of the column.",
                                                         "type": [
                                                             "string",
                                                             "number"
                                                         ]
                                                     },
                                                     "maxWidth": {
+                                                        "description": "The maximum width of the column.",
                                                         "type": [
                                                             "string",
                                                             "number"
                                                         ]
                                                     },
                                                     "minWidth": {
+                                                        "description": "The minimum width of the column.",
                                                         "type": [
                                                             "string",
                                                             "number"
                                                         ]
                                                     },
                                                     "align": {
+                                                        "description": "The horizontal alignment of the column content.",
                                                         "type": "string",
                                                         "enum": [
                                                             "start",
@@ -35084,29 +35401,34 @@
                                         "type": "object",
                                         "properties": {
                                             "styles": {
+                                                "description": "Column styles keyed by field id, for the columns listed in the view fields. The primary column (title, media, and description fields) ignores these styles; in the table layout it takes the width left over by the other columns, or the last column does when there is no primary column.",
                                                 "type": "object",
                                                 "additionalProperties": {
                                                     "type": "object",
                                                     "properties": {
                                                         "width": {
+                                                            "description": "The width of the column.",
                                                             "type": [
                                                                 "string",
                                                                 "number"
                                                             ]
                                                         },
                                                         "maxWidth": {
+                                                            "description": "The maximum width of the column.",
                                                             "type": [
                                                                 "string",
                                                                 "number"
                                                             ]
                                                         },
                                                         "minWidth": {
+                                                            "description": "The minimum width of the column.",
                                                             "type": [
                                                                 "string",
                                                                 "number"
                                                             ]
                                                         },
                                                         "align": {
+                                                            "description": "The horizontal alignment of the column content.",
                                                             "type": "string",
                                                             "enum": [
                                                                 "start",
@@ -35334,6 +35656,9 @@
                                                 "always",
                                                 "on-hover"
                                             ]
+                                        },
+                                        "showPlaceholderIfEmpty": {
+                                            "type": "boolean"
                                         }
                                     }
                                 },
@@ -35543,6 +35868,9 @@
                                                                     "always",
                                                                     "on-hover"
                                                                 ]
+                                                            },
+                                                            "showPlaceholderIfEmpty": {
+                                                                "type": "boolean"
                                                             }
                                                         }
                                                     },
@@ -35673,6 +36001,394 @@
             "self": [
                 {
                     "href": "%rest_url%/wp/v2/view-config"
+                }
+            ]
+        }
+    },
+    "/wp/v2/entity-actions": {
+        "namespace": "wp/v2",
+        "methods": [
+            "GET"
+        ],
+        "endpoints": [
+            {
+                "methods": [
+                    "GET"
+                ],
+                "args": {
+                    "kind": {
+                        "description": "Entity kind.",
+                        "type": "string",
+                        "minLength": 1,
+                        "required": true
+                    },
+                    "name": {
+                        "description": "Entity name.",
+                        "type": "string",
+                        "minLength": 1,
+                        "required": true
+                    }
+                }
+            }
+        ],
+        "schema": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "title": "entity-actions",
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "description": "Entity kind.",
+                    "type": "string",
+                    "readonly": true
+                },
+                "name": {
+                    "description": "Entity name.",
+                    "type": "string",
+                    "readonly": true
+                },
+                "actions": {
+                    "description": "The actions registered for the entity, in registration order.",
+                    "type": "array",
+                    "readonly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "description": "The unique identifier of the action.",
+                                "type": "string"
+                            },
+                            "origin": {
+                                "description": "Who registered the action: `core`, or the slug of a plugin or theme.",
+                                "type": "object",
+                                "properties": {
+                                    "registeredBy": {
+                                        "description": "Who registered the action.",
+                                        "type": "string"
+                                    }
+                                }
+                            },
+                            "label": {
+                                "description": "The label of the action.",
+                                "type": "string"
+                            },
+                            "isPrimary": {
+                                "description": "Whether the action is a primary action.",
+                                "type": "boolean"
+                            },
+                            "supportsBulk": {
+                                "description": "Whether the action can be performed on several items at once.",
+                                "type": "boolean"
+                            },
+                            "disabled": {
+                                "description": "Whether the action is disabled.",
+                                "type": "boolean"
+                            },
+                            "context": {
+                                "description": "The context the action is limited to, such as `list` for the lists of items. Without it, the action shows everywhere.",
+                                "type": "string",
+                                "enum": [
+                                    "list"
+                                ]
+                            },
+                            "modalHeader": {
+                                "description": "The header of the modal of the action.",
+                                "type": "string"
+                            },
+                            "hideModalHeader": {
+                                "description": "Whether to hide the header of the modal of the action.",
+                                "type": "boolean"
+                            },
+                            "modalSize": {
+                                "description": "The size of the modal of the action.",
+                                "type": "string",
+                                "enum": [
+                                    "small",
+                                    "medium",
+                                    "large",
+                                    "fill"
+                                ]
+                            },
+                            "modalFocusOnMount": {
+                                "description": "Where the focus goes when the modal of the action opens.",
+                                "type": [
+                                    "boolean",
+                                    "string"
+                                ]
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                },
+                "script_modules": {
+                    "description": "The script modules providing the JavaScript parts of the actions, each with the ids of the actions it applies to.",
+                    "type": "array",
+                    "readonly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "description": "The id of the script module.",
+                                "type": "string"
+                            },
+                            "actions": {
+                                "description": "The ids of the actions the script module applies to.",
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "_links": {
+            "self": [
+                {
+                    "href": "%rest_url%/wp/v2/entity-actions"
+                }
+            ]
+        }
+    },
+    "/wp/v2/entity-fields": {
+        "namespace": "wp/v2",
+        "methods": [
+            "GET"
+        ],
+        "endpoints": [
+            {
+                "methods": [
+                    "GET"
+                ],
+                "args": {
+                    "kind": {
+                        "description": "Entity kind.",
+                        "type": "string",
+                        "minLength": 1,
+                        "required": true
+                    },
+                    "name": {
+                        "description": "Entity name.",
+                        "type": "string",
+                        "minLength": 1,
+                        "required": true
+                    }
+                }
+            }
+        ],
+        "schema": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "title": "entity-fields",
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "description": "Entity kind.",
+                    "type": "string",
+                    "readonly": true
+                },
+                "name": {
+                    "description": "Entity name.",
+                    "type": "string",
+                    "readonly": true
+                },
+                "fields": {
+                    "description": "The fields registered for the entity, in registration order.",
+                    "type": "array",
+                    "readonly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "description": "The unique identifier of the field.",
+                                "type": "string"
+                            },
+                            "origin": {
+                                "description": "Who registered and updated the field: core, or the slug of a plugin or theme.",
+                                "type": "object",
+                                "properties": {
+                                    "registeredBy": {
+                                        "description": "Who registered the field.",
+                                        "type": "string"
+                                    },
+                                    "updatedBy": {
+                                        "description": "Who updated the field, in update order.",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            },
+                            "type": {
+                                "description": "The type of the field, one of the types DataViews provides a control for.",
+                                "type": "string",
+                                "enum": [
+                                    "array",
+                                    "boolean",
+                                    "color",
+                                    "date",
+                                    "datetime",
+                                    "email",
+                                    "integer",
+                                    "media",
+                                    "number",
+                                    "password",
+                                    "telephone",
+                                    "text",
+                                    "time",
+                                    "url"
+                                ]
+                            },
+                            "label": {
+                                "description": "The label of the field.",
+                                "type": "string"
+                            },
+                            "header": {
+                                "description": "The header of the field. Defaults to the label.",
+                                "type": "string"
+                            },
+                            "description": {
+                                "description": "The description of the field.",
+                                "type": "string"
+                            },
+                            "placeholder": {
+                                "description": "The placeholder of the field.",
+                                "type": "string"
+                            },
+                            "Edit": {
+                                "description": "The control used to edit the field: the name of a control, or a control configuration.",
+                                "type": [
+                                    "string",
+                                    "object"
+                                ]
+                            },
+                            "isValid": {
+                                "description": "The validation rules of the field.",
+                                "type": "object"
+                            },
+                            "isDisabled": {
+                                "description": "Whether the field is disabled.",
+                                "type": "boolean"
+                            },
+                            "enableSorting": {
+                                "description": "Whether the field is sortable.",
+                                "type": "boolean"
+                            },
+                            "enableGlobalSearch": {
+                                "description": "Whether the field is searchable.",
+                                "type": "boolean"
+                            },
+                            "enableHiding": {
+                                "description": "Whether the field can be hidden.",
+                                "type": "boolean"
+                            },
+                            "elements": {
+                                "description": "The options to pick from when using the field as a filter.",
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "value": {
+                                            "description": "The value of the option.",
+                                            "type": [
+                                                "string",
+                                                "integer",
+                                                "number",
+                                                "boolean",
+                                                "null"
+                                            ]
+                                        },
+                                        "label": {
+                                            "description": "The label of the option.",
+                                            "type": "string"
+                                        },
+                                        "description": {
+                                            "description": "The description of the option.",
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            },
+                            "filterBy": {
+                                "description": "The filter configuration of the field, or false when the field cannot be filtered.",
+                                "type": [
+                                    "object",
+                                    "boolean"
+                                ],
+                                "properties": {
+                                    "operators": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "is",
+                                                "isNot",
+                                                "isAny",
+                                                "isNone",
+                                                "isAll",
+                                                "lessThan",
+                                                "greaterThan",
+                                                "lessThanOrEqual",
+                                                "greaterThanOrEqual",
+                                                "before",
+                                                "after",
+                                                "beforeInc",
+                                                "afterInc",
+                                                "contains",
+                                                "notContains",
+                                                "startsWith",
+                                                "between",
+                                                "on",
+                                                "notOn",
+                                                "inThePast",
+                                                "over"
+                                            ]
+                                        }
+                                    },
+                                    "isPrimary": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            },
+                            "readOnly": {
+                                "description": "Whether the field is read only.",
+                                "type": "boolean"
+                            },
+                            "format": {
+                                "description": "The display format of the field.",
+                                "type": "object"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                },
+                "script_modules": {
+                    "description": "The script modules providing the JavaScript parts of the fields, each with the ids of the fields it applies to.",
+                    "type": "array",
+                    "readonly": true,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "description": "The id of the script module.",
+                                "type": "string"
+                            },
+                            "fields": {
+                                "description": "The ids of the fields the script module applies to.",
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "_links": {
+            "self": [
+                {
+                    "href": "%rest_url%/wp/v2/entity-fields"
                 }
             ]
         }

@@ -4,6 +4,8 @@
 //! modes, Add New Media, `media-new.php`, and an attachment's edit screen;
 //! with the media library `wp_enqueue_media()` brings to a screen.
 
+use hyscribe_image::subsizes::{Crop, wp_get_registered_image_subsizes};
+use hyscribe_model::hooks::apply_filters;
 use hyscribe_phpser::{Key, Value};
 use hyscribe_render::date::MONTHS;
 
@@ -11,6 +13,7 @@ use crate::admin_bar::{BarSite, Browser};
 use crate::assets::{cookie_path, registered_script_data};
 use crate::list_table::fill;
 use crate::page::{esc_js, json, object, text};
+use crate::editor::settings::allowed_mime_types;
 use crate::posts::PostsSite;
 
 pub(crate) mod attachment;
@@ -21,7 +24,7 @@ mod upload_new;
 
 pub use attachment::{AttachmentArgs, AttachmentSite, attachment_edit, human_readable_duration};
 pub use image::{icon_name, site_icon_url};
-pub use library::{LibraryArgs, upload};
+pub use library::{LibraryArgs, library_mode, upload};
 pub use query::{attachments_query, posts_per_page};
 pub use upload_new::{NewArgs, media_new};
 
@@ -240,6 +243,71 @@ fn media_views(site: &dyn PostsSite, post: Option<(u64, Value)>) -> String {
             ("scrolling", u8::from(scrolling).to_string()),
         ],
     )
+}
+
+/// A size's `crop` as `wp_get_registered_image_subsizes()` holds it: `true`
+/// for a centred crop, else the two positions.
+fn crop_value(crop: Crop) -> Value {
+    match crop {
+        Crop::No => Value::Bool(false),
+        Crop::At(x, y) if x == "center" && y == "center" => Value::Bool(true),
+        Crop::At(x, y) => Value::Array(vec![(Key::Int(0), text(&x)), (Key::Int(1), text(&y))]),
+    }
+}
+
+/// The script `_wp_enqueue_media_upload_pipeline_script()` adds before
+/// `media-upload-pipeline`: `wp_get_media_library_upload_settings()` and
+/// whether the screen is a block editor.
+pub(crate) fn upload_pipeline_script(site: &dyn PostsSite, block_editor: bool) -> String {
+    let sizes = wp_get_registered_image_subsizes(&|name| site.option(name).unwrap_or_default());
+    let sizes = sizes.into_iter().map(|size| {
+        let crop = crop_value(size.crop);
+        let entry = object(vec![
+            ("width", Value::Int(size.width.into())),
+            ("height", Value::Int(size.height.into())),
+            ("crop", crop),
+        ]);
+        (Key::String(size.name.into_bytes()), entry)
+    });
+    let zero = Value::Array(vec![(Key::Int(0), Value::Int(0)), (Key::Int(1), Value::Int(0))]);
+    let threshold = apply_filters("big_image_size_threshold", 2560i64, &[&zero, &String::new(), &0i64]);
+    let depth = apply_filters("image_max_bit_depth", 16i64, &[&16i64]);
+    let settings = object(vec![
+        ("maxUploadFileSize", Value::Int(max_upload(site).max(0))),
+        (
+            "allowedMimeTypes",
+            allowed_mime_types(site.can("unfiltered_html")),
+        ),
+        ("allImageSizes", Value::Array(sizes.collect())),
+        ("bigImageSizeThreshold", Value::Int(threshold.max(0))),
+        (
+            "imageStripMeta",
+            Value::Bool(apply_filters("image_strip_meta", true, &[])),
+        ),
+        ("imageMaxBitDepth", Value::Int(depth.max(0))),
+        (
+            "generateAnimatedImageSubsizes",
+            Value::Bool(apply_filters("wp_generate_animated_image_subsizes", true, &[])),
+        ),
+        ("isBlockEditor", Value::Bool(block_editor)),
+    ]);
+    format!(
+        "( ( settings ) => {{\n\twindow._wpMediaUploadPipelineSettings = settings;\n}} )( {} );",
+        json(&settings)
+    )
+}
+
+/// `scripts` with the script `wp_enqueue_media_frame_upload()` adds after
+/// `media-editor`, on a page answered with the isolation header.
+pub(crate) fn with_frame_upload(browser: &Browser, scripts: &[&'static str]) -> Vec<&'static str> {
+    let mut out = Vec::with_capacity(scripts.len() + 1);
+    for script in scripts {
+        out.push(*script);
+        if browser.isolated && *script == "media-editor" {
+            out.push("media-frame-upload");
+        }
+    }
+    out
 }
 
 /// The scripts `wp_enqueue_media()` adds, in its order.
