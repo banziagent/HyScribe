@@ -423,7 +423,10 @@ fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
     if !(parts.iter().all(named) && subdir.iter().all(|part| portable(part))) {
         return None;
     }
-    let made = make(anchor, &parts).ok()?;
+    #[cfg(unix)]
+    let made = walk(anchor, &parts).ok()?;
+    #[cfg(not(unix))]
+    let made = make_checked(anchor, &parts).ok()?;
     match (made.canonicalize(), base.canonicalize()) {
         (Ok(made), Ok(base)) if made.starts_with(&base) => Some(made),
         _ => None,
@@ -433,7 +436,7 @@ fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
 /// `anchor/parts...`, each folder of `parts` made if missing and opened
 /// from the one above it without following a link.
 #[cfg(unix)]
-fn make(anchor: &Path, parts: &[&OsStr]) -> rustix::io::Result<PathBuf> {
+fn walk(anchor: &Path, parts: &[&OsStr]) -> rustix::io::Result<PathBuf> {
     let start = rustix::fs::open(anchor, FOLDER, rustix::fs::Mode::empty());
     let walk = |start| parts.iter().try_fold((start, anchor.to_path_buf()), step);
     start.and_then(walk).map(|(_, path)| path)
@@ -474,10 +477,10 @@ fn step(
 }
 
 /// `anchor/parts...`, made if missing once the deepest folder there already
-/// is lies inside `anchor`, links followed. The folders keep the
-/// permissions Windows gives them.
-#[cfg(not(unix))]
-fn make(anchor: &Path, parts: &[&OsStr]) -> std::io::Result<PathBuf> {
+/// is lies inside `anchor`, links followed: Windows's way, where the
+/// folders keep the permissions Windows gives them. Unix tests it too.
+#[cfg(any(test, not(unix)))]
+fn make_checked(anchor: &Path, parts: &[&OsStr]) -> std::io::Result<PathBuf> {
     let folder = parts
         .iter()
         .fold(anchor.to_path_buf(), |path, part| path.join(part));

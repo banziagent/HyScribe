@@ -216,6 +216,24 @@ fn no_mode_is_set_through_a_link_put_in_later() {
     assert_eq!(mode(&outside.join("11")), 0o700);
 }
 
+/// Made by path, as on Windows, folders are made only once the deepest
+/// folder there already is lies inside the folder they start from.
+#[cfg(unix)]
+#[test]
+fn folders_made_by_path_are_checked_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("uploads");
+    let outside = dir.path().join("outside");
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::create_dir(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, base.join("2025")).unwrap();
+    let parts = |parts: [&'static str; 2]| parts.map(std::ffi::OsStr::new);
+    assert!(make_checked(&base, &parts(["2025", "01"])).is_err());
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    let made = make_checked(&base, &parts(["2026", "11"])).unwrap();
+    assert!(made == base.join("2026/11") && made.is_dir());
+}
+
 /// As `wp_mkdir_p()` and `_wp_handle_upload()` set them, whatever the
 /// umask: new folders take the mode of the folder above them, files their
 /// folder's without execute bits.
