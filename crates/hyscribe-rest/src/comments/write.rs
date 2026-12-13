@@ -138,7 +138,7 @@ fn author_email(_: &Context, email: &Value) -> crate::schema::Checked<Value> {
 
 /// `prepare_item_for_database()`, with the request's address and user
 /// agent.
-fn prepared(context: &Context, params: &Params) -> CommentSave {
+fn prepared(context: &Context, params: &Params) -> Result<CommentSave, RestError> {
     let content = match params.get("content") {
         Some(Value::String(content)) => Some(content),
         Some(Value::Array(parts)) => match lookup(parts, "raw") {
@@ -150,17 +150,22 @@ fn prepared(context: &Context, params: &Params) -> CommentSave {
     let id = |name| params.get(name).map(|id| id.to_int().unsigned_abs());
     let given = |name| params.get(name).map(Value::to_php_string);
     let filled = |name| given(name).filter(|text| !Value::String(text.clone()).is_empty());
-    // The permission check has refused an author who is not a user.
-    let author = params.get("author").map(Value::to_int);
-    let user = author.and_then(|id| u64::try_from(id).ok());
-    let user = user.and_then(|id| context.site.user(id));
+    let user = match params.get("author") {
+        Some(author) => {
+            let user = u64::try_from(author.to_int()).ok();
+            let user = user.and_then(|id| context.site.user(id));
+            let message = "Invalid comment author ID.";
+            Some(user.ok_or_else(|| invalid("rest_comment_author_invalid", message))?)
+        }
+        None => None,
+    };
     // `rest_is_ip_address()` of `$_SERVER['REMOTE_ADDR']`.
     let address = std::str::from_utf8(context.remote_addr).ok();
     let valid = address.is_some_and(|address| address.parse::<std::net::IpAddr>().is_ok());
     let header = context.user_agent.map(<[u8]>::to_vec);
     let header = header.filter(|agent| !Value::String(agent.clone()).is_empty());
     let zone = context.zone();
-    CommentSave {
+    Ok(CommentSave {
         content: content.map(|content| php_trim(content).to_vec()),
         post_id: id("post"),
         parent: id("parent"),
@@ -181,7 +186,7 @@ fn prepared(context: &Context, params: &Params) -> CommentSave {
         },
         status: given("status"),
         ..CommentSave::default()
-    }
+    })
 }
 
 /// The kinds of a note's `_wp_note_status`.
@@ -396,7 +401,7 @@ fn plan_create(context: &Context, params: &Params) -> Result<Plan, RestError> {
         .then(|| reaction_key(context, params))
         .transpose()?;
     // Its type, none or `comment`, is stored as `comment`.
-    let mut save = prepared(context, params);
+    let mut save = prepared(context, params)?;
     save.note = kind == b"note";
     if let Some(key) = reaction {
         // Pinned to the current user, whatever the request carried.
@@ -475,7 +480,7 @@ fn plan_update(context: &Context, params: &Params) -> Result<Plan, RestError> {
         }
     }
     let params = &params;
-    let mut save = prepared(context, params);
+    let mut save = prepared(context, params)?;
     save.id = comment.id;
     content_allowed(&save, false)?;
     max_lengths(&save)?;

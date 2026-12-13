@@ -1820,6 +1820,11 @@ fn comments_are_created_as_php_creates_them() {
     };
     assert_eq!(saved(dated), (true, Some(b"Bot/1".to_vec())));
     assert_eq!(saved(blank), (false, None));
+    refused(
+        r#"{"post":1,"content":"x","author":0}"#,
+        400,
+        "rest_comment_author_invalid",
+    );
     let note = r#"{"type":"note","post":1,"content":"x"}"#;
     let (plan, status, text) = create(admin, note);
     assert!(plan.is_some() && status == 201, "{text}");
