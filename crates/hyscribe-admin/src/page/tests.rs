@@ -114,6 +114,9 @@ impl PageSite for Fake {
     fn font_faces(&self, _: bool) -> Vec<u8> {
         Vec::new()
     }
+    fn installed_themes(&self) -> Vec<crate::appearance::InstalledTheme> {
+        Vec::new()
+    }
 }
 
 fn site() -> Fake {

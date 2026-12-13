@@ -6,8 +6,7 @@
 use hyscribe_kses::{esc_attr, esc_html, esc_url, parse_url};
 use hyscribe_model::hooks::{apply_filters, do_action, do_action_printing};
 use hyscribe_phpser::{
-    Key, Maybe, Value, add_query_arg, is_empty_string, maybe_unserialize, parse_str, stripslashes,
-    urlencode,
+    Key, Maybe, Value, add_query_arg, is_empty_string, maybe_unserialize, parse_str,
 };
 use hyscribe_render::head::{
     A11Y_REGIONS, PageModule, admin_script_modules, emoji_detection_script, json_hex_tag,
@@ -156,6 +155,8 @@ pub trait PageSite: BarSite + Urls {
     /// The plugin files (`akismet/akismet.php`) an installed extension
     /// stands in for.
     fn plugin_files(&self) -> Vec<String>;
+    /// The themes installed in `hyscribe/themes/`, by folder name.
+    fn installed_themes(&self) -> Vec<crate::appearance::InstalledTheme>;
 }
 
 /// `wp_is_meta_box_reordering_enabled()`: on unless the user turned it off.
@@ -167,21 +168,6 @@ pub(crate) fn meta_box_reordering(site: &dyn PageSite) -> bool {
 /// not one it does not have, which is classic.
 pub fn has_block_theme(site: &dyn PageSite) -> bool {
     site.stylesheet() == site.active_theme().slug()
-}
-
-/// The Customize link of the Appearance menu, `None` while the active theme
-/// is an embedded block theme: any other is one the site does not have.
-fn customize_link(site: &dyn PageSite, page: &Page) -> Option<String> {
-    if has_block_theme(site) {
-        return None;
-    }
-    // `$_SERVER['REQUEST_URI']` without `wp_removable_query_args()`.
-    let uri = page.canonical.strip_prefix(page.origin).unwrap_or_default();
-    let url = format!(
-        "customize.php?return={}",
-        String::from_utf8_lossy(&urlencode(&stripslashes(uri.as_bytes())))
-    );
-    Some(String::from_utf8_lossy(&esc_url(url.as_bytes())).into_owned())
 }
 
 /// A help tab: ID, title and content.
@@ -467,18 +453,19 @@ pub fn admin_page_with(
     browser: &Browser,
     extras: &Extras,
 ) -> Option<String> {
-    let customize = customize_link(site, page);
     // A missing child of an embedded theme has its parent's `theme.json`.
     let parent = site.template() == site.active_theme().slug();
-    let look = customize
-        .as_deref()
-        .map_or(Look::Block, |url| Look::Classic(url, parent));
+    let look = if has_block_theme(site) {
+        Look::Block
+    } else {
+        Look::Classic(parent)
+    };
     let menu = admin_menu(site, &page.screen, look)?;
     let urls: &dyn Urls = site;
     let scheme = scheme(&site.admin_color().unwrap_or_default());
     let mut assets = Assets::new();
     // Only a theme without a `theme.json` gets the classic layout styles.
-    if matches!(look, Look::Classic(_, false)) {
+    if matches!(look, Look::Classic(false)) {
         assets.style_needs("wp-edit-blocks", "wp-editor-classic-layout-styles");
     }
     enqueue(
@@ -507,8 +494,8 @@ pub fn admin_page_with(
     out.extend(assets.print_admin_styles(urls));
     match look {
         Look::Block => out.extend(site.font_faces(true)),
-        Look::Classic(_, true) => out.extend(site.font_faces(false)),
-        Look::Classic(_, false) => {}
+        Look::Classic(true) => out.extend(site.font_faces(false)),
+        Look::Classic(false) => {}
     }
     // `wp_page_reload_on_back_button_js()`, on the editors' screens.
     if matches!(page.screen.pagenow, "post.php" | "post-new.php") {

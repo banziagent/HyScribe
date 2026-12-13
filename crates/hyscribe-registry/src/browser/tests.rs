@@ -89,6 +89,8 @@ fn claim(bytes: &[u8], version: &str) -> String {
 /// installed once confirmed with its SHA-256, as a local file is.
 #[tokio::test]
 async fn an_upload_is_staged_then_installed() {
+    #[cfg(unix)]
+    hyscribe_testkit::clear_umask();
     let test = Test::new().await;
     let bytes = package("0.1.0", "");
     let staged = test.upload(2, &bytes, 7).unwrap();
@@ -110,6 +112,18 @@ async fn an_upload_is_staged_then_installed() {
     );
     let from = fs::read_to_string(test.home().join("packages/.staged-2.hyx.from")).unwrap();
     assert_eq!(from, format!("upload {NOW}\n"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |name: &str| {
+            let path = test.home().join(name);
+            fs::metadata(path).unwrap().permissions().mode() & 0o777
+        };
+        assert_eq!(mode("packages"), 0o700);
+        for name in test.staged() {
+            assert_eq!(mode(&format!("packages/{name}")), 0o600, "{name}");
+        }
+    }
     assert!(
         test.install(3, &staged.sha256)
             .unwrap_err()
@@ -172,7 +186,7 @@ async fn an_upload_needs_a_signature_the_site_trusts() {
     ]);
     let file = Key(7).sign(&theme, &claim(&theme, "0.1.0"));
     let refused = stage_upload(&site, &test.trusted, 1, (&theme, file.as_bytes()));
-    assert_eq!(refused.unwrap_err(), "not a plugin package");
+    assert_eq!(refused.unwrap_err(), hyscribe_ext::installed::THEME_PACKAGE);
     test.trusted.clear();
     let untrusted = test.upload(1, &bytes, 7).unwrap_err();
     assert!(untrusted.contains(&Key(7).id()), "{untrusted}");
@@ -342,7 +356,7 @@ async fn a_registry_refusal_stages_nothing() {
     let unreached = stage_registry(&remote, &site, 1, "hyscribe-test").await;
     let unreached = unreached.unwrap_err();
     assert!(
-        unreached.ends_with("v1/keys.json is not there"),
+        unreached.contains("v1/keys.json is not there: "),
         "{unreached}"
     );
     assert!(!test.home().join("packages").exists());

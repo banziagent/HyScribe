@@ -84,7 +84,7 @@ pub fn stage_upload(
         local::vouched(site.home, (trusted, site.roots), (bytes, file), site.now)?;
     let manifest = Hyx::read(bytes)?.manifest;
     if manifest.kind != Kind::Plugin {
-        return Err("not a plugin package".into());
+        return Err(installed::THEME_PACKAGE.into());
     }
     if (&claim.id, &claim.version, &claim.sdk) != (&manifest.id, &manifest.version, &manifest.sdk) {
         return Err(format!(
@@ -204,7 +204,7 @@ fn stage(
     expire(&packages, site.now);
     let path = staged(&packages, user);
     let line = format!("{} {}\n", from.word(), site.now);
-    let written = fs::create_dir_all(&packages)
+    let written = installed::private_dir(&packages)
         .and_then(|()| installed::replace(&path, bytes))
         .and_then(|()| installed::replace(&with(&path, ".minisig"), file))
         .and_then(|()| installed::replace(&with(&path, ".from"), line.as_bytes()));
