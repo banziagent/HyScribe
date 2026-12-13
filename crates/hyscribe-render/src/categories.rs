@@ -80,8 +80,27 @@ fn labels(taxonomy: &str) -> Option<Labels> {
             singular: "Format",
             no_terms: "No tags",
         },
+        "nav_menu" => other("Navigation Menus", "Navigation Menu", "No tags"),
+        "link_category" => other("Link Categories", "Link Category", "No tags"),
+        "wp_theme" => other("Themes", "Theme", "No tags"),
+        "wp_template_part_area" => other("Template Part Areas", "Template Part Area", "No tags"),
+        "wp_pattern_category" => other(
+            "Pattern Categories",
+            "Pattern Category",
+            "No pattern categories",
+        ),
         _ => return None,
     })
+}
+
+/// The labels of a taxonomy core registers without a query variable.
+fn other(name: &'static str, singular: &'static str, no_terms: &'static str) -> Labels {
+    Labels {
+        query_var: "",
+        name,
+        singular,
+        no_terms,
+    }
 }
 
 /// The taxonomies core registers: a name outside them is not a taxonomy

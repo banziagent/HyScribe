@@ -87,7 +87,9 @@ fn map(entries: Vec<(&str, Value)>) -> Vec<(Key, Value)> {
 }
 
 /// `block_core_image_get_lightbox_settings()`: the block's own `lightbox`
-/// attribute, else the global settings for the image block.
+/// attribute, else the global settings for the image block. PHP's check of a
+/// top level `lightbox` is never reached: theme.json drops a setting outside
+/// the blocks that have it (checked against PHP 7.2).
 fn settings(theme: &crate::theme::Theme, parsed: &[(Key, Value)]) -> Option<Value> {
     let own = lookup(parsed, "lightbox").filter(|value| isset(Some(value)));
     own.or_else(|| theme.global.setting(&["blocks", "core/image", "lightbox"]))

@@ -285,13 +285,26 @@ fn unregistered_taxonomy_renders_nothing() {
     }
 }
 
-/// A taxonomy core registers but this block has no labels for lists no terms.
+/// Every taxonomy core registers is listed as PHP 7.2 lists it: its own
+/// "none" item, and a dropdown named by no query variable.
 #[test]
-fn registered_taxonomies_without_labels_list_nothing() {
-    for taxonomy in ["nav_menu", "link_category", "wp_theme"] {
+fn registered_taxonomies_list_their_none_item() {
+    for (taxonomy, none, select) in [
+        ("nav_menu", "No tags", "Select Navigation Menu"),
+        ("link_category", "No tags", "Select Link Category"),
+        ("wp_theme", "No tags", "Select Theme"),
+        ("wp_template_part_area", "No tags", "Select Template Part Area"),
+        ("wp_pattern_category", "No pattern categories", "Select Pattern Category"),
+    ] {
         let html = render(&NoData, &format!(r#"{{"taxonomy":"{taxonomy}"}}"#));
-        assert!(html.starts_with("<ul ") && html.ends_with("></ul>"), "{html}");
-        assert!(!html.contains("<li"), "{html}");
+        let item = format!("<li class=\"cat-item-none\">{none}</li></ul>");
+        assert!(html.ends_with(&item), "{html}");
+        let html = render(
+            &NoData,
+            &format!(r#"{{"taxonomy":"{taxonomy}","displayAsDropdown":true}}"#),
+        );
+        assert!(html.contains(" name='' id="), "{html}");
+        assert!(html.contains(&format!(">{select}</option>")), "{html}");
     }
 }
 

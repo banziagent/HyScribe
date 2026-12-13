@@ -104,5 +104,8 @@ fn a_shadow_or_gradient_that_filters_to_nothing_adds_no_style() {
         let html = String::from_utf8(html).unwrap();
         assert!(html.contains("wp-block-search"), "{html}");
         assert!(!html.contains("a=b") && !html.contains("shadow"), "{html}");
+        // As PHP 7.2 prints it: the gradient still marks the button.
+        let marked = html.contains("wp-block-search__button has-background wp-element-button");
+        assert_eq!(marked, attrs.contains("gradient"), "{html}");
     }
 }
