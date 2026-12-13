@@ -151,10 +151,13 @@ fn no_folder_is_made_outside_the_uploads() {
     assert!(folder(&base, "//2026/./11/").is_some_and(|f| f.ends_with("2026/11")));
 }
 
+/// What a test does to the uploads before `folder()` makes a folder.
+#[cfg(unix)]
+type Hook = Box<dyn Fn(&Path)>;
+
 #[cfg(unix)]
 thread_local! {
-    static BEFORE_MAKING: std::cell::RefCell<Option<Box<dyn Fn(&Path)>>> =
-        const { std::cell::RefCell::new(None) };
+    static BEFORE_MAKING: std::cell::RefCell<Option<Hook>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Runs the hook a test set, if any, before `folder()` makes the folder at `path`.
