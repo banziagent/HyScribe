@@ -688,6 +688,6 @@ fn appearance_leaves_out_the_screens_answered_501() {
         let sub = menu.submenu.get("themes.php");
         sub.iter().map(|s| s.title.clone()).collect::<Vec<_>>()
     };
-    assert_eq!(titles(Look::Block), ["Themes ", "Editor"]);
-    assert_eq!(titles(Look::Classic(false)), ["Themes "]);
+    assert_eq!(titles(Look::Block), ["Themes ", "Editor", "Fonts"]);
+    assert_eq!(titles(Look::Classic(false)), ["Themes ", "Fonts"]);
 }

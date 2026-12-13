@@ -532,14 +532,18 @@ impl Registry {
         ));
         self.submenu
             .add("themes.php", sub("Themes ", appearance, "themes.php"));
-        // Fonts, the Customizer and a classic theme's site editor answer 501,
-        // so hs-admin leaves out their links.
+        // The Customizer, a classic theme's site editor and Add Theme answer
+        // 501, so hs-admin leaves out their links.
         if let Look::Block = look {
             self.submenu.add(
                 "themes.php",
                 sub("Editor", "edit_theme_options", "site-editor.php"),
             );
         }
+        self.submenu.add(
+            "themes.php",
+            sub("Fonts", "edit_theme_options", "font-library.php"),
+        );
     }
 
     fn plugins(&mut self) {

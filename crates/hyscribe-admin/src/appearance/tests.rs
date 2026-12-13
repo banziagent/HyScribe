@@ -72,7 +72,7 @@ fn themes_are_php_s() {
         failures.extend(check(role, ours, php.as_ref()));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(rows.len(), 27);
+    assert_eq!(rows.len(), 28);
 }
 
 /// An active installed theme whose grants wait for approval is shown as
@@ -115,7 +115,7 @@ fn the_dashboard_of_a_missing_theme_is_php_s() {
         failures.extend(check(role, ours, php.as_ref()));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_eq!(rows.len(), 15);
+    assert_eq!(rows.len(), 17);
 }
 
 /// The Tools screen's frame with a missing child or parent of the bundled
