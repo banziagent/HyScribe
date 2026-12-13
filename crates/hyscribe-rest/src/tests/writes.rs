@@ -1813,6 +1813,22 @@ fn comments_are_created_as_php_creates_them() {
     let note = r#"{"type":"note","post":1,"content":"x"}"#;
     let (plan, status, text) = create(admin, note);
     assert!(plan.is_some() && status == 201, "{text}");
+    let moderator = Changed {
+        oracle: oracle("editor", &["manage_options"]),
+        ..noted()
+    };
+    let asked = Asked::new(
+        "editor",
+        "POST",
+        "/wp/v2/comments",
+        r#"{"post":1,"content":"x","author_name":"E","author_email":"e@b.test"}"#,
+    );
+    let (plan, served) = on(&moderator, &asked, Outcome::Written(5100));
+    assert!(
+        plan.is_some() && served.status == 201,
+        "{}",
+        text_of(&served)
+    );
     let (plan, status, text) = create(
         "editor",
         r#"{"post":1,"content":"x","author_name":"E","author_email":"e@b.test"}"#,
@@ -1826,8 +1842,11 @@ fn comments_are_created_as_php_creates_them() {
 fn notes_are_moved_and_reassigned_as_php_does() {
     let site = noted();
     let put = |target: &str, body: &str| comes_to(&site, "administrator", "PUT", target, body);
-    let (plan, status, text) = put("/wp/v2/comments/5002", r#"{"post":2}"#);
+    let (plan, status, text) = put("/wp/v2/comments/5002", r#"{"post":1}"#);
     assert!(plan.is_some() && status == 200, "{status} {text}");
+    let (plan, status, text) = put("/wp/v2/comments/5001", r#"{"post":1}"#);
+    assert!(plan.is_none() && status == 400, "{status} {text}");
+    assert!(text.contains("rest_comment_has_children"), "{text}");
     let (plan, status, text) = put("/wp/v2/comments/5002", r#"{"author":99999}"#);
     assert!(plan.is_none() && status == 403, "{status} {text}");
     assert!(text.contains("rest_comment_invalid_author"), "{text}");

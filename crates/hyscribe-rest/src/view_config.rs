@@ -142,6 +142,10 @@ fn locked_filter(field: &str, operator: &str, value: &str) -> Value {
 
 /// A `view_list` entry of `title`, `slug` and an optional `view`.
 fn view(title: impl Into<Vec<u8>>, slug: impl Into<Vec<u8>>, view: Option<Value>) -> Value {
+    entry(title.into(), slug.into(), view)
+}
+
+fn entry(title: Vec<u8>, slug: Vec<u8>, view: Option<Value>) -> Value {
     let mut entry = vec![pair("title", text(title)), pair("slug", text(slug))];
     entry.extend(view.map(|view| pair("view", view)));
     Value::Array(entry)
