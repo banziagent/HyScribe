@@ -392,3 +392,12 @@ fn nested_navigation_blocks_lose_their_overlays() {
     assert_eq!(flags(&blocks[1]), want);
     assert_eq!(flags(&blocks[0]), (None, None));
 }
+
+/// Every image of an overlay is given a low fetch priority.
+#[test]
+fn the_overlay_images_are_fetched_last() {
+    assert_eq!(
+        super::low_priority_images(b"<p><img src=\"a.png\"><img src=\"b.png\"></p>"),
+        b"<p><img fetchpriority=\"low\" src=\"a.png\"><img fetchpriority=\"low\" src=\"b.png\"></p>"
+    );
+}

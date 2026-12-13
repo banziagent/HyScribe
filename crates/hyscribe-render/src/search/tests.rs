@@ -85,3 +85,24 @@ fn the_aria_label_follows_the_theme() {
     );
     assert_eq!(golden.lines().count(), 16);
 }
+
+/// A shadow or gradient that the style engine's CSS filter leaves nothing of
+/// adds no style.
+#[test]
+fn a_shadow_or_gradient_that_filters_to_nothing_adds_no_style() {
+    let theme = twentytwentyfive();
+    let site = DefaultInstall {
+        home: b"http://127.0.0.1:8081".to_vec(),
+    };
+    let request = Request::default();
+    for attrs in [
+        r#"{"style":{"shadow":"a=b"}}"#,
+        r#"{"style":{"background":{"gradient":"a=b"}}}"#,
+    ] {
+        let markup = format!("<!-- wp:search {attrs} /-->");
+        let html = Renderer::new(&theme, &site, &request).render(markup.as_bytes());
+        let html = String::from_utf8(html).unwrap();
+        assert!(html.contains("wp-block-search"), "{html}");
+        assert!(!html.contains("a=b") && !html.contains("shadow"), "{html}");
+    }
+}

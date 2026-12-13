@@ -603,12 +603,10 @@ impl Assets {
             let mut on_page: HashSet<String> = dependencies
                 .expand(&dependencies.queue)
                 .into_iter()
+                .map(|(handle, _)| handle)
                 .collect();
             on_page.extend(dependencies.done.iter().cloned());
-            for handle in dependencies.expand(&roots) {
-                let Some(item) = dependencies.item(&handle) else {
-                    continue;
-                };
+            for (handle, item) in dependencies.expand(&roots) {
                 // An alias prints nothing, nor does a handle the page has or a
                 // conditional one.
                 let Some(src) = &item.src else {
@@ -684,23 +682,18 @@ impl Assets {
 impl Dependencies {
     /// `handles` and what they need, roots first, each once; a handle that
     /// is not registered is dropped with what it needs.
-    fn expand(&self, handles: &[String]) -> Vec<String> {
+    fn expand(&self, handles: &[String]) -> Vec<(String, Arc<Item>)> {
         let mut next: std::collections::VecDeque<String> = handles.iter().cloned().collect();
-        let mut found: Vec<String> = Vec::new();
+        let mut found: Vec<(String, Arc<Item>)> = Vec::new();
         while let Some(handle) = next.pop_front() {
-            if found.contains(&handle) {
+            if found.iter().any(|(seen, _)| *seen == handle) {
                 continue;
             }
             let Some(item) = self.item(&handle) else {
                 continue;
             };
-            next.extend(
-                item.deps
-                    .iter()
-                    .filter(|dep| !dep.is_empty() && !found.contains(dep))
-                    .cloned(),
-            );
-            found.push(handle);
+            next.extend(item.deps.iter().cloned());
+            found.push((handle, item));
         }
         found
     }

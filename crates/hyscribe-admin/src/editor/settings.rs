@@ -179,13 +179,14 @@ fn styles(site: &dyn PostsSite) -> Value {
     // names, those of the theme's files.
     let theme = site.active_theme();
     let site_url = crate::assets::Urls::site_url(site);
-    for file in theme.editor_style_files() {
-        let Some(css) = theme.file_bytes(&file) else {
-            continue;
-        };
+    let files = theme.editor_style_files();
+    for (file, css) in files
+        .iter()
+        .filter_map(|file| theme.file_bytes(file).map(|css| (file, css)))
+    {
         styles.push(object(vec![
             ("css", Value::String(css.to_vec())),
-            ("baseURL", text(&theme.file_uri(&site_url, &file))),
+            ("baseURL", text(&theme.file_uri(&site_url, file))),
             ("__unstableType", text("theme")),
             ("isGlobalStyles", Value::Bool(false)),
         ]));
