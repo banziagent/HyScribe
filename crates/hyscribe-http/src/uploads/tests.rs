@@ -151,6 +151,68 @@ fn no_folder_is_made_outside_the_uploads() {
     assert!(folder(&base, "//2026/./11/").is_some_and(|f| f.ends_with("2026/11")));
 }
 
+#[cfg(unix)]
+thread_local! {
+    static BEFORE_MAKING: std::cell::RefCell<Option<Box<dyn Fn(&Path)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs the hook a test set, if any, before `folder()` makes the folder at `path`.
+#[cfg(unix)]
+pub(super) fn before_making(path: &Path) {
+    BEFORE_MAKING.with_borrow(|hook| {
+        if let Some(hook) = hook {
+            hook(path);
+        }
+    });
+}
+
+/// `folder(base, "/2026/11")` with `base/2026` there, after `base/2026` is
+/// moved to `base/moved` and a link to `outside` put in its place just
+/// before `base/2026/11` is made.
+#[cfg(unix)]
+fn swapped_to(base: &Path, outside: &Path) -> Option<PathBuf> {
+    std::fs::create_dir_all(base.join("2026")).unwrap();
+    let (base_, outside_) = (base.to_path_buf(), outside.to_path_buf());
+    let swap = move |path: &Path| {
+        if path == base_.join("2026/11") {
+            std::fs::rename(base_.join("2026"), base_.join("moved")).unwrap();
+            std::os::unix::fs::symlink(&outside_, base_.join("2026")).unwrap();
+        }
+    };
+    BEFORE_MAKING.set(Some(Box::new(swap)));
+    let made = folder(base, "/2026/11");
+    BEFORE_MAKING.set(None);
+    made
+}
+
+/// A link put in place of a folder after the checks is not followed: no
+/// folder is made through it.
+#[cfg(unix)]
+#[test]
+fn no_folder_is_made_through_a_link_put_in_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = dir.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    assert!(swapped_to(&dir.path().join("uploads"), &outside).is_none());
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+}
+
+/// Nor is a folder outside the uploads, found through a link put in
+/// after the checks, set to a new mode.
+#[cfg(unix)]
+#[test]
+fn no_mode_is_set_through_a_link_put_in_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    let outside = dir.path().join("outside");
+    std::fs::create_dir_all(outside.join("11")).unwrap();
+    std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(outside.join("11"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(swapped_to(&dir.path().join("uploads"), &outside).is_none());
+    assert_eq!(mode(&outside.join("11")), 0o700);
+}
+
 /// As `wp_mkdir_p()` and `_wp_handle_upload()` set them, whatever the
 /// umask: new folders take the mode of the folder above them, files their
 /// folder's without execute bits.
@@ -180,38 +242,26 @@ fn folders_and_files_take_their_parent_s_mode() {
     assert_eq!((mode(&base), mode(&base.join("2026/12"))), (0o700, 0o2750));
 }
 
-/// New folders are made with the mode of the folder above them, so they
-/// are never wider than it before they are set to it, even with no umask;
-/// nothing is made when that mode cannot be read, and what cannot be made
-/// or set fails.
+/// New folders take every mode bit of the folder above them, also those
+/// `mkdir` leaves out; nothing is made when there is no folder above to
+/// start from, and a file in place of a folder fails.
 #[cfg(unix)]
 #[test]
-fn folders_are_made_no_wider_than_their_parent() {
+fn folders_take_every_bit_of_their_parent_s_mode() {
     hyscribe_testkit::clear_umask();
     let dir = tempfile::tempdir().unwrap();
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
     let parent = dir.path().join("uploads");
     std::fs::create_dir(&parent).unwrap();
-    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o750)).unwrap();
-    let year = parent.join("2026");
-    let month = year.join("11");
-    // Made, not yet set: the mode is the one they were made with.
-    assert_eq!(make(&month, &[&month, &year]).unwrap(), Some(0o750));
-    assert_eq!((mode(&year), mode(&month)), (0o750, 0o750));
-    assert_eq!(make(&month, &[]).unwrap(), None);
-    assert_eq!(mode_of(&year), Some(0o750));
-    let missing = dir.path().join("missing");
-    assert_eq!(mode_of(&missing), None);
-    // A folder above whose mode cannot be read: nothing is made.
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o4750)).unwrap();
+    let made = folder(&parent, "/2026/11").unwrap();
+    assert_eq!((mode(&parent.join("2026")), mode(&made)), (0o4750, 0o4750));
     let relative = Path::new("hyscribe-uploads-test-relative");
-    assert!(make(relative, &[relative, Path::new("")]).is_err());
     assert!(folder(relative, "/2026/11").is_none());
     assert!(!relative.exists());
     std::fs::write(parent.join("file"), "").unwrap();
-    let blocked = parent.join("file/d");
-    assert!(make(&blocked, &[&blocked, &parent.join("file")]).is_err());
-    assert!(set_modes(&[missing.as_path()], Some(0o700)).is_err());
-    assert!(set_modes(&[missing.as_path()], None).is_ok());
+    assert!(folder(&parent, "/file").is_none());
+    assert!(folder(&parent, "/file/d").is_none());
 }
 
 /// A site over the fixture with `options` changed.

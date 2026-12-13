@@ -4,7 +4,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 
 ## 2026-12-12: Folders and lock files stay in place
 
-- Upload folders are made only inside `uploads/`: a parent reference or a link that leads out is refused before any folder is made
+- Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
 - The object cache's writer lock and the plugin install lock are opened without following links, and are never replaced
 
 ## 2026-12-11: Explicit file modes
