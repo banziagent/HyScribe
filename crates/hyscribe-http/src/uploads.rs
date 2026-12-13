@@ -436,8 +436,9 @@ fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
         return None;
     }
     let mode = make(&folder, &made).ok()?;
-    let folder = folder.canonicalize().ok().filter(|folder| inside(folder))?;
-    set_modes(&made, mode).ok().map(|()| folder)
+    let set = set_modes(&made, mode).ok();
+    set.and_then(|()| folder.canonicalize().ok())
+        .filter(|folder| inside(folder))
 }
 
 /// The mode of the folder at `path` (`0` on Windows, which has none), none
