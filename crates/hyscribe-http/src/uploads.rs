@@ -436,12 +436,8 @@ fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
         return None;
     }
     let mode = make(&folder, &made).ok()?;
-    match (base.canonicalize(), folder.canonicalize()) {
-        (Ok(base), Ok(folder)) if folder.starts_with(&base) => {
-            set_modes(&made, mode).ok().map(|()| folder)
-        }
-        _ => None,
-    }
+    let folder = folder.canonicalize().ok().filter(|folder| inside(folder))?;
+    set_modes(&made, mode).ok().map(|()| folder)
 }
 
 /// The mode of the folder at `path` (`0` on Windows, which has none), none
