@@ -6,8 +6,8 @@ use hyscribe_phpser::remove_query_arg;
 use hyscribe_render::date::format_unix;
 
 use super::*;
-use crate::admin_bar::Browser;
 use crate::page::REMOVABLE;
+use crate::admin_bar::Browser;
 use crate::tests::{BROWSER, Role, SITE, first_difference, request};
 
 /// The query `reference/settings/golden.sh` asks the `s1referer` page

@@ -517,20 +517,12 @@ impl Theme {
                 .map(Value::to_php_string)
                 .unwrap_or_default()
         };
-        let types = self
-            .registered
-            .get_path(&["rest", "default_template_types"]);
+        let types = self.registered.get_path(&["rest", "default_template_types"]);
         types
             .and_then(Value::as_array)
             .unwrap_or_default()
             .iter()
-            .map(|(_, entry)| {
-                (
-                    text(entry, "slug"),
-                    text(entry, "title"),
-                    text(entry, "description"),
-                )
-            })
+            .map(|(_, entry)| (text(entry, "slug"), text(entry, "title"), text(entry, "description")))
             .collect()
     }
 

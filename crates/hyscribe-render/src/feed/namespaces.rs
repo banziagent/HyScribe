@@ -54,9 +54,7 @@ fn valid_prefix(prefix: &[u8]) -> bool {
         )
     };
     let mut chars = prefix.chars();
-    chars
-        .next()
-        .is_some_and(|first| letter(first) || first == '_')
+    chars.next().is_some_and(|first| letter(first) || first == '_')
         && chars.all(|c| {
             letter(c)
                 || matches!(c, '.' | '_' | '-' | '\u{b7}')
@@ -102,10 +100,7 @@ fn get(hooks: &dyn Hooks, kind: &str) -> Vec<(Vec<u8>, Vec<u8>)> {
         .collect();
     for (prefix, uri) in defaults {
         let uri = Value::String(uri.as_bytes().to_vec());
-        match merged
-            .iter_mut()
-            .find(|(known, _)| known == prefix.as_bytes())
-        {
+        match merged.iter_mut().find(|(known, _)| known == prefix.as_bytes()) {
             Some(entry) => entry.1 = uri,
             None => merged.push((prefix.as_bytes().to_vec(), uri)),
         }

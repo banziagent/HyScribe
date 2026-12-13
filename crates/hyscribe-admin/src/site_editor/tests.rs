@@ -172,8 +172,7 @@ fn the_pages_are_php_s() {
         );
         // The values the page prints, each masked as `parts.php` masks it.
         let mut custom = Settings::default();
-        for (key, value) in custom_settings(crate::tests::SITE, b"10".to_vec(), site.active_theme())
-        {
+        for (key, value) in custom_settings(crate::tests::SITE, b"10".to_vec(), site.active_theme()) {
             custom.set(key, value);
         }
         let settings = get_block_editor_settings(&site, custom, Editor::Site(post.as_ref()));

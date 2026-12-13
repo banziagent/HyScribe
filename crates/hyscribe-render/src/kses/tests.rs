@@ -359,19 +359,10 @@ fn the_filter_picks_the_parser() {
     assert_eq!(run(20, Value::Bool(false), true), sanitized);
     assert_eq!(run(5, Value::Bool(true), true), legacy);
     // `if ( ! apply_filters( ... ) )`: PHP's truthiness, whatever the type.
-    for truthy in [
-        Value::Int(1),
-        Value::String(b"no".to_vec()),
-        Value::Float(hyscribe_phpser::Float::from_f64(0.5)),
-    ] {
+    for truthy in [Value::Int(1), Value::String(b"no".to_vec()), Value::Float(hyscribe_phpser::Float::from_f64(0.5))] {
         assert_eq!(run(20, truthy.clone(), false), legacy, "{truthy:?}");
     }
-    for falsy in [
-        Value::Int(0),
-        Value::String(b"0".to_vec()),
-        Value::Null,
-        Value::Array(Vec::new()),
-    ] {
+    for falsy in [Value::Int(0), Value::String(b"0".to_vec()), Value::Null, Value::Array(Vec::new())] {
         assert_eq!(run(20, falsy.clone(), false), sanitized, "{falsy:?}");
     }
 }

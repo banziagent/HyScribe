@@ -307,10 +307,7 @@ fn a_submenu_shadow_styles_its_menu_item() {
         String::from_utf8(html).unwrap()
     };
     let shadowed = render(r#","style":{"shadow":"1px 2px 3px red"}"#);
-    assert!(
-        shadowed.contains("box-shadow:1px 2px 3px red"),
-        "{shadowed}"
-    );
+    assert!(shadowed.contains("box-shadow:1px 2px 3px red"), "{shadowed}");
     assert!(!render("").contains("box-shadow"));
     assert!(!render(r#","style":{"shadow":""}"#).contains("box-shadow"));
 }
@@ -334,9 +331,7 @@ fn a_custom_overlay_is_a_template_part() {
         String::from_utf8(html).unwrap()
     };
     let custom = render("\"navigation-overlay\"");
-    assert!(custom.contains(
-        "wp-block-navigation__responsive-container hidden-by-default disable-default-overlay"
-    ));
+    assert!(custom.contains("wp-block-navigation__responsive-container hidden-by-default disable-default-overlay"));
     assert!(custom.contains("data-wp-context='{\"hasCustomOverlay\":true}'"));
     assert!(custom.contains("<div class=\"wp-block-navigation__overlay-container\">"));
     assert!(custom.contains("data-wp-on--click=\"actions.closeMenuOnClick\""));

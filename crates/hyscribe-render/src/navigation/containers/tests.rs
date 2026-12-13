@@ -75,12 +75,12 @@ fn layouts_give_their_custom_properties() {
 /// `array_replace()` keeps the order of the first array and appends new keys.
 #[test]
 fn a_viewport_layout_replaces_the_base_layout() {
-    let merged = array_replace(&layout(r#"{"a":1,"b":2}"#), &layout(r#"{"b":3,"c":4}"#));
-    assert_eq!(merged, layout(r#"{"a":1,"b":3,"c":4}"#));
-    assert_eq!(
-        array_replace(&Value::Null, &Value::Null),
-        Value::Array(Vec::new())
+    let merged = array_replace(
+        &layout(r#"{"a":1,"b":2}"#),
+        &layout(r#"{"b":3,"c":4}"#),
     );
+    assert_eq!(merged, layout(r#"{"a":1,"b":3,"c":4}"#));
+    assert_eq!(array_replace(&Value::Null, &Value::Null), Value::Array(Vec::new()));
 }
 
 #[test]
@@ -94,20 +94,13 @@ fn only_arrays_are_taken_as_attributes() {
 /// `\bwp-states-[a-f0-9]{8}\b` in a class attribute.
 #[test]
 fn the_state_class_is_found_as_the_pattern_finds_it() {
-    let found =
-        |classes: &str| find_state_class(classes.as_bytes()).map(|c| String::from_utf8(c).unwrap());
-    assert_eq!(
-        found("wp-states-0123abcd"),
-        Some("wp-states-0123abcd".into())
-    );
+    let found = |classes: &str| find_state_class(classes.as_bytes()).map(|c| String::from_utf8(c).unwrap());
+    assert_eq!(found("wp-states-0123abcd"), Some("wp-states-0123abcd".into()));
     assert_eq!(
         found("a wp-block-navigation wp-states-0123abcd b"),
         Some("wp-states-0123abcd".into())
     );
-    assert_eq!(
-        found("x wp-states-0123abcd"),
-        Some("wp-states-0123abcd".into())
-    );
+    assert_eq!(found("x wp-states-0123abcd"), Some("wp-states-0123abcd".into()));
     assert_eq!(found("wp-states-0123abc"), None);
     assert_eq!(found("wp-states-0123abcde"), None);
     assert_eq!(found("wp-states-0123ABCD"), None);
@@ -115,10 +108,7 @@ fn the_state_class_is_found_as_the_pattern_finds_it() {
     assert_eq!(found("xwp-states-0123abcd"), None);
     assert_eq!(found("_wp-states-0123abcd"), None);
     // A hyphen is a boundary.
-    assert_eq!(
-        found("a-wp-states-0123abcd-b"),
-        Some("wp-states-0123abcd".into())
-    );
+    assert_eq!(found("a-wp-states-0123abcd-b"), Some("wp-states-0123abcd".into()));
     // A later one is found when an earlier does not match.
     assert_eq!(
         found("wp-states-0123abcde wp-states-89abcdef"),
@@ -239,8 +229,5 @@ fn other_output_is_left_alone() {
 #[test]
 fn a_list_with_the_state_class_is_not_given_another() {
     let held = "<nav class=\"wp-block-navigation wp-states-0123abcd\"><ul class=\"wp-block-navigation__container wp-states-0123abcd\"></ul></nav>";
-    assert_eq!(
-        filtered("navigation", "{}", held),
-        (held.to_owned(), String::new())
-    );
+    assert_eq!(filtered("navigation", "{}", held), (held.to_owned(), String::new()));
 }

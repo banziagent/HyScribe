@@ -73,7 +73,10 @@ pub fn sends_header(screen: Screen, request: &Request<'_>) -> bool {
         return false;
     }
     let get = parse_str(request.query.as_bytes());
-    let media = matches!(screen, Screen::MediaNew | Screen::Library { grid: true });
+    let media = matches!(
+        screen,
+        Screen::MediaNew | Screen::Library { grid: true }
+    );
     match screen {
         Screen::MediaNew | Screen::Library { grid: true } | Screen::Editor => {}
         Screen::Library { grid: false } => return false,

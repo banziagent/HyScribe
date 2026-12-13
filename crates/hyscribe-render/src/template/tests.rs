@@ -657,10 +657,7 @@ fn fit_text_marks_the_first_tag() {
     let empty = render(&theme, "<!-- wp:heading {\"fitText\":true} /-->");
     assert!(empty.is_empty());
     // Output with no tag has nothing to mark.
-    let bare = render(
-        &theme,
-        "<!-- wp:heading {\"fitText\":true} -->Hi<!-- /wp:heading -->",
-    );
+    let bare = render(&theme, "<!-- wp:heading {\"fitText\":true} -->Hi<!-- /wp:heading -->");
     assert!(!bare.contains("has-fit-text"), "{bare}");
     let off = render(
         &theme,

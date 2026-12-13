@@ -981,9 +981,13 @@ fn post_navigation_link(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
         ("class", Value::String(classes)),
         ("style", Value::String(extra_style)),
     ];
-    let wrapper =
-        get_block_wrapper_attributes(block.name, block.parsed, &extra, &context.theme.global);
-    [format!("<div {wrapper}>").as_bytes(), &content, b"</div>"].concat()
+    let wrapper = get_block_wrapper_attributes(block.name, block.parsed, &extra, &context.theme.global);
+    [
+        format!("<div {wrapper}>").as_bytes(),
+        &content,
+        b"</div>",
+    ]
+    .concat()
 }
 
 /// `get_adjacent_post_link()`: `format` with `%link` as the linked `link`,

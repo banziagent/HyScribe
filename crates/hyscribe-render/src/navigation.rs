@@ -23,8 +23,8 @@ use crate::core_blocks::{merged, prepared};
 use crate::formatting::find;
 use crate::kses::wp_kses_post;
 use crate::pages::add_child;
-use crate::site::{Archive, Request, Site};
 use crate::style::get_styles;
+use crate::site::{Archive, Request, Site};
 use crate::supports::forced_colors;
 use crate::supports::get_block_wrapper_attributes;
 use crate::template::Renderer;
@@ -486,17 +486,13 @@ impl Renderer<'_> {
         }
         let theme = self.context.theme;
         let (owner, slug) = match id.windows(2).position(|pair| pair == b"//") {
-            Some(at) => (
-                id.get(..at).unwrap_or_default(),
-                id.get(at + 2..).unwrap_or_default(),
-            ),
+            Some(at) => (id.get(..at).unwrap_or_default(), id.get(at + 2..).unwrap_or_default()),
             None => (theme.slug().as_bytes(), id.as_slice()),
         };
         if owner != theme.slug().as_bytes() {
             return Vec::new();
         }
-        let Some((content, _)) =
-            crate::site_templates::template_part(theme, self.context.site, slug)
+        let Some((content, _)) = crate::site_templates::template_part(theme, self.context.site, slug)
         else {
             return Vec::new();
         };

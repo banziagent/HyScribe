@@ -62,8 +62,7 @@ fn the_aria_label_follows_the_theme() {
     let mut failures = Vec::new();
     for line in golden.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
-        let (slug, counter, markup, php) =
-            (fields[0], fields[1], unhex(fields[2]), unhex(fields[3]));
+        let (slug, counter, markup, php) = (fields[0], fields[1], unhex(fields[2]), unhex(fields[3]));
         let theme = crate::theme::load(slug, None);
         let request = Request::default();
         let mut renderer = Renderer::new(&theme, &site, &request);

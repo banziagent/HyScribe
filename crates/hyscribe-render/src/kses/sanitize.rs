@@ -29,8 +29,8 @@ use hyscribe_kses::{ALLOWED_PROTOCOLS, safecss_filter_attr, wp_kses_bad_protocol
 use hyscribe_phpser::{Key, Value, json_decode_substituting, php_trim};
 
 use super::{
-    AllowedHtml, MAX_DEPTH, MAX_NESTING, Rules, URI_ATTRIBUTES, binds_restricted_value,
-    check_attr_val, filter_block_kses_array,
+    AllowedHtml, MAX_DEPTH, MAX_NESTING, Rules, URI_ATTRIBUTES, binds_restricted_value, check_attr_val,
+    filter_block_kses_array,
 };
 use crate::blocks::{Delimiter, Kind, next_delimiter, serialize_block_attributes};
 

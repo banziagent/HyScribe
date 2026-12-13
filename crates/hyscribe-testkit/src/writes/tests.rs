@@ -698,10 +698,7 @@ fn the_replies_a_note_was_trashed_with_are_masked() {
     ] {
         assert_eq!(masked(text), text);
     }
-    assert_eq!(
-        serialized_int(b"i:12;rest"),
-        Some((&b"12"[..], &b"rest"[..]))
-    );
+    assert_eq!(serialized_int(b"i:12;rest"), Some((&b"12"[..], &b"rest"[..])));
     assert_eq!(serialized_int(b"i:;"), None);
     assert_eq!(serialized_int(b"i:12"), None);
 }

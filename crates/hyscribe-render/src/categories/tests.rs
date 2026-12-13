@@ -293,16 +293,8 @@ fn registered_taxonomies_list_their_none_item() {
         ("nav_menu", "No tags", "Select Navigation Menu"),
         ("link_category", "No tags", "Select Link Category"),
         ("wp_theme", "No tags", "Select Theme"),
-        (
-            "wp_template_part_area",
-            "No tags",
-            "Select Template Part Area",
-        ),
-        (
-            "wp_pattern_category",
-            "No pattern categories",
-            "Select Pattern Category",
-        ),
+        ("wp_template_part_area", "No tags", "Select Template Part Area"),
+        ("wp_pattern_category", "No pattern categories", "Select Pattern Category"),
     ] {
         let html = render(&NoData, &format!(r#"{{"taxonomy":"{taxonomy}"}}"#));
         let item = format!("<li class=\"cat-item-none\">{none}</li></ul>");

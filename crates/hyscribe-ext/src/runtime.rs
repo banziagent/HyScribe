@@ -337,12 +337,7 @@ impl Runtime {
         });
         let find = || installed::theme(&self.themes, stylesheet, template);
         let key = format!("{stylesheet}:{template}");
-        self.active(
-            cache,
-            (&key, stylesheet),
-            (now, site),
-            (&find, Some(UNAPPROVED)),
-        )
+        self.active(cache, (&key, stylesheet), (now, site), (&find, Some(UNAPPROVED)))
     }
 
     /// The extensions active in a request, the plugin files `files` names

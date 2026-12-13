@@ -231,10 +231,13 @@ pub(crate) async fn pretty(
                 path = links.trailing(&path);
             }
             // `robots.txt` and sitemaps end without one.
-            if ["robots", "sitemap"].iter().any(|name| {
-                vars.get(*name)
-                    .is_some_and(|v| !hyscribe_phpser::is_empty_string(v.as_bytes()))
-            }) {
+            if ["robots", "sitemap"]
+                .iter()
+                .any(|name| {
+                    vars.get(*name)
+                        .is_some_and(|v| !hyscribe_phpser::is_empty_string(v.as_bytes()))
+                })
+            {
                 path = path.trim_end_matches(['/', '\\']).to_string();
             }
             let mut path = permalinks::collapse_slashes(&path);

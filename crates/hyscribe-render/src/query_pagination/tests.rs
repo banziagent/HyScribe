@@ -249,7 +249,6 @@ fn enhanced_pagination_marks_no_link_on_the_last_page() {
         ..site.request("")
     };
     let markup = r#"<!-- wp:query {"queryId":0,"enhancedPagination":true,"query":{"inherit":true}} --><div><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-pagination --><!-- wp:query-pagination-next /--><!-- /wp:query-pagination --></div><!-- /wp:query -->"#;
-    let page =
-        String::from_utf8(render_content(&theme, &site, &request, markup.as_bytes())).unwrap();
+    let page = String::from_utf8(render_content(&theme, &site, &request, markup.as_bytes())).unwrap();
     assert!(!page.contains("query-pagination-next"), "{page}");
 }
