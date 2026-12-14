@@ -492,7 +492,7 @@ The rules of the [Rust guide's section 14](../rust/plugins.md#14-security-rules-
 | `error: the component does not load: Refused("the_content is not in the manifest")` | Add the hook to `[hooks]` in the manifest |
 | A callback's change does not show | Look for its line in the log (section 17) |
 | `Call to undefined function` in the log | The function is not in the prelude (section 10) |
-| The settings form answers "not in the allowed options list" | The limit in section 7; save through a REST route |
+| The settings form answers "not in the allowed options list" | A HyScribe older than v0.2.6 (section 7). Update it, or save through a REST route |
 | `docker: permission denied` | Your user cannot reach the Docker daemon; set `DOCKER_HOST` for rootless Docker |
 
 ## Themes in PHP

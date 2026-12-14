@@ -320,13 +320,13 @@ field() {
 
 `do_settings_sections` prints the host's markup and runs the plugin's own section and field callbacks in place, as the Rust SDK's does. The page showed under Settings at `/hs-admin/options-general?page=hyscribe-hello-javascript`, with the group's hidden fields and nonce, the section text and the field holding the saved greeting, escaped.
 
-Saving through `options.php` is the host's work, the same for every language. On the build this guide was tested on it answered "The `hello_settings` options page is not in the allowed options list", which the [Rust guide, section 6](../rust/plugins.md#6-options-and-a-settings-page) describes and which a later HyScribe lifts. The REST route below saves the option meanwhile.
+Saving through `options.php` is the host's work, the same for every language. On the build this guide was tested on it answered "The `hello_settings` options page is not in the allowed options list", which the [Rust guide, section 6](../rust/plugins.md#6-options-and-a-settings-page) describes and which HyScribe since v0.2.6 lifts. The REST route below saves the option meanwhile.
 
 ### Options in `init` and cron
 
 `get_option` is also served in `init`, where the host loads the package again once an option read there changes. Read it inside the `init` export, not at the module's top level, which runs once when the component is built.
 
-Cron is not wrapped in `src/sdk.ts`; import the interface as the helper imports the others. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). As generated for TypeScript, a `s64` is a `bigint`, an `option` is the value or `undefined`, and a failure is thrown as the `SdkError`:
+Cron is not wrapped in `src/sdk.ts`; import the interface as the helper imports the others. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). As generated for TypeScript, a `s64` is a `bigint`, an `option` is the value or `undefined`, and a failure is thrown as an `Error` whose `payload` is the `SdkError`:
 
 ```ts
 import * as cron from "hyscribe:sdk/cron@0.8.0";

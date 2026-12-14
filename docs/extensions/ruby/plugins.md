@@ -12,7 +12,7 @@ You should know how WordPress plugins work and some Ruby. There is no Ruby SDK i
 - The host links no WASI. ruby.wasm's interpreter is built for WASI, so the WASI functions it calls are defined inside the module as stubs: no files, no network, no environment, output dropped. [Section 4](#4-keeping-wasi-out) shows how, and what it costs
 - Ruby's core classes work (String, Hash, Array, Integer, Struct, Regexp, blocks, exceptions). The standard library does not: there is no filesystem, so `require` finds nothing, and the minimal build has no C extensions (no `json`, no `strscan`). The prelude brings its own small JSON reader and writer
 - The example uses every kind of call a typical plugin needs: hooks, shortcodes, options, the settings API, REST routes, `dbDelta()`, prepared statements and the lifecycle exports. The bridge exposes those calls; the rest of `sdk.wit` (meta, transients, mail, cron and so on) is reached the same way but is not wired in the sample
-- Limit of the host as built from this repository: a settings page whose form saves through `options.php` answers "The hello_settings options page is not in the allowed options list." The example therefore also saves its option through a REST route, as the Rust and C guides do on the same build
+- Limit of the host as of v0.2.5, lifted since v0.2.6: a settings page whose form saves through `options.php` answers "The hello_settings options page is not in the allowed options list." The example therefore also saves its option through a REST route, as the Rust and C guides do on the same build
 
 ## 1. Prerequisites
 
@@ -624,7 +624,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18471/wp-content/the
 | The first request takes seconds | The host compiles the 6 MiB component at the first request after each start; later requests do not |
 | `NoMethodError` for `JSON`, `require` fails | No standard library in the component. Use `HyScribe::Json.encode` and `HyScribe::Json.decode`, and keep the code in one file |
 | A login answers a bare 500 | The eight authentication keys and salts are missing from `.env` |
-| The options form answers `not in the allowed options list` | The limit of section 9. Save the option through a REST route |
+| The options form answers `not in the allowed options list` | A HyScribe older than v0.2.6 (section 9). Update it, or save the option through a REST route |
 
 ## 19. Where to go next
 

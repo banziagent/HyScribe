@@ -289,7 +289,7 @@ fn field(_: Vec<Value>) -> Answer {
 
 The markup of the host's pieces is the host's; the markup your callbacks print is yours to escape, as in PHP.
 
-Saving: the form posts to `options.php`, which saves the group as PHP saves a `register_setting()` group: the group's capability and nonce are checked, only the group's registered options are written, each through `sanitize_option()` and then the extension's sanitize callback, and the page comes back with its notice. An option the manifest does not grant is never saved. This needs a HyScribe built after v0.2.5; on v0.2.5 itself the save answers "not in the allowed options list", so the example also has a REST route that saves the option (section 7).
+Saving: the form posts to `options.php`, which saves the group as PHP saves a `register_setting()` group: the group's capability and nonce are checked, only the group's registered options are written, each through `sanitize_option()` and then the extension's sanitize callback, and the page comes back with its notice. An option the manifest does not grant is never saved. This needs a HyScribe since v0.2.6; on v0.2.5 the save answers "not in the allowed options list", so the example also has a REST route that saves the option (section 7).
 
 ### Options in `init`
 
@@ -430,7 +430,7 @@ fn enqueue(_: Vec<Value>) -> Answer {
 - `src` is a file of the package's `public/` folder. The tag's URL is `/wp-content/plugins/<id>/css/hello.css?ver=0.1.0`, under the plugin's own id
 - `placement` is the style's media, or for a script `"true"` for the footer
 - `add_inline` printed `<style id="hello-style-inline-css">` with the rule after the link tag
-- Current limit in v0.2.5: the host serves the files of a classic theme's `public/` folder, but not yet a plugin's, so the link above answers 404. An inline script or style is printed and works. Check the version of HyScribe you target before relying on `public/` files
+- Current limit, as of v0.2.6: the host serves the files of a classic theme's `public/` folder, but not yet a plugin's, so the link above answers 404. An inline script or style is printed and works. Check the version of HyScribe you target before relying on `public/` files
 
 Admin pages enqueue on `admin_enqueue_scripts`, which needs to be in the manifest's actions.
 
@@ -693,7 +693,7 @@ Wall time bounds a call and a request at ten times the budget, so a call a busy 
 | A call answers `Denied` | The manifest lacks the grant for it, such as an option, a table or a transient |
 | `/wp-json/...` answers a redirect | On plain permalinks use `/index.php?rest_route=/ns/route` |
 | `cargo build` for `wasm32-wasip2` fails to find the target | `rustup target add wasm32-wasip2` |
-| A stylesheet in `public/` answers 404 | Plugin `public/` files are not served yet in v0.2.5 (section 9); use an inline style or script |
+| A stylesheet in `public/` answers 404 | Plugin `public/` files are not served yet, as of v0.2.6 (section 9); use an inline style or script |
 
 ## 16. Where to go next
 

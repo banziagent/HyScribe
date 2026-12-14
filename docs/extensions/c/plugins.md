@@ -9,7 +9,7 @@ You should know how WordPress plugins work and a little C. There is no C SDK: yo
 - A C or C++ plugin is a first class citizen of the host: the `.hyx` is installed, approved, activated and run exactly as a Rust one is, with the same grants, limits and fault handling
 - The host links no WASI. A component may import only `hyscribe:sdk` interfaces, and a component that imports `wasi:*` is refused at load. wasi-sdk's libc imports WASI when you call stdio, clocks and a few more. [Section 4](#4-keeping-wasi-out) shows how to link the libc for `malloc` and the string functions with nothing imported, and what to do when a C++ library pulls WASI in
 - The example uses every kind of call a typical plugin needs: hooks, shortcodes, options, the settings API, REST routes, `dbDelta()`, prepared statements and the lifecycle exports
-- Limit of the host as built from this repository: a settings page whose form saves through `options.php` answers "The hello_settings options page is not in the allowed options list." The example therefore also saves its option through a REST route, as the Rust guide's example does on the same build. See [section 9](#9-options-and-a-settings-page)
+- Limit of the host as of v0.2.5, lifted since v0.2.6: a settings page whose form saves through `options.php` answers "The hello_settings options page is not in the allowed options list." The example therefore also saves its option through a REST route, as the Rust guide's example does on the same build. See [section 9](#9-options-and-a-settings-page)
 - Limit of this guide: C has no SDK test host, so the helpers are tested natively and the rest is tested against a running HyScribe, see [section 13](#13-testing)
 
 ## 1. Prerequisites
@@ -312,7 +312,7 @@ The page as served, after saving a greeting through the REST route of the next s
 <p>The note added below every post.</p><table class="form-table" role="presentation"><tr><th scope="row"><label for="hello_greeting">Greeting</label></th><td><input type="text" class="regular-text" id="hello_greeting" name="hello_greeting" value="Hi i&amp; bye"></td></tr></table>...</form></div>
 ```
 
-On the HyScribe this guide was run with, posting the form to `options.php` answers `Error: The hello_settings options page is not in the allowed options list.`: saving an extension's settings group is a feature of builds after this one, as the [Rust guide](../rust/plugins.md#6-options-and-a-settings-page) notes. The page renders and has its nonce, and the option is saved by the REST route below.
+On the HyScribe this guide was run with, posting the form to `options.php` answers `Error: The hello_settings options page is not in the allowed options list.`: saving an extension's settings group works since v0.2.6, as the [Rust guide](../rust/plugins.md#6-options-and-a-settings-page) notes. The page renders and has its nonce, and the option is saved by the REST route below.
 
 ### Options in `init` and cron
 
@@ -469,7 +469,7 @@ sha256sum "$hyx" >&2
 - `-Os` and `--strip-all` keep the component small. `-Wall -Wextra` is on: the build has no warnings, and the helpers are `static inline` so the ones a plugin does not use cost nothing
 - `mktemp -d` follows `TMPDIR`; set it to a folder in memory (`/dev/shm` on Linux) to keep intermediate files off the disk
 - The zip rules are the Rust guide's: stored or deflate entries, no folder entries, no extra attributes, at most 64 MiB for one entry
-- The plugin has no `public/` folder. The Rust guide notes that v0.2.5 serves a theme's `public/` files but not a plugin's, which was not retested here, so the example uses no stylesheet file
+- The plugin has no `public/` folder. The Rust guide notes that the host serves a theme's `public/` files but not a plugin's (as of v0.2.6), which was not retested here, so the example uses no stylesheet file
 
 ```
 $ ./build.sh out
@@ -684,7 +684,7 @@ The path to a full theme is the Rust guide's, with each `template::print` call t
 | `error: no signature ... beside it` | Install with `--unsigned`, or sign the package as in [the Rust guide](../rust/plugins.md#what-signing-means-for-you) |
 | A login answers a bare 500 | The eight authentication keys and salts are missing from `.env` |
 | `.env has mode 664` | `chmod 600 .env`; it holds secrets |
-| The options form answers `not in the allowed options list` | The limit of section 9. Save the option through a REST route |
+| The options form answers `not in the allowed options list` | A HyScribe older than v0.2.6 (section 9). Update it, or save the option through a REST route |
 | The `wasm32-wasip2` target of wasi-sdk | It is built to link the WASI worlds, which the host refuses, and this guide did not use it. Use `wasm32-wasip1` and `wasm-tools component new`, as in section 2 |
 
 ## 19. Where to go next
