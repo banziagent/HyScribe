@@ -1163,6 +1163,12 @@ impl SettingsSite for Admin<'_> {
     fn defined(&self, name: &str) -> bool {
         self.site.defined.contains(&name)
     }
+    fn storage(&self) -> Option<hyscribe_admin::settings::StorageNote> {
+        self.site
+            .uploads
+            .as_ref()
+            .and_then(|uploads| uploads.note())
+    }
 }
 
 impl TermsSite for Admin<'_> {

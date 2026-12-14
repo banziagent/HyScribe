@@ -206,6 +206,18 @@ impl Uploads {
         &self.place
     }
 
+    /// Where a bucket keeps the uploads, for Media Settings; none for the
+    /// uploads folder.
+    pub(crate) fn note(&self) -> Option<hyscribe_admin::settings::StorageNote> {
+        match &self.place {
+            Place::Bucket(remote) => Some(hyscribe_admin::settings::StorageNote {
+                location: String::from_utf8_lossy(&self.basedir()).into_owned(),
+                public_url: remote.public(),
+            }),
+            Place::Folder(_) => None,
+        }
+    }
+
     /// The URL below which the bucket's uploads are fetched when visitors
     /// fetch them from it, the address the site gives its uploads.
     pub fn public_url(&self) -> Option<Vec<u8>> {
@@ -748,4 +760,4 @@ impl Uploads {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

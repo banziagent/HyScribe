@@ -725,7 +725,10 @@ fn bucket_config(public: Option<&str>) -> hyscribe_config::storage::Bucket {
     }
 }
 
-fn in_bucket(store: &Arc<hyscribe_storage::memory::Memory>, public: Option<&str>) -> Uploads {
+pub(crate) fn in_bucket(
+    store: &Arc<hyscribe_storage::memory::Memory>,
+    public: Option<&str>,
+) -> Uploads {
     let objects = Arc::clone(store) as Arc<dyn hyscribe_storage::Objects>;
     Uploads::bucket(
         objects,
@@ -859,6 +862,23 @@ async fn a_bucket_with_a_public_url_gives_it_as_the_address() {
     // A folder's uploads change no address.
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(self::uploads(dir.path()).public_url(), None);
+}
+
+/// What Media Settings say about where the uploads are.
+#[test]
+fn a_bucket_describes_itself_for_media_settings_and_a_folder_does_not() {
+    let store = Arc::new(hyscribe_storage::memory::Memory::new());
+    let note = in_bucket(&store, Some("https://cdn.example.com/media"))
+        .note()
+        .unwrap();
+    assert_eq!(note.location, "s3://test-bucket/site/uploads");
+    assert_eq!(
+        note.public_url.as_deref(),
+        Some("https://cdn.example.com/media/site/uploads")
+    );
+    assert_eq!(in_bucket(&store, None).note().unwrap().public_url, None);
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(self::uploads(dir.path()).note(), None);
 }
 
 /// Uploads into a bucket that lists nothing the first `blind` times.

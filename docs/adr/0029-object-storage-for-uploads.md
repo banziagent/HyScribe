@@ -49,5 +49,5 @@ Read from the plugin's source (`s3-uploads.php`, `inc/namespace.php`, `inc/class
 - A put of every size is a network call: an upload takes longer than a local write, and fails as a whole (nothing inserted, what was put deleted) when a put fails
 - Uniqueness of a name is checked in the bucket, closed against a race by a conditional put (`If-None-Match: *`)
 - A switch of `STORAGE_PUBLIC_URL` changes every media URL, so it flushes the page cache
-- Tests need a store: MinIO, pinned by digest, started beside the databases by `reference/default-install/db.sh`, so no test needs a cloud account. R2, AWS and Azure are checked by hand before a release with a throwaway key
+- Tests need a store: MinIO for the S3 API and Azurite for Azure Blob Storage, each pinned by digest and started beside the databases by `reference/default-install/db.sh` with `HYSCRIBE_MINIO=on`, so no test needs a cloud account; both check every signature. Without them the tests that need them skip. R2, AWS and Azure are checked by hand before a release with a throwaway key
 - Licence: S3 Uploads is GPL-2.0-or-later, compatible with AGPL-3.0-or-later (ADR 0004). The design above follows its behaviour; none of its code is copied, the AWS SDK it uses is not used, and only behaviour a database or a URL shows is reproduced

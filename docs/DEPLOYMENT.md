@@ -86,6 +86,10 @@ Everything needed to serve a site, embedded at build time:
 
 Runtime dependencies: none, other than a reachable MySQL or MariaDB server. The test suite runs over both: MariaDB 11.8 and MySQL 8.4, the images `reference/default-install/db.sh` pins.
 
+## Uploads in a bucket
+
+`STORAGE=s3` or `STORAGE=azure` keeps uploads in an object store instead of `uploads/`, so instances that share a bucket need no shared disk ([operators/storage.md](operators/storage.md)). The service reads the keys at start and fails to start on a bad one. `./hyscribe storage check` tries the bucket, and `./hyscribe storage push`, `pull` and `verify` move and compare a site's files with it.
+
 ## Folder layout
 
 The `hyscribe/` folder is the whole installation, just as the WordPress folder is for PHP WordPress. Everything HyScribe installs, generates or writes lives inside it, in a folder named for what it holds. The binary only creates these folders when first needed.

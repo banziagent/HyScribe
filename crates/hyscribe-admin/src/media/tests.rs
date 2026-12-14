@@ -244,7 +244,10 @@ fn isolated_browser(isolated: bool) -> Browser<'static> {
 #[test]
 fn isolated_screens_load_the_upload_pipeline() {
     let site = Role("administrator");
-    assert_eq!(upload_pipeline_script(&site, false), php_pipeline("media-new.php"));
+    assert_eq!(
+        upload_pipeline_script(&site, false),
+        php_pipeline("media-new.php")
+    );
     assert!(upload_pipeline_script(&site, true).ends_with("\"isBlockEditor\":true} );"));
     let page = |path: &str, isolated| {
         let canonical = format!("{SITE}{path}");
@@ -256,7 +259,9 @@ fn isolated_screens_load_the_upload_pipeline() {
         } else {
             media_new(&site, &NewArgs::parse(args, None).unwrap(), &request)
         };
-        let Answer::Page(page) = answer else { panic!("{path}") };
+        let Answer::Page(page) = answer else {
+            panic!("{path}")
+        };
         page
     };
     for path in ["/hs-admin/media-new", "/hs-admin/upload?mode=grid"] {
@@ -269,8 +274,12 @@ fn isolated_screens_load_the_upload_pipeline() {
     assert!(page("/hs-admin/upload?mode=grid", true).contains("media-frame-upload-js"));
     assert!(page("/hs-admin/media-new", true).contains("media-new-upload-js"));
     assert!(!page("/hs-admin/media-new", false).contains("media-new-upload-js"));
-    let frame = |isolated| with_frame_upload(&isolated_browser(isolated), &["a", "media-editor", "b"]);
-    assert_eq!(frame(true), ["a", "media-editor", "media-frame-upload", "b"]);
+    let frame =
+        |isolated| with_frame_upload(&isolated_browser(isolated), &["a", "media-editor", "b"]);
+    assert_eq!(
+        frame(true),
+        ["a", "media-editor", "media-frame-upload", "b"]
+    );
     assert_eq!(frame(false), ["a", "media-editor", "b"]);
     assert_eq!(
         with_frame_upload(&isolated_browser(true), &["a", "b"]),

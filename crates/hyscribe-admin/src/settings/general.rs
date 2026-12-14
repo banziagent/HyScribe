@@ -32,7 +32,10 @@ const HELP: [HelpTab; 1] = [HelpTab {
 /// confirmation link's redirect asks for with `admin_email_updated`.
 fn updated(request: &Request) -> String {
     let query = request.uri.split_once('?').map_or("", |(_, query)| query);
-    if parse_str(query.as_bytes()).get_str("admin_email_updated").is_none() {
+    if parse_str(query.as_bytes())
+        .get_str("admin_email_updated")
+        .is_none()
+    {
         return String::new();
     }
     wp_admin_notice(

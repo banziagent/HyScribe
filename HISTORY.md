@@ -7,6 +7,7 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Decided: uploads can live in an object store, chosen with `STORAGE=local|s3|azure`, following Human Made's S3 Uploads so the database stays what PHP WordPress with that plugin reads: the same keys and URLs, nothing new written
 - The S3 API (one client for AWS, R2, B2, Spaces, Wasabi, MinIO and Google's interoperability API) and Azure Blob; static keys or the host's role; public URL mode and proxy mode; signing written in HyScribe, no cloud SDK crate
 - Plugins' and themes' assets stay on the local disk
+- Built: the store clients and their signing in the `hyscribe-storage` crate (S3 API and Azure Blob, tested against MinIO and Azurite pinned by digest, started by `db.sh up` with `HYSCRIBE_MINIO=on`), the uploads over a store trait with the folder and the bucket behind it, public URL mode (a 301 for the old paths, `upload_url_path` for every URL made) and proxy mode (chunked ranges, bounded reads), `storage check`, `push`, `pull` and `verify`, the host's role as credentials, the read only status in Settings, Media, and a page cache flush when the public URL changes
 
 ## 2026-12-12: Folders and lock files stay in place
 
