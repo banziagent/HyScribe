@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-14: Object storage for uploads (ADR 0029)
+
+- Decided: uploads can live in an object store, chosen with `STORAGE=local|s3|azure`, following Human Made's S3 Uploads so the database stays what PHP WordPress with that plugin reads: the same keys and URLs, nothing new written
+- The S3 API (one client for AWS, R2, B2, Spaces, Wasabi, MinIO and Google's interoperability API) and Azure Blob; static keys or the host's role; public URL mode and proxy mode; signing written in HyScribe, no cloud SDK crate
+- Plugins' and themes' assets stay on the local disk
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
