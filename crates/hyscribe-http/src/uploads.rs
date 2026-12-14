@@ -384,14 +384,8 @@ impl Folder {
     /// The new file `name`, for its owner only, made only where no file or
     /// link has that name.
     fn create(&self, name: &str) -> std::io::Result<std::fs::File> {
-        use rustix::fs::{Mode, OFlags};
-        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW;
-        let file = rustix::fs::openat(
-            &self.0,
-            name,
-            flags | OFlags::CLOEXEC,
-            Mode::RUSR | Mode::WUSR,
-        );
+        let owner = rustix::fs::Mode::from_raw_mode(0o600);
+        let file = rustix::fs::openat(&self.0, name, NEW_FILE, owner);
         file.map(std::fs::File::from).map_err(std::io::Error::from)
     }
 
@@ -526,6 +520,14 @@ const FOLDER: rustix::fs::OFlags = rustix::fs::OFlags::RDONLY
 /// Flags that open a folder that is not a link.
 #[cfg(unix)]
 const NOT_A_LINK: rustix::fs::OFlags = FOLDER.union(rustix::fs::OFlags::NOFOLLOW);
+
+/// Flags that make a new file to write, never over a file or link there.
+#[cfg(unix)]
+const NEW_FILE: rustix::fs::OFlags = rustix::fs::OFlags::WRONLY
+    .union(rustix::fs::OFlags::CREATE)
+    .union(rustix::fs::OFlags::EXCL)
+    .union(rustix::fs::OFlags::NOFOLLOW)
+    .union(rustix::fs::OFlags::CLOEXEC);
 
 /// The folder `part` of the open folder `dir` at `path`, made if missing,
 /// opened only if it is a folder and not a link. As `wp_mkdir_p()` does, a

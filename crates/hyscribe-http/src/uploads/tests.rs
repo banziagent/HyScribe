@@ -92,6 +92,30 @@ fn files_are_placed_whole_and_only_in_their_folder() {
     assert_eq!(folder.names().unwrap(), ["a.jpg"]);
 }
 
+/// A temporary file is made only under a name nothing has: never over a
+/// file there, nor through a link to one elsewhere.
+#[cfg(unix)]
+#[test]
+fn a_temporary_file_is_never_made_over_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let folder = folder(dir.path(), "").unwrap();
+    std::fs::write(dir.path().join("there"), b"kept").unwrap();
+    std::fs::write(outside.path().join("target"), b"kept").unwrap();
+    std::os::unix::fs::symlink(outside.path().join("target"), dir.path().join("link")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("new"), dir.path().join("dangling")).unwrap();
+    for name in ["there", "link", "dangling"] {
+        let refused = folder.create(name).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::AlreadyExists, "{name}");
+    }
+    assert_eq!(std::fs::read(dir.path().join("there")).unwrap(), b"kept");
+    assert_eq!(
+        std::fs::read(outside.path().join("target")).unwrap(),
+        b"kept"
+    );
+    assert!(!outside.path().join("new").exists());
+}
+
 /// A folder that cannot be read cannot be listed.
 #[cfg(unix)]
 #[test]
