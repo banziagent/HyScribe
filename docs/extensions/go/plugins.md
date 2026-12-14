@@ -213,6 +213,10 @@ func EscHTML(s string) string { return escaper.Replace(s) }
 
 For WordPress's own text functions, `hs.Get(name, args...)` reaches the host by their WordPress names, as the SDK's `context::get` does; the example's `hs.StripAllTags` is one.
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `hs.Is("is_embed")` is `context::conditional`, and `hs.Get("REQUEST_URI")` or `hs.Get("get_locale")` is `context::get`, in the generated `internal/hyscribe/sdk/context` package. Ending the request is `rewrite.Respond` from the generated `internal/hyscribe/sdk/rewrite` package, which `hs` does not wrap and which needs the `set-404` rename of section 3.
+
 ## 7. A shortcode
 
 `hs.AddShortcode` is `add_shortcode`. The tag must be in the manifest's `[hooks] shortcodes`. The callback gets the attributes as JSON, the enclosed content and the tag. The standard library's `encoding/json` parses it:

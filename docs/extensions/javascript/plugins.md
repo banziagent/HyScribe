@@ -266,6 +266,10 @@ export function note(text: string): string {
 }
 ```
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `is("is_embed")` is `context.conditional`, and `wp("REQUEST_URI")` or `wp("get_locale")` is `context.get`, both from `hyscribe:sdk/context@0.8.0`. Ending the request is `rewrite.respond` from `hyscribe:sdk/rewrite@0.8.0`, which `src/sdk.ts` does not wrap; import it as the helper imports the others.
+
 ## 8. A shortcode
 
 `add_shortcode("hello_js", cb.shortcode)`. The tag must be in `[hooks] shortcodes`. The attributes arrive as `Json`:

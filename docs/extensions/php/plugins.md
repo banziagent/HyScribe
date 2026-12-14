@@ -117,6 +117,10 @@ add_action('wp_head', function () {
 
 **Registration hooks run at build time.** HyScribe registers everything when a package loads, never per request. So the prelude does not send `init`, `plugins_loaded`, `widgets_init`, `rest_api_init`, `admin_menu` and `admin_init` to the host: it runs their callbacks itself, in that order and by priority, right after your file has loaded. Your code keeps its WordPress shape, but these callbacks may only register things. Reading an option there, or anything else that asks the host, throws `get_option() is not available while the plugin file loads at build time; call it from a hook`, and the build stops.
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped: the prelude's conditional tags do not include `is_embed()`. Call the host through `__hyscribe_is(['is_embed'])`, which answers `false` where no page is served, or add a `dispatch()` arm for `context::get` and a PHP function over `__hyscribe()`, as section 10 describes for cron.
+
 ## 6. A shortcode
 
 `add_shortcode()` takes the tag and a callable that gets the attributes, the enclosed content and the tag. The tag must be in `[hooks] shortcodes`.

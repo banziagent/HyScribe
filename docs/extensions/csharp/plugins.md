@@ -185,6 +185,10 @@ public static string Note(string greeting) => $"<p class=\"hello-cs-note\">{Wp.E
 - `Wp.EscHtml` is a port of `esc_html()` in C#, which keeps an entity already in the text as WordPress does. The host does not offer `esc_html` through `context.get`; the Rust SDK also escapes in the guest
 - The other hook calls (`remove`, `chain` and `run-step` for `apply_filters`, `remove-core`) are in `IHooksImports` with the same meaning as in the Rust guide
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `IContextImports.Conditional("is_embed", [])` and `IContextImports.Get("REQUEST_URI", [])` are the WIT imports, as `Wp.IsSingular()` uses the first. Ending the request is `IRewriteImports.Respond`, which `Sdk.cs` does not wrap.
+
 ## 5. A shortcode
 
 `Wp.AddShortcode` is `add_shortcode`; the tag must be in `[hooks] shortcodes`. The attributes arrive as JSON, read here with `System.Text.Json`'s `JsonDocument`, which needs no reflection and works under NativeAOT:

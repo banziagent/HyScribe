@@ -213,6 +213,26 @@ pub fn note(greeting: &str) -> String {
 }
 ```
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. A maintenance page for visitors, leaving embeds and logged in users alone, answers through `rewrite::respond`:
+
+```rust
+hooks::on_action("template_redirect", Callback::Maintenance, 1, 0)?;
+
+fn maintenance(_args: Vec<Value>) -> Answer {
+    if context::is_embed().map_err(why)? || context::is_user_logged_in().map_err(why)? {
+        return Ok(Value::Null);
+    }
+    let uri = context::request_uri().map_err(why)?;
+    let body = format!("<h1>Back soon</h1><p>{}</p>", fmt::esc_html(&uri));
+    rewrite::respond(503, &[], body.as_bytes()).map_err(why)?;
+    Ok(Value::Null)
+}
+```
+
+`rewrite` is imported from `hyscribe_sdk` beside `context`. `request_uri()` is `wp_unslash( $_SERVER['REQUEST_URI'] )`, and `context::get_locale()` and `context::home_url()` answer there too.
+
 ## 5. A shortcode
 
 `shortcodes::register` is `add_shortcode`. The tag must be in the manifest's `[hooks] shortcodes`. The callback gets the attributes as JSON, the enclosed content and the tag:

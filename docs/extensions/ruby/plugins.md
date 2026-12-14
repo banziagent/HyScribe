@@ -245,6 +245,10 @@ end
 - The host calls `the_content` in REST requests too, where no page is being rendered. There `conditional` answers `false`, so the filter changes nothing
 - A block takes the arguments it names: `|content|` gets the first, `||` none. `accepted_args` tells the host how many to send, as in PHP
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `conditional(:is_embed)` and `conditional(:is_user_logged_in)` ask the host as they do in a filter, and `wp(:REQUEST_URI)` and `wp(:get_locale)` reach `context::get`. Ending the request from the hook (`rewrite::respond`) is not in the bridge yet; bind it as the cron note in section 9 binds `cron`.
+
 ## 9. Options and a settings page
 
 ```ruby

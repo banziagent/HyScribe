@@ -191,6 +191,10 @@ def note(text):
     return f'<p class="hello-note">{wp.esc_html(text)}</p>'
 ```
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `context.conditional("is_embed", [])` and `context.get("REQUEST_URI", [])` are the WIT imports, as the helper's `is_singular()` uses them. Ending the request is `wit_world.imports.rewrite.respond`, which `hyscribe.py` does not wrap.
+
 ## 5. A shortcode
 
 `add_shortcode` registers a tag the manifest lists. The callback gets the attributes (a `dict`, or an empty `list` when there are none, as PHP's empty array), the enclosed content and the tag:

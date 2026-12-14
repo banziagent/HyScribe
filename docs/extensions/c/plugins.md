@@ -273,6 +273,10 @@ A post containing `[hello name="Ada <b>"]` and `[hello]` renders:
 
 When a shortcode has no attributes the host sends an empty JSON array, and `json_get` answers `NULL` for anything that is not an object, so the default name is used.
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped beyond the conditionals: `hs_is("is_embed")` is `context::conditional`, and the values (`REQUEST_URI`, `get_locale`, `home_url`) are `hyscribe_sdk_context_get` with the name as its first argument. The `rewrite` interface that ends a request is not wrapped; call the generated `hyscribe_sdk_rewrite_respond`.
+
 ## 9. Options and a settings page
 
 `hs_get_option_text` is `get_option()` for a name the manifest lists. It answers a new C string, or `NULL` when the option is not set or is not text:
