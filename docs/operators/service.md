@@ -15,6 +15,7 @@ Run them from the `hyscribe/` folder, as the user that owns it.
 | `./hyscribe service log [-n N] [-f]` | The last N log lines (default 20); `-f` keeps following until the server stops |
 | `./hyscribe start` | Runs the server in the foreground until SIGTERM or SIGINT. Also what the binary does with no command |
 | `./hyscribe setup` | The terminal setup wizard, see [install.md](install.md) |
+| `./hyscribe install [--if-missing]` | Creates a new site in an empty database from the environment and `.env`, with no browser, as a deploy command would; see [configuration.md](configuration.md). Needs `MODE=primary`, refuses root, never prints the administrator's password |
 | `./hyscribe config check [--dir DIR]` | Checks the configuration without starting, see [configuration.md](configuration.md) |
 | `./hyscribe cron run` | Runs the due events of WordPress's core scheduled jobs once and exits, for sites with `DISABLE_WP_CRON=true` (see [maintenance.md](maintenance.md)). Needs `.env` in primary mode, refuses root, and prints a line for each job it runs |
 | `./hyscribe plugin install <file>` | Checks a local `.hyx` extension package and its signature `<file>.minisig` against `EXTENSION_TRUSTED_KEYS` (the project key of the published ports is in [configuration.md](configuration.md)) (or `--unsigned`), keeps it in `packages/` and unpacks it into `plugins/<id>/`; activate it from the Plugins screen. Given a name, `<name>[@<version>]`, it installs from the hosted registry at `EXTENSION_REGISTRY` (see [configuration.md](configuration.md)) |

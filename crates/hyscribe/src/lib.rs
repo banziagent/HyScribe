@@ -63,6 +63,16 @@ enum Command {
         #[command(subcommand)]
         command: CronCommand,
     },
+    /// Create a new site in an empty database from `.env` and the
+    /// environment, with no browser: the site's title, the first
+    /// administrator and the address, as the setup wizard installs one.
+    /// Meant as a platform's deploy command, run before traffic.
+    Install {
+        /// Do nothing, and exit 0, when the database already holds a
+        /// WordPress install.
+        #[arg(long)]
+        if_missing: bool,
+    },
     /// Upgrade the database from WordPress 7.0 or 7.1's version to 7.2's, as
     /// hs-admin's Database Update Required screen does. Afterwards PHP
     /// WordPress must be 7.2 or later to serve the site.
@@ -331,6 +341,9 @@ pub fn run(ctx: Context<'_>) -> u8 {
         } => refuse_root(euid)
             .and_then(|()| configured(&home, &env))
             .and_then(|config| cron::run(&config, &home, &mut *term.out))
+            .map(Reply::text),
+        Command::Install { if_missing } => refuse_root(euid)
+            .and_then(|()| install_site::run(&home, &env, if_missing, setup::now()))
             .map(Reply::text),
         Command::Upgrade => refuse_root(euid)
             .and_then(|()| configured(&home, &env))
@@ -778,9 +791,8 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
             };
             let site = std::sync::Arc::new(site);
             let address = std::net::SocketAddr::new(config.server.bind_host, config.server.port);
-            let listener = tokio::net::TcpListener::bind(address)
-                .await
-                .map_err(failed(format!("cannot listen on {address}")))?;
+            let listener =
+                listen::bind(address).map_err(failed(format!("cannot listen on {address}")))?;
             // Log lines are best effort: a lost log must not stop the server.
             let _ = writeln!(
                 out,
@@ -1089,6 +1101,8 @@ fn describe(config: &Config) -> String {
 }
 
 mod cron;
+mod install_site;
+mod listen;
 mod registry;
 mod setup;
 mod signed;

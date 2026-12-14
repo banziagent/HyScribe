@@ -852,6 +852,82 @@ fn environment_overrides_file() {
     assert_eq!(config.server.port, 9100);
 }
 
+/// A platform's environment: `DATABASE_URL` and `PORT` alone configure a site.
+#[test]
+fn the_environment_s_database_url_and_port_configure_a_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = map(&[
+        (
+            "DATABASE_URL",
+            "mysql://wp:p%40ss@db.example:3307/blog?ssl-mode=REQUIRED",
+        ),
+        ("PORT", "8000"),
+        ("BIND_HOST", "::"),
+    ]);
+    let config = load(dir.path(), &env).unwrap().unwrap();
+    assert_eq!(config.database.host, "db.example");
+    assert_eq!(config.database.port, 3307);
+    assert_eq!(config.database.name, "blog");
+    assert_eq!(config.database.user, "wp");
+    assert_eq!(config.database.password.expose(), "p@ss");
+    assert_eq!(config.database.ssl_mode, SslMode::Required);
+    assert_eq!(config.server.port, 8000);
+    assert_eq!(config.server.bind_host, "::".parse::<IpAddr>().unwrap());
+    assert!(!format!("{config:?}").contains("p@ss"));
+    // The listener's keys are read the same from the environment.
+    assert_eq!(
+        server(&load_values(dir.path(), &env).unwrap().unwrap())
+            .unwrap()
+            .port,
+        8000
+    );
+}
+
+#[test]
+fn an_explicit_key_wins_over_the_database_url_in_env_and_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = map(&[
+        ("DATABASE_URL", "mysql://urluser:pw@urlhost/urldb"),
+        ("DB_HOST", "explicit"),
+    ]);
+    write_env(
+        dir.path(),
+        "DB_NAME=from_file
+",
+        0o600,
+    );
+    let config = load(dir.path(), &env).unwrap().unwrap();
+    assert_eq!(config.database.host, "explicit");
+    assert_eq!(config.database.name, "from_file");
+    assert_eq!(config.database.user, "urluser");
+}
+
+#[test]
+fn an_empty_database_url_is_not_set_and_a_bad_one_is_not_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(load(dir.path(), &map(&[("DATABASE_URL", "")])), Ok(None));
+    let err = load(
+        dir.path(),
+        &map(&[("DATABASE_URL", "ftp://u:hunter2@db/x")]),
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "DATABASE_URL is invalid: the scheme must be mysql or mariadb"
+    );
+    // A url in `.env` is no alias: only the process environment's counts.
+    write_env(
+        dir.path(),
+        "DATABASE_URL=mysql://u@db/x
+",
+        0o600,
+    );
+    assert_eq!(
+        load(dir.path(), &HashMap::new()).unwrap_err().to_string(),
+        "DB_NAME is not set"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn refuses_readable_env_file() {

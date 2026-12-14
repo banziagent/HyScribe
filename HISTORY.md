@@ -2,6 +2,11 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-14: Configuration from a platform's environment, and a site made without a browser
+
+- `DATABASE_URL` from the process environment fills the `DB_*` keys nothing else sets (an explicit key wins, the value is never printed), `BIND_HOST=::` listens on IPv6 and IPv4 together where the system allows it, and `PORT` is read from the environment as before (ADR 0005 amendment)
+- `hyscribe install [--if-missing]` creates a new site from `INSTALL_*` keys and `WP_HOME` with the setup wizard's install, so it writes the rows PHP's `wp_install()` leaves; with `--if-missing` an existing install is left alone and the exit code is 0
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
