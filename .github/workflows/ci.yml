@@ -202,7 +202,9 @@ jobs:
       - run: scripts/ci-as-user.sh prepare
       - name: Merge the shards' profiles and apply the 100% gate
         run: scripts/ci-as-user.sh scripts/ci-coverage.sh merge ${{ env.COVERAGE_SHARDS }} target/coverage-shards
+      # Kept when the gate fails too: its lines name what is not covered.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: coverage
           path: ${{ vars.HYSCRIBE_CI_WORK }}/HyScribe/HyScribe/target/lcov.info
