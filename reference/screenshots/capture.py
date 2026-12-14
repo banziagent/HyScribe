@@ -102,6 +102,11 @@ with sync_playwright() as p:
         context = contexts[role]
         context.clock.set_fixed_time(FIXED_TIME)
         page = context.new_page()
+        # Only the site under test answers: an outside server (Gravatar's
+        # avatars) is refused on both sides alike, so whether it answered in
+        # time never shows in a picture.
+        page.route("**/*", lambda route: route.continue_()
+                   if urlsplit(route.request.url).netloc == urlsplit(base).netloc else route.abort())
         requests = []
         page.on("response", lambda r: requests.append(f"{r.status}\t{r.request.method} {normal(r.url)}")
                 if urlsplit(r.url).netloc == urlsplit(base).netloc else None)
@@ -112,7 +117,7 @@ with sync_playwright() as p:
         except Exception:
             pass
         page.wait_for_timeout(500)
-        if "site-editor.php" in path:
+        if "site-editor.php" in path or "post.php" in path or "post-new.php" in path:
             settle(page)
         if "post-new.php" in path:
             # The editor draws the starter patterns' previews one idle frame
