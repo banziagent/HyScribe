@@ -128,7 +128,9 @@ pub(crate) fn random_enabled() -> bool {
 
 /// The random rules' `build`, run where a callback of an extension on one of
 /// their hooks may wait for the request's reads.
-fn built_where_callbacks_may_block(build: &dyn Fn() -> Arc<rewrite::Rewriter>) -> Arc<rewrite::Rewriter> {
+fn built_where_callbacks_may_block(
+    build: &dyn Fn() -> Arc<rewrite::Rewriter>,
+) -> Arc<rewrite::Rewriter> {
     let hooks = ["random_rewrite_rules", "wp_enable_random_content_redirect"];
     if hooks.into_iter().any(hyscribe_model::hooks::has_action) {
         tokio::task::block_in_place(build)

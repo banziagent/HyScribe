@@ -493,6 +493,8 @@ async fn the_themes_screen_lists_installed_themes() {
 
 /// A theme whose parent is not installed is not one the site has, and one
 /// whose approval cannot be written is not switched to.
+// Makes a theme folder unwritable through Unix modes.
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn installed_themes_that_cannot_run_are_refused() {
     use hyscribe_admin::posts::Answer;

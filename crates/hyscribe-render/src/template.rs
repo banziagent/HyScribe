@@ -729,10 +729,11 @@ impl Renderer<'_> {
         let attributes = Value::Array(block.attrs.clone().unwrap_or_default());
         let global = &self.context.theme.global;
         let mut counter = self.unique_id;
-        let (html, rules) = crate::position::render(html, &attributes, block_type, global, &mut || {
-            counter += 1;
-            format!("wp-container-{counter}")
-        });
+        let (html, rules) =
+            crate::position::render(html, &attributes, block_type, global, &mut || {
+                counter += 1;
+                format!("wp-container-{counter}")
+            });
         self.unique_id = counter;
         self.assets.rules.extend(rules);
         html

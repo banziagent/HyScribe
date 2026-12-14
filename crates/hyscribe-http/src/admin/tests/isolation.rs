@@ -38,8 +38,12 @@ async fn saved_mode(stored: &str) {
 /// The `User-Agent` of a recorded browser.
 fn agent(browser: &str) -> &'static str {
     match browser {
-        "chrome137" => "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
-        "chrome136" => "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+        "chrome137" => {
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+        }
+        "chrome136" => {
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
+        }
         "firefox" => "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
         _ => "",
     }
@@ -128,7 +132,11 @@ async fn the_isolation_header_is_php_s() {
                 .get("document-isolation-policy")
                 .map_or("-", |value| value.to_str().unwrap());
             assert_eq!(ours, f[6], "{role} {line}");
-            assert_eq!(response.status().as_u16().to_string(), f[5], "{role} {line}");
+            assert_eq!(
+                response.status().as_u16().to_string(),
+                f[5],
+                "{role} {line}"
+            );
             compared += 1;
             // The script tags of the pages that carry the upload pipeline.
             let wanted = scripts.lines().find(|row| {
@@ -140,8 +148,9 @@ async fn the_isolation_header_is_php_s() {
                     .await
                     .unwrap();
                 let ours = script_tags(&String::from_utf8_lossy(&body));
-                let php = String::from_utf8(hyscribe_testkit::unhex(row.split('\t').nth(5).unwrap()))
-                    .unwrap();
+                let php =
+                    String::from_utf8(hyscribe_testkit::unhex(row.split('\t').nth(5).unwrap()))
+                        .unwrap();
                 scripted += 1;
                 if ours != hs(&php) {
                     failures.push(format!("{role} {}: {}", f[0], diff(&hs(&php), &ours)));
@@ -199,8 +208,5 @@ async fn the_editor_isolates_posts_and_pages_only() {
     })
     .await
     .unwrap();
-    assert_eq!(
-        answers,
-        [true, true, false, false, true, true, false, true]
-    );
+    assert_eq!(answers, [true, true, false, false, true, true, false, true]);
 }

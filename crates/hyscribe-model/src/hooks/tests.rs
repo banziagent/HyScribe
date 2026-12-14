@@ -392,7 +392,11 @@ fn untyped_filters_take_an_answer_of_any_type() {
         apply_filters_among_untyped("wp_kses_force_legacy_parser", Value::Bool(true), Vec::new())
     });
     assert_eq!(filtered, Value::Int(1));
-    let fired = ("wp_kses_force_legacy_parser".into(), Value::Bool(true), Vec::new());
+    let fired = (
+        "wp_kses_force_legacy_parser".into(),
+        Value::Bool(true),
+        Vec::new(),
+    );
     assert_eq!(seen(&answering), [fired]);
 }
 

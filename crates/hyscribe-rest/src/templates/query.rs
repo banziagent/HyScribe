@@ -229,7 +229,8 @@ fn from_file(context: &Context, file: File, kind: Kind) -> Template {
         date: None,
     };
     if kind == Kind::Template {
-        if let Some((title, description)) = theme_default_type(context.site.theme(), &template.slug) {
+        if let Some((title, description)) = theme_default_type(context.site.theme(), &template.slug)
+        {
             template.title = title;
             template.description = description;
             template.is_custom = false;
@@ -420,7 +421,9 @@ fn files_after(
             (Some(post_type), Some(types)) => types
                 .iter()
                 .any(|listed| listed.as_bytes() == Some(post_type.as_slice())),
-            (Some(_), None) => theme_default_type(context.site.theme(), file.slug.as_bytes()).is_none(),
+            (Some(_), None) => {
+                theme_default_type(context.site.theme(), file.slug.as_bytes()).is_none()
+            }
         };
         if listed {
             found.push(from_file(context, file, kind));

@@ -45,8 +45,11 @@ pub(super) fn term_name(context: &Context<'_>, block: &Block<'_>) -> Vec<u8> {
         return Vec::new();
     };
     let tag = super::tag(block.attribute("level"), b"p");
-    let display =
-        esc_html(&convert_chars(&wptexturize(&term.name, &CORE_SHORTCODE_TAGS))).into_bytes();
+    let display = esc_html(&convert_chars(&wptexturize(
+        &term.name,
+        &CORE_SHORTCODE_TAGS,
+    )))
+    .into_bytes();
     let name = if block.attribute("isLink").is_some_and(|v| !v.is_empty()) {
         let link = crate::permalinks::term_link(context.site, &taxonomy, &term);
         [

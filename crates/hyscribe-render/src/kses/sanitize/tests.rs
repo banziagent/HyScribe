@@ -39,10 +39,16 @@ fn matches_php_in_both_modes() {
                         removes_core: false,
                     });
                 let input = unhex(fields[2]);
-                let ours =
-                    hyscribe_model::hooks::scoped(&dispatch, || super::super::wp_kses_post(&input, &host));
+                let ours = hyscribe_model::hooks::scoped(&dispatch, || {
+                    super::super::wp_kses_post(&input, &host)
+                });
                 *seen.entry(("switch", "post")).or_insert(0) += 1;
-                assert_eq!(ours, unhex(fields[3]), "{}", String::from_utf8_lossy(&unhex(fields[1])));
+                assert_eq!(
+                    ours,
+                    unhex(fields[3]),
+                    "{}",
+                    String::from_utf8_lossy(&unhex(fields[1]))
+                );
             }
             "list" => {
                 lists.insert(
@@ -144,7 +150,13 @@ fn refused_names_and_undecodable_references() {
         b"<p c=\"2\">x</p>"
     );
     assert_eq!(
-        wp_sanitize_html_kses(b"<pre>&zzz\nx</pre><pre></pre>&bogus;\ny", &allowed, b"", 0, 0),
+        wp_sanitize_html_kses(
+            b"<pre>&zzz\nx</pre><pre></pre>&bogus;\ny",
+            &allowed,
+            b"",
+            0,
+            0
+        ),
         b"<pre>&amp;zzz\nx</pre><pre></pre>&amp;bogus;\ny"
     );
 }

@@ -32,9 +32,13 @@ fn run(name: &str, attributes: &Value, content: &[u8]) -> (Vec<u8>, String) {
     let Some(block_type) = block_type(name) else {
         return (content.to_vec(), String::new());
     };
-    let (html, rules) = render(content.to_vec(), attributes, block_type, &sticky(), &mut || {
-        "wp-container-1".to_owned()
-    });
+    let (html, rules) = render(
+        content.to_vec(),
+        attributes,
+        block_type,
+        &sticky(),
+        &mut || "wp-container-1".to_owned(),
+    );
     (html, stylesheet(&rules))
 }
 
@@ -101,9 +105,13 @@ fn fixed_positions_and_viewport_only_positions() {
         );
         let global = twentytwentyfive_with(user.as_bytes(), &[]).global;
         let attributes = json_decode(format!(r#"{{"style":{style}}}"#).as_bytes()).unwrap();
-        let (html, rules) = render(b"<div></div>".to_vec(), &attributes, block_type, &global, &mut || {
-            "wp-container-1".to_owned()
-        });
+        let (html, rules) = render(
+            b"<div></div>".to_vec(),
+            &attributes,
+            block_type,
+            &global,
+            &mut || "wp-container-1".to_owned(),
+        );
         (String::from_utf8(html).unwrap(), stylesheet(&rules))
     };
     let fixed = r#"{"position":{"type":"fixed","top":"0px"}}"#;
