@@ -111,7 +111,7 @@ fn files_placed_by_path_are_placed_whole() {
     std::fs::write(dir.path().join("two"), b"two").unwrap();
     folder.put("two", "a.jpg", true).unwrap();
     assert_eq!(std::fs::read(dir.path().join("a.jpg")).unwrap(), b"two");
-    folder.remove("one");
+    folder.remove("one", &file);
     assert_eq!(folder.names().unwrap(), ["a.jpg"]);
     assert!(ByPath(dir.path().join("missing")).names().is_err());
 }
@@ -231,6 +231,7 @@ type Slot = std::thread::LocalKey<std::cell::RefCell<Option<Hook>>>;
 thread_local! {
     static BEFORE_MAKING: std::cell::RefCell<Option<Hook>> = const { std::cell::RefCell::new(None) };
     static BEFORE_WRITING: std::cell::RefCell<Option<Hook>> = const { std::cell::RefCell::new(None) };
+    static AFTER_PLACING: std::cell::RefCell<Option<Hook>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Runs the hook a test set in `slot`, if any, with `path`.
@@ -254,6 +255,23 @@ pub(super) fn before_making(path: &Path) {
 #[cfg(unix)]
 pub(super) fn before_writing(path: &Path) {
     run(&BEFORE_WRITING, path);
+}
+
+/// Runs the hook a test set, if any, once `place()` put its file in place,
+/// with the temporary name it wrote under.
+#[cfg(unix)]
+pub(super) fn after_placing(temporary: &Path) {
+    run(&AFTER_PLACING, temporary);
+}
+
+/// `read` on a thread of its own, `None` when it takes over five seconds.
+#[cfg(unix)]
+pub(super) fn within_seconds<T: Send + 'static>(
+    read: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (sent, got) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sent.send(read()));
+    got.recv_timeout(std::time::Duration::from_secs(5)).ok()
 }
 
 /// Moves the folder `path` to `moved` and puts a link to `outside` in its place.
@@ -347,6 +365,70 @@ async fn an_upload_is_written_into_the_folder_that_was_checked() {
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
     let written = std::fs::read(base.join("2026/checked/a.jpg")).unwrap();
     assert_eq!(written, corpus("small.jpg"));
+}
+
+/// The temporary name is removed only while it still names the file
+/// written: a file another writer put there since is kept, after a link
+/// as after a rename.
+#[cfg(unix)]
+#[test]
+fn only_its_own_temporary_file_is_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = folder(dir.path(), "").unwrap();
+    let base = dir.path().to_path_buf();
+    let other = move |temporary: &Path| {
+        std::fs::write(base.join("other"), b"other").unwrap();
+        std::fs::rename(base.join("other"), base.join(temporary)).unwrap();
+    };
+    AFTER_PLACING.set(Some(Box::new(other)));
+    let placed = [("a.jpg", false), ("b.jpg", true)]
+        .map(|(name, replace)| place(&folder, name, b"x", replace));
+    AFTER_PLACING.set(None);
+    assert!(placed.iter().all(Result::is_ok));
+    let kept = folder
+        .names()
+        .unwrap()
+        .into_iter()
+        .filter(|name| name.starts_with('.'));
+    let kept: Vec<Vec<u8>> = kept
+        .map(|name| std::fs::read(dir.path().join(name)).unwrap())
+        .collect();
+    assert_eq!(kept, [b"other", b"other"]);
+}
+
+/// An upload is discarded only from its own folder: once a link to another
+/// folder takes that folder's place, nothing is deleted.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_is_discarded_only_from_its_own_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let uploads = uploads(dir.path());
+    let site = site_with(&[]).await;
+    let time = ("2026-11-17 00:00:00", WHO);
+    let handled = uploads.handle(&site, sent("a.jpg", corpus("small.jpg")), time, false);
+    let handled = handled.unwrap();
+    std::fs::write(outside.path().join("a.jpg"), b"kept").unwrap();
+    let moved = dir.path().join("2026/checked");
+    swap(&dir.path().join("2026/11"), &moved, outside.path());
+    uploads.discard(&handled);
+    assert!(outside.path().join("a.jpg").is_file() && moved.join("a.jpg").is_file());
+}
+
+/// A FIFO in the uploads is no image: its size is not waited for.
+#[cfg(unix)]
+#[test]
+fn a_fifo_has_no_image_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(dir.path().join("pipe.jpg"))
+        .status();
+    assert!(made.unwrap().success());
+    let uploads = uploads(dir.path());
+    assert_eq!(
+        within_seconds(move || uploads.image_size("pipe.jpg")),
+        Some(None)
+    );
 }
 
 /// An image's sizes are written only into the uploads: once a link to

@@ -4,8 +4,10 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 
 ## 2026-12-14: Uploads written into the folder that was checked
 
-- An upload is written into the folder that was checked: the folder is kept open once it is made and checked, and the listing that numbers the file's name, the temporary file, its mode and its final name all work in that open folder, never by path again
-- An image's sizes are written into its upload's folder, opened and checked again the same way; a link in that folder's place stops them
+- On Unix, an upload is written into the folder that was checked: the folder is kept open once it is made and checked, and the listing that numbers the file's name, the temporary file, its mode and its final name all work in that open folder, never by path again
+- On Unix, an image's sizes are written into its upload's folder, opened and checked again the same way, and an upload discarded after a later step fails is deleted from it the same way; a link in that folder's place stops both
+- The temporary file's name has a random part, and the name is removed only while it still names the file written, never another writer's file
+- A file in the uploads that is not a regular file, a FIFO among them, is neither served nor read for an image's size, and is opened without waiting on it
 - The uploads folder itself, and the folders above it, may still be links
 
 ## 2026-12-12: Folders and lock files stay in place

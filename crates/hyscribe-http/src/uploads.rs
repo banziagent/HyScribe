@@ -13,7 +13,6 @@ use std::ffi::OsStr;
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::body::Bytes;
 use hyscribe_image::codec::Limits;
@@ -405,8 +404,19 @@ impl Folder {
         put.map_err(std::io::Error::from)
     }
 
-    /// Deletes the file `name`, if it is there.
-    fn remove(&self, name: &str) {
+    /// Deletes the file `name` while it is still `file`, never one another
+    /// writer put under that name.
+    fn remove(&self, name: &str, file: &std::fs::File) {
+        use rustix::fs::{AtFlags, fstat, statat, unlinkat};
+        let key = |stat: rustix::fs::Stat| (stat.st_dev, stat.st_ino);
+        let there = statat(&self.0, name, AtFlags::SYMLINK_NOFOLLOW).map(key);
+        if there.ok() == fstat(file).map(key).ok() {
+            let _ = unlinkat(&self.0, name, AtFlags::empty());
+        }
+    }
+
+    /// Deletes the file `name`.
+    fn delete(&self, name: &str) {
         let _ = rustix::fs::unlinkat(&self.0, name, rustix::fs::AtFlags::empty());
     }
 
@@ -441,7 +451,13 @@ impl ByPath {
         }
     }
 
-    fn remove(&self, name: &str) {
+    /// Deletes the file `name`: Windows has no stable way to tell it is
+    /// still `file`, and the name's random part keeps it apart.
+    fn remove(&self, name: &str, _: &std::fs::File) {
+        self.delete(name);
+    }
+
+    fn delete(&self, name: &str) {
         let _ = std::fs::remove_file(self.0.join(name));
     }
 
@@ -454,20 +470,25 @@ impl ByPath {
 /// `folder/name` with `bytes`, written under a temporary name first: linked
 /// to a name not taken, or renamed over one with `replace`.
 fn place(folder: &Folder, name: &str, bytes: &[u8], replace: bool) -> std::io::Result<()> {
-    static TEMPORARY: AtomicU64 = AtomicU64::new(0);
     if !stays(name) {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
-    let n = TEMPORARY.fetch_add(1, Ordering::Relaxed);
-    let temporary = format!(".hyscribe-upload-{}-{n}", std::process::id());
-    let mut file = folder.create(&temporary)?;
+    // Random, so no other writer of the folder picks it, not even one with
+    // the same process id in another container.
+    let made = hyscribe_auth::generate_password(16, false).and_then(|random| {
+        let temporary = format!(".hyscribe-upload-{random}");
+        folder.create(&temporary).map(|file| (temporary, file))
+    });
+    let (temporary, mut file) = made?;
     let written = file
         .write_all(bytes)
         .and_then(|()| folder.give_mode(&file))
         .and_then(|()| file.sync_all());
     let placed = written.and_then(|()| folder.put(&temporary, name, replace));
-    // Renamed, the temporary name is gone already.
-    folder.remove(&temporary);
+    #[cfg(all(test, unix))]
+    tests::after_placing(Path::new(&temporary));
+    // Renamed, the temporary name is gone, or another file's by now.
+    folder.remove(&temporary, &file);
     placed
 }
 
@@ -505,6 +526,28 @@ fn folder(base: &Path, subdir: &str) -> Option<Folder> {
         _ => None,
     }
 }
+
+/// Up to `limit` bytes of the file at `path` and its metadata, `None` unless
+/// it is a regular file: a FIFO or a device is opened without waiting on it.
+pub(crate) fn read_plain(path: &Path, limit: u64) -> Option<(Vec<u8>, std::fs::Metadata)> {
+    use std::io::Read as _;
+    #[cfg(unix)]
+    let file = rustix::fs::open(path, NOT_WAITING, rustix::fs::Mode::empty())
+        .ok()
+        .map(std::fs::File::from)?;
+    #[cfg(not(unix))]
+    let file = std::fs::File::open(path).ok()?;
+    let meta = file.metadata().ok().filter(std::fs::Metadata::is_file)?;
+    let mut bytes = Vec::new();
+    let read = file.take(limit).read_to_end(&mut bytes);
+    read.ok().map(|_| (bytes, meta))
+}
+
+/// Flags that open a file to read without waiting on a FIFO.
+#[cfg(unix)]
+const NOT_WAITING: rustix::fs::OFlags = rustix::fs::OFlags::RDONLY
+    .union(rustix::fs::OFlags::NONBLOCK)
+    .union(rustix::fs::OFlags::CLOEXEC);
 
 /// `anchor/parts...` open, and its path, each folder of `parts` made if
 /// missing and opened from the one above it without following a link.
@@ -708,7 +751,16 @@ impl Uploads {
 
     /// Deletes an upload `handle()` wrote, when what follows stops it.
     pub(crate) fn discard(&self, handled: &Handled) {
-        let _ = std::fs::remove_file(self.dir.join(&handled.file));
+        if let Some((folder, name)) = self.upload_folder(&handled.file) {
+            folder.delete(name);
+        }
+    }
+
+    /// The folder of `file`, a path within the uploads, walked and checked
+    /// as when the file was written, and the file's name.
+    fn upload_folder<'a>(&self, file: &'a str) -> Option<(Folder, &'a str)> {
+        let (subdir, name) = file.rsplit_once('/').unwrap_or(("", file));
+        folder(&self.dir, subdir).map(|folder| (folder, name))
     }
 
     /// `wp_generate_attachment_metadata( $id, $file )` of the attachment
@@ -743,11 +795,8 @@ impl Uploads {
         let Some(Ok(generated)) = generated else {
             return Err(std::io::Error::other("no metadata was made"));
         };
-        let subdir = handled
-            .file
-            .rsplit_once('/')
-            .map_or("", |(subdir, _)| subdir);
-        let folder = folder(&self.dir, subdir)
+        let (folder, _) = self
+            .upload_folder(&handled.file)
             .ok_or_else(|| std::io::Error::other("the upload's folder is not there"))?;
         for saved in &generated.files {
             let name = saved.path.rsplit('/').next().unwrap_or_default();
@@ -760,13 +809,7 @@ impl Uploads {
     /// read up to the image byte limit: `None` for a file that is missing,
     /// unreadable or not an image.
     pub(crate) fn image_size(&self, file: &str) -> Option<(u32, u32)> {
-        use std::io::Read as _;
-        let mut bytes = Vec::new();
-        let opened = std::fs::File::open(self.dir.join(file)).ok()?;
-        opened
-            .take(self.limits.bytes)
-            .read_to_end(&mut bytes)
-            .ok()?;
+        let (bytes, _) = read_plain(&self.dir.join(file), self.limits.bytes)?;
         let size = hyscribe_image::header::getimagesize(&bytes)?;
         Some((size.width, size.height))
     }
