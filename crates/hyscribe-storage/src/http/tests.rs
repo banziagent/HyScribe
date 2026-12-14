@@ -325,3 +325,35 @@ fn a_transport_without_its_runtime_is_closed() {
 async fn a_transport_drops_where_a_runtime_runs() {
     drop(plain("127.0.0.1:9".parse().unwrap(), Limits::default()));
 }
+
+#[test]
+fn a_request_in_a_log_holds_no_credential_or_body() {
+    let request = Request {
+        method: "PUT",
+        target: "/c/blob?sv=2022&sig=SECRETSIG&X-Amz-Signature=abc&prefix=a%2Fb".into(),
+        headers: vec![
+            ("Host".into(), "example.com".into()),
+            (
+                "Authorization".into(),
+                "AWS4-HMAC-SHA256 Credential=AKIA/...".into(),
+            ),
+            ("x-amz-security-token".into(), "SESSIONTOKEN".into()),
+            ("x-amz-date".into(), "20261214T000000Z".into()),
+        ],
+        body: b"private bytes".to_vec(),
+        max_body: 10,
+    };
+    let shown = format!("{request:?}");
+    for secret in ["SECRETSIG", "abc", "AKIA", "SESSIONTOKEN", "private bytes"] {
+        assert!(!shown.contains(secret), "{shown}");
+    }
+    assert!(shown.contains("sv=2022"), "{shown}");
+    assert!(shown.contains("prefix=a%2Fb"), "{shown}");
+    assert!(shown.contains("x-amz-date"), "{shown}");
+    assert!(shown.contains("13 bytes"), "{shown}");
+    let bare = Request {
+        target: "/c".into(),
+        ..request
+    };
+    assert!(format!("{bare:?}").contains("\"/c\""));
+}

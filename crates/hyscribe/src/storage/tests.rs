@@ -62,7 +62,7 @@ fn a_working_bucket_passes_in_proxy_mode() {
         assert_eq!(
             reply.text,
             "STORAGE is s3: bucket check-proxy in us-east-1, proxy mode\n\
-             write: ok (23 bytes)\nhead: ok (size matches)\nread: ok (a range of the object)\n\
+             write: ok (23 bytes)\nconditional write: ok (an existing object is not overwritten)\nhead: ok (size matches)\nread: ok (a range of the object)\n\
              list: ok (the probe is listed)\ndelete: ok (removed)\ndeleted: ok (the probe is gone)\n\
              The store works.\n"
         );

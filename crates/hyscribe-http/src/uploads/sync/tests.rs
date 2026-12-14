@@ -272,7 +272,7 @@ fn a_pull_never_writes_outside_the_uploads_folder() {
         let report = pull(&job(&store, &prefix, &dir), false).unwrap();
         assert!(report.failed, "{}", report.text);
         assert!(
-            report.text.contains("outside the uploads folder"),
+            report.text.contains("not a folder uploads keep"),
             "{}",
             report.text
         );
@@ -355,4 +355,68 @@ fn folders_below_the_depth_limit_are_left_out_and_every_job_count_works() {
         assert!(report.text.contains("folders too deep"), "{}", report.text);
     }
     assert_eq!(store.objects().len(), 1);
+}
+
+#[test]
+fn names_from_the_store_are_written_out_in_the_report() {
+    let names = vec!["a\u{1b}[2Jb".to_string()];
+    let outcomes = [Outcome::Failed("bad\u{7}".into())];
+    let report = report(&names, &outcomes, &["x\ny".to_string()], &[]);
+    assert!(report.failed);
+    assert!(!report.text.contains('\u{1b}'));
+    assert!(!report.text.contains('\u{7}'));
+    assert!(report.text.contains("a\\u{1b}[2Jb: bad\\u{7}"));
+    assert!(report.text.contains("left out: x\\ny\n"));
+}
+
+#[test]
+fn a_temporary_file_has_a_name_of_its_own_and_is_never_reused() {
+    let (first, second) = (temporary_name(), temporary_name());
+    assert_ne!(first, second);
+    assert!(first.starts_with(".pull-") && first.ends_with(".part"));
+    let dir = tempfile::tempdir().unwrap();
+    let (store, prefix) = (Memory::new(), prefix());
+    store.insert("uploads/a.txt", b"abc");
+    let path = dir.path().join("planted");
+    std::fs::write(&path, b"mine").unwrap();
+    let report = pull(&job(&store, &prefix, dir.path()), false).unwrap();
+    assert!(!report.failed, "{}", report.text);
+    let job = job(&store, &prefix, dir.path());
+    let key = Key::new(&prefix, "a.txt").unwrap();
+    assert!(write_parts(&job, &key, &path, 3).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+}
+
+#[test]
+fn personal_data_exports_are_neither_pushed_nor_pulled_nor_compared() {
+    let (dir, store, prefix) = (site(), Memory::new(), prefix());
+    file(
+        dir.path(),
+        "wp-personal-data-exports/export.zip",
+        b"private",
+    );
+    let pushed = push(&job(&store, &prefix, dir.path()), false, false).unwrap();
+    assert!(
+        pushed.text.contains(
+            "left out: wp-personal-data-exports: personal data exports stay on this machine"
+        ),
+        "{}",
+        pushed.text
+    );
+    assert!(
+        store
+            .objects()
+            .keys()
+            .all(|key| !key.contains("wp-personal-data-exports"))
+    );
+    store.insert("uploads/wp-personal-data-exports/other.zip", b"x");
+    let other = tempfile::tempdir().unwrap();
+    let pulled = pull(&job(&store, &prefix, other.path()), false).unwrap();
+    assert!(
+        !other.path().join("wp-personal-data-exports").exists(),
+        "{}",
+        pulled.text
+    );
+    let checked = verify(&job(&store, &prefix, dir.path())).unwrap();
+    assert!(!checked.text.contains("other.zip"), "{}", checked.text);
 }

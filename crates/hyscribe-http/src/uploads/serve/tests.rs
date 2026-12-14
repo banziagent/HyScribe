@@ -153,6 +153,15 @@ static TURNS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// A site serving a bucket of `store`, its files public at `public`.
 async fn bucketed(store: &Arc<Memory>, public: Option<&str>) -> Arc<Site> {
+    bucketed_with(store, public, None).await
+}
+
+/// [`bucketed`] with the personal data exports kept in `exports`.
+async fn bucketed_with(
+    store: &Arc<Memory>,
+    public: Option<&str>,
+    exports: Option<&std::path::Path>,
+) -> Arc<Site> {
     let mut values: std::collections::HashMap<String, String> = [
         ("STORAGE", "s3"),
         ("STORAGE_BUCKET", "test-bucket"),
@@ -175,6 +184,10 @@ async fn bucketed(store: &Arc<Memory>, public: Option<&str>) -> Arc<Site> {
     let site = Arc::into_inner(crate::tests::oracle_site().await).unwrap();
     let objects = Arc::clone(store) as Arc<dyn hyscribe_storage::Objects>;
     let uploads = Uploads::bucket(objects, &config, 1 << 20, ImageLimits::default());
+    let uploads = match exports {
+        Some(dir) => uploads.with_exports_in(dir.to_path_buf()),
+        None => uploads,
+    };
     Arc::new(site.with_uploads(uploads))
 }
 
@@ -336,6 +349,17 @@ async fn a_bucket_that_fails_gives_nothing_or_stops_the_body() {
     );
 }
 
+/// Every place is free again: other tests that read from a bucket may hold one for a moment.
+async fn settled() {
+    for _ in 0..500 {
+        if READS.available_permits() == READERS {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(READS.available_permits(), READERS);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn too_many_readers_are_told_to_come_back() {
     let _turn = TURNS.lock().await;
@@ -351,9 +375,81 @@ async fn too_many_readers_are_told_to_come_back() {
         ask(&site, "/wp-content/uploads/a.mp3", &[]).await.status(),
         StatusCode::OK
     );
-    // A body in flight holds its place until it is dropped.
-    let first = ask(&site, "/wp-content/uploads/a.mp3", &[]).await;
-    assert_eq!(READS.available_permits(), READERS - 1);
-    drop(first);
-    assert_eq!(READS.available_permits(), READERS);
+    // A body nobody reads holds no place: idle clients cannot starve others.
+    let mut idle = Vec::new();
+    for _ in 0..READERS + 4 {
+        idle.push(ask(&site, "/wp-content/uploads/a.mp3", &[]).await);
+    }
+    assert!(idle.iter().all(|r| r.status() == StatusCode::OK));
+    settled().await;
+    let more = ask(&site, "/wp-content/uploads/a.mp3", &[]).await;
+    assert_eq!(more.status(), StatusCode::OK);
+    // Their chunks are still read, one at a time, when they are taken.
+    for response in idle {
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await;
+        assert_eq!(body.unwrap(), "0123456789");
+    }
+    settled().await;
+    // No turn comes while every place is taken, and a body then ends in an error.
+    let slow = ask(&site, "/wp-content/uploads/a.mp3", &[]).await;
+    let held = READS.try_acquire_many(READERS as u32).unwrap();
+    assert!(
+        axum::body::to_bytes(slow.into_body(), usize::MAX)
+            .await
+            .is_err()
+    );
+    drop(held);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_stops_reading_is_cut_off() {
+    let _turn = TURNS.lock().await;
+    let store = Arc::new(Memory::new());
+    store.insert("site/uploads/a.mp3", b"0123456789");
+    let site = bucketed(&store, None).await;
+    let Place::Bucket(remote) = site.uploads.as_ref().unwrap().place() else {
+        unreachable!()
+    };
+    let stalled = std::time::Instant::now().checked_sub(IDLE + std::time::Duration::from_secs(1));
+    let stream = Streamed {
+        remote: Arc::clone(remote),
+        file: "a.mp3".into(),
+        next: 0,
+        last: 9,
+        left: 10,
+        pending: None,
+        taken: stalled.unwrap(),
+    };
+    let body = axum::body::to_bytes(Body::new(stream), usize::MAX).await;
+    assert!(body.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn personal_data_exports_are_served_from_this_machine_in_both_modes() {
+    let _turn = TURNS.lock().await;
+    let store = Arc::new(Memory::new());
+    store.insert(
+        "site/uploads/wp-personal-data-exports/x.zip",
+        b"from the bucket",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("wp-personal-data-exports");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("x.zip"), b"local").unwrap();
+    let path = "/wp-content/uploads/wp-personal-data-exports/x.zip";
+    for public in [None, Some("https://cdn.example.com/up")] {
+        let site = bucketed_with(&store, public, Some(dir.path())).await;
+        let got = ask(&site, path, &[]).await;
+        assert_eq!(got.status(), StatusCode::OK, "{public:?}");
+        assert!(got.headers().get(header::LOCATION).is_none());
+        assert_eq!(text(got).await, b"local");
+        // A name that is not there is not looked for in the bucket.
+        let none = ask(&site, &path.replace("x.zip", "y.zip"), &[]).await;
+        assert_eq!(none.status(), StatusCode::NOT_FOUND);
+        // No folder of its own: nothing is sent to the bucket's public URL.
+        let site = bucketed_with(&store, public, None).await;
+        let none = ask(&site, path, &[]).await;
+        assert_eq!(none.status(), StatusCode::NOT_FOUND);
+        assert!(none.headers().get(header::LOCATION).is_none());
+    }
 }

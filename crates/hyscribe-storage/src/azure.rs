@@ -374,7 +374,7 @@ fn missing(response: &Response) -> bool {
 
 /// The failure an answer's status and body describe.
 fn failed(response: &Response) -> Error {
-    Error::Status(response.status, code(response))
+    Error::status(response.status, &code(response))
 }
 
 /// The description of the blob an answer describes.

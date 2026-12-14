@@ -951,7 +951,7 @@ async fn a_name_that_stays_taken_gives_php_s_message() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_size_that_cannot_be_put_takes_back_what_was_put() {
+async fn a_size_that_cannot_be_put_is_left_out_and_the_original_stays() {
     let store = Arc::new(hyscribe_storage::memory::Memory::new());
     let uploads = in_bucket(&store, None);
     let site = site_with(&[]).await;
@@ -969,15 +969,140 @@ async fn a_size_that_cannot_be_put_takes_back_what_was_put() {
     store.fail_when(|call, key| {
         call == hyscribe_storage::memory::Call::Put && key.ends_with("photo-300x225.jpg")
     });
-    let failed = uploads.generate(&site, &handled, 5).unwrap_err();
+    let kept = uploads.generate(&site, &handled, 5).unwrap();
+    // The row's original and the other size stay; the metadata names only them.
+    assert_eq!(kept.files.len(), 1);
+    let held = store.objects();
+    let keys: Vec<&str> = held.keys().map(String::as_str).collect();
     assert_eq!(
-        failed,
-        Refused::Message(
-            "The uploaded file could not be moved to wp-content/uploads/2026/11.".into()
-        )
+        keys,
+        [
+            "site/uploads/2026/11/photo-150x150.jpg",
+            "site/uploads/2026/11/photo.jpg"
+        ]
     );
-    // The first size and the original are gone with it.
-    assert!(store.objects().is_empty(), "{:?}", store.objects().keys());
+    let Value::Array(meta) = &kept.meta else {
+        panic!("an array");
+    };
+    let sizes = meta
+        .iter()
+        .find_map(|(key, value)| match (key, value) {
+            (hyscribe_phpser::Key::String(k), Value::Array(sizes)) if k == b"sizes" => Some(sizes),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(sizes.len(), 1);
+    assert_eq!(
+        sizes[0].0,
+        hyscribe_phpser::Key::String(b"thumbnail".to_vec())
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scaled_original_that_cannot_be_put_stops_the_upload() {
+    let store = Arc::new(hyscribe_storage::memory::Memory::new());
+    let uploads = in_bucket(&store, None);
+    let site = site_with(&[]).await;
+    let time = ("2026-11-17 00:00:00", WHO);
+    let handled = uploads
+        .handle(&site, sent("big.jpg", corpus("big.jpg")), time, false)
+        .unwrap();
+    store.fail_when(|call, key| {
+        call == hyscribe_storage::memory::Call::Put && key.ends_with("-scaled.jpg")
+    });
+    let failed = uploads.generate(&site, &handled, 5).unwrap_err();
+    assert_eq!(failed, Refused::Failed("a size was not written".into()));
+    // Nothing is taken back: the original is what the row names.
+    assert!(store.objects().contains_key("site/uploads/2026/11/big.jpg"));
+}
+
+/// A bucket that counts the bytes it hands out.
+struct Counting {
+    inner: Arc<hyscribe_storage::memory::Memory>,
+    sent: std::sync::atomic::AtomicU64,
+}
+
+impl hyscribe_storage::Objects for Counting {
+    fn put(
+        &self,
+        key: &hyscribe_storage::Key,
+        bytes: &[u8],
+        options: &hyscribe_storage::PutOptions,
+        condition: hyscribe_storage::Condition,
+    ) -> Result<hyscribe_storage::Stored, hyscribe_storage::Error> {
+        self.inner.put(key, bytes, options, condition)
+    }
+
+    fn get(
+        &self,
+        key: &hyscribe_storage::Key,
+        range: Option<(u64, u64)>,
+        max: usize,
+    ) -> Result<Option<hyscribe_storage::Object>, hyscribe_storage::Error> {
+        let got = self.inner.get(key, range, max)?;
+        let len = got.as_ref().map_or(0, |got| got.bytes.len() as u64);
+        self.sent
+            .fetch_add(len, std::sync::atomic::Ordering::SeqCst);
+        Ok(got)
+    }
+
+    fn head(
+        &self,
+        key: &hyscribe_storage::Key,
+    ) -> Result<Option<hyscribe_storage::Meta>, hyscribe_storage::Error> {
+        self.inner.head(key)
+    }
+
+    fn list(
+        &self,
+        prefix: &str,
+        max: usize,
+    ) -> Result<Vec<hyscribe_storage::xml::Entry>, hyscribe_storage::Error> {
+        self.inner.list(prefix, max)
+    }
+
+    fn delete(&self, key: &hyscribe_storage::Key) -> Result<(), hyscribe_storage::Error> {
+        self.inner.delete(key)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_size_of_an_image_in_a_bucket_is_read_from_its_first_bytes() {
+    let store = Arc::new(hyscribe_storage::memory::Memory::new());
+    let counting = Arc::new(Counting {
+        inner: Arc::clone(&store),
+        sent: std::sync::atomic::AtomicU64::new(0),
+    });
+    let objects = Arc::clone(&counting) as Arc<dyn hyscribe_storage::Objects>;
+    let uploads = Uploads::bucket(
+        objects,
+        &bucket_config(None),
+        1 << 20,
+        ImageLimits::default(),
+    );
+    // A real header followed by megabytes that are never needed.
+    let mut image = corpus("small.jpg").to_vec();
+    image.extend(std::iter::repeat_n(0_u8, 5 << 20));
+    store.insert("site/uploads/2026/11/a.jpg", &image);
+    let size = uploads.image_size("2026/11/a.jpg");
+    assert_eq!(size.map(|s| s.0 > 0 && s.1 > 0), Some(true));
+    let sent = counting.sent.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(sent <= HEADER_BYTES, "{sent} bytes were read");
+    // A file that is no image is read in growing parts, up to the limit, and gives none.
+    store.insert("site/uploads/2026/11/b.jpg", &vec![7_u8; 3 << 20]);
+    assert_eq!(uploads.image_size("2026/11/b.jpg"), None);
+    // A header that needs more than the first part is still found.
+    let small = corpus("small.jpg").to_vec();
+    let at = small.windows(2).position(|w| w == [0xFF, 0xDB]).unwrap();
+    let (head, tail) = small.split_at(at);
+    let mut late = head.to_vec();
+    for _ in 0..4 {
+        late.extend([0xFF, 0xFE, 0xEA, 0x62]);
+        late.extend(vec![0_u8; 0xEA62 - 2]);
+    }
+    late.extend(tail);
+    store.insert("site/uploads/2026/11/c.jpg", &late);
+    assert!(uploads.image_size("2026/11/c.jpg").is_some());
 }
 
 /// Uploads, their sizes, a range, a condition and a delete against a real store: the MinIO container.

@@ -30,7 +30,7 @@ All keys go in `.env` (see [configuration.md](configuration.md)). A missing or b
 ## Serving uploads
 
 - Public URL mode: with `STORAGE_PUBLIC_URL` set, every URL HyScribe makes for an upload uses it, as the bucket URL of S3 Uploads is used. A URL is `STORAGE_PUBLIC_URL`, `/`, `STORAGE_PREFIX`, `/` and the path. A request that still reaches `/wp-content/uploads/...` (a post written before the move) is answered `301` to it. Changing `STORAGE_PUBLIC_URL` changes every media URL, so HyScribe empties its page cache at the next start
-- Proxy mode: with it empty, HyScribe streams the object from the store with `Range`, `If-Modified-Since`, `If-None-Match` and `If-Range`, and the same type, `nosniff` and download rules as local files. Nothing is buffered whole, 32 reads run at once at most (more wait or answer `503`), and only keys under the prefix are served
+- Proxy mode: with it empty, HyScribe streams the object from the store with `Range`, `If-Modified-Since`, `If-None-Match` and `If-Range`, and the same type, `nosniff` and download rules as local files. Nothing is buffered whole, 32 reads from the store run at once at most (a request waits a second for its turn, then answers `503`; a client that stops reading is cut off after a minute), and only keys under the prefix are served
 
 ## Checking the setup
 
@@ -38,7 +38,7 @@ All keys go in `.env` (see [configuration.md](configuration.md)). A missing or b
 ./hyscribe storage check
 ```
 
-writes, reads (whole and a range), lists and deletes a probe object, and asks the public URL for it when there is one. It prints each step's result and never a secret. It exits 1 when a step fails.
+writes a probe object twice (the second put must be refused, which shows the store honours `If-None-Match`, as uploads need so that two of one name never replace each other), reads (a range), lists and deletes it, and asks the public URL for it when there is one. It prints each step's result and never a secret. It exits 1 when a step fails.
 
 ## Moving a site
 
@@ -49,7 +49,7 @@ writes, reads (whole and a range), lists and deletes a probe object, and asks th
 ./hyscribe storage pull
 ```
 
-- `push` puts every file of the uploads folder the bucket lacks or holds at another size, with the type, cache control and ACL a new upload gets, and checks the size of each in the bucket. A run that stopped goes on where it did. `--delete-local` reads each file back and deletes the local file only when the bytes match. A file over 256 MiB is reported and not put
+- `push` puts every file of the uploads folder the bucket lacks or holds at another size, with the type, cache control and ACL a new upload gets, and checks the size of each in the bucket. A run that stopped goes on where it did. `--delete-local` reads each file back and deletes the local file only when the bytes match byte for byte; it asks no question first, so run `storage verify` or `--dry-run` before you rely on it. Personal data export files (`wp-personal-data-exports/`) are never put in the bucket: they stay in the uploads folder and are served from it in both modes. A file over 256 MiB is reported and not put
 - `pull` writes the files of the bucket the folder lacks, each under a temporary name linked to its own. A file the folder holds at another size is left and reported
 - `verify` reads both sides and reports what is in one only, what differs in size and what differs in bytes. It exits 1 on any difference
 - `--jobs N` (default 4, at most 32) sets how many files are worked on at once; each running job holds one file in memory. Files with hidden names, links and anything that is not a plain file are left out and listed
@@ -73,7 +73,7 @@ STORAGE_SECRET_ACCESS_KEY=...
 STORAGE_PUBLIC_URL=https://my-site-media.s3.eu-west-1.amazonaws.com
 ```
 
-Give the user put, get, delete and list on the bucket's prefix only, and make the objects readable by the public (a bucket policy), or put CloudFront in front and use its address as `STORAGE_PUBLIC_URL`. On an EC2 instance, ECS or EKS task use `STORAGE_CREDENTIALS=instance` and leave the keys out: HyScribe reads the role's credentials from the instance metadata service (IMDSv2) or the container credentials endpoint and renews them before they end.
+Give the user put, get, delete and list on the bucket's prefix only, and make the objects readable by the public (a bucket policy), or put CloudFront in front and use its address as `STORAGE_PUBLIC_URL`. On an EC2 instance or an ECS task use `STORAGE_CREDENTIALS=instance` and leave the keys out: HyScribe reads the role's credentials from the instance metadata service (IMDSv2) or the container credentials endpoint and renews them before they end. EKS Pod Identity and IRSA (web identity tokens) are not supported: on EKS use keys.
 
 ### Cloudflare R2
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use crate::Error;
+
 #[test]
 fn the_fuzz_entry_point_reads_every_shape() {
     for data in [
@@ -26,5 +28,20 @@ fn the_credentials_entry_point_reads_every_shape() {
         b"\xff\x00",
     ] {
         crate::fuzzing::credentials(data);
+    }
+}
+
+#[test]
+fn a_status_code_that_is_not_plain_is_dropped() {
+    assert_eq!(
+        Error::status(403, "AccessDenied"),
+        Error::Status(403, "AccessDenied".into())
+    );
+    assert_eq!(
+        Error::status(403, "a.b9"),
+        Error::Status(403, "a.b9".into())
+    );
+    for odd in ["\u{1b}[31mred", "has space", "ü", &"a".repeat(65)] {
+        assert_eq!(Error::status(500, odd), Error::Status(500, String::new()));
     }
 }

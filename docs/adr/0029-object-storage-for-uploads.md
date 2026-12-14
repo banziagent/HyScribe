@@ -47,7 +47,8 @@ Read from the plugin's source (`s3-uploads.php`, `inc/namespace.php`, `inc/class
 ## Consequences
 
 - Several instances can share one bucket, and media can come from a CDN
-- A put of every size is a network call: an upload takes longer than a local write, and fails as a whole (nothing inserted, what was put deleted) when a put fails
+- A put of every size is a network call: an upload takes longer than a local write. When the put of the original fails the upload fails and nothing is inserted; when the put of a size fails the original and the row stay and the attachment's metadata leaves that size out, as PHP does when it cannot write a size (the log names it), and nothing is taken back from the bucket after the row is inserted
+- Personal data exports are never put in the bucket and are served from the uploads folder in both modes, never by a redirect; a read from the bucket holds one of 32 permits only while it runs, and a client that stops reading is cut off
 - Uniqueness of a name is checked in the bucket, closed against a race by a conditional put (`If-None-Match: *`)
 - A switch of `STORAGE_PUBLIC_URL` changes every media URL, so it flushes the page cache
 - Tests need a store: MinIO for the S3 API and Azurite for Azure Blob Storage, each pinned by digest and started beside the databases by `reference/default-install/db.sh` with `HYSCRIBE_MINIO=on`, so no test needs a cloud account; both check every signature. Without them the tests that need them skip. R2, AWS and Azure are checked by hand before a release with a throwaway key

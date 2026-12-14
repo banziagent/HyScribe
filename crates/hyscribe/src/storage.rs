@@ -141,12 +141,13 @@ pub(crate) fn uploads(
             config.image_limits,
         ));
     };
-    Ok(hyscribe_http::Uploads::bucket(
+    let uploads = hyscribe_http::Uploads::bucket(
         objects,
         bucket,
         config.upload_max_size,
         config.image_limits,
-    ))
+    );
+    Ok(uploads.with_exports_in(dir))
 }
 
 /// Whether the address uploads are fetched from is not the one the last

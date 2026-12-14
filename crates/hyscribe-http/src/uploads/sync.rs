@@ -80,6 +80,12 @@ fn local(dir: &Path) -> Result<(BTreeMap<String, u64>, Vec<String>), String> {
         for entry in read.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let relative = folder.join(&name);
+            if folder.as_os_str().is_empty() && name == super::EXPORTS {
+                left.push(format!(
+                    "{name}: personal data exports stay on this machine"
+                ));
+                continue;
+            }
             let shown = relative.to_string_lossy().replace('\\', "/");
             let Ok(kind) = entry.file_type() else {
                 left.push(format!("{shown}: cannot be read"));
@@ -112,6 +118,7 @@ fn remote(job: &Job<'_>) -> Result<BTreeMap<String, u64>, String> {
     Ok(listed
         .into_iter()
         .filter_map(|entry| Some((entry.key.strip_prefix(&base)?.to_string(), entry.size)))
+        .filter(|(name, _)| !super::private(name))
         .collect())
 }
 
@@ -198,7 +205,8 @@ fn report(names: &[String], outcomes: &[Outcome], left: &[String], extra: &[Stri
     lines.extend(extra.iter().cloned());
     let mut text = String::new();
     for line in lines.iter().take(LINES) {
-        text.push_str(line);
+        // Names and reasons come from the store: nothing a terminal acts on.
+        text.push_str(&hyscribe_storage::check::shown(line));
         text.push('\n');
     }
     if lines.len() > LINES {
@@ -326,16 +334,11 @@ fn download(job: &Job<'_>, relative: &str, size: u64) -> Result<(), String> {
     if !relative.split('/').all(stays) {
         return Err("not a name uploads keep".into());
     }
-    let path = job.dir.join(relative);
-    let folder = path.parent().ok_or("no folder")?;
-    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let inside = folder.canonicalize().map_err(|e| e.to_string())?;
-    let root = job.dir.canonicalize().map_err(|e| e.to_string())?;
-    if !inside.starts_with(&root) {
-        return Err("outside the uploads folder".into());
-    }
-    let name = path.file_name().ok_or("no name")?.to_string_lossy();
-    let temporary = folder.join(format!(".{name}.part"));
+    let (subdir, name) = relative.rsplit_once('/').unwrap_or(("", relative));
+    // The folders are made one at a time, none followed if it is a link.
+    let folder = super::folder(job.dir, subdir).ok_or("not a folder uploads keep")?;
+    let path = folder.join(name);
+    let temporary = folder.join(temporary_name());
     let written = write_parts(job, &key, &temporary, size);
     let linked = written.and_then(|()| {
         if path.exists() {
@@ -349,8 +352,22 @@ fn download(job: &Job<'_>, relative: &str, size: u64) -> Result<(), String> {
     linked
 }
 
+/// A name for a file being written, which no one can guess.
+fn temporary_name() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let drawn = std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish();
+    format!(".pull-{drawn:016x}.part")
+}
+
 fn write_parts(job: &Job<'_>, key: &Key, temporary: &Path, size: u64) -> Result<(), String> {
-    let mut file = File::create(temporary).map_err(|e| e.to_string())?;
+    // A name that exists, a link included, is refused rather than followed.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(temporary)
+        .map_err(|e| e.to_string())?;
     let mut first = 0;
     while first < size {
         let last = (first + CHUNK).min(size) - 1;

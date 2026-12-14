@@ -41,14 +41,29 @@ fn shown(name: &str) -> Option<&'static str> {
     (shown || kind == "application/pdf" || kind == "text/plain").then_some(kind)
 }
 
-/// How many requests read from a bucket at once: the others are told to
-/// come back, so a burst of downloads cannot take every connection.
+/// How many reads from a bucket run at once. A permit is held only while
+/// one read is in flight (the stat, or one chunk), never while a client
+/// takes its time, so slow clients cannot starve the others.
 const READERS: usize = 32;
+
+/// How long a read waits for its turn before the request is told to come back.
+const WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The longest one read from the bucket is waited for.
+const READ_TIME: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The longest a client may leave the body before it asks for the next chunk.
+const IDLE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The bytes read from the bucket for one chunk of a body.
 const CHUNK: u64 = 4 << 20;
 
 static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(READERS);
+
+/// A turn at the bucket, waited for briefly.
+async fn turn() -> Option<tokio::sync::SemaphorePermit<'static>> {
+    tokio::time::timeout(WAIT, READS.acquire()).await.ok()?.ok()
+}
 
 /// The upload at the URL path `path`, answering `headers`' preconditions
 /// at `now`; `None` for a path outside the uploads or a file not there.
@@ -68,6 +83,10 @@ pub(crate) async fn serve(
     }
     match uploads.place() {
         Place::Folder(local) => folder(local, &decoded, headers, now),
+        // Personal data exports are served from this machine, never from the bucket.
+        Place::Bucket(_) if super::private(&decoded) => {
+            folder(uploads.exports.as_deref()?, &decoded, headers, now)
+        }
         Place::Bucket(remote) => bucket(remote, &decoded, headers, now).await,
     }
 }
@@ -113,14 +132,14 @@ async fn bucket(
         );
         return Some(moved.into_response());
     }
-    let Ok(permit) = READS.try_acquire() else {
+    let Some(permit) = turn().await else {
         let busy = [(header::RETRY_AFTER, HeaderValue::from_static("1"))];
         return Some((StatusCode::SERVICE_UNAVAILABLE, busy).into_response());
     };
     let (reader, file) = (Arc::clone(remote), decoded.to_string());
-    let meta = tokio::task::spawn_blocking(move || reader.stat(&file))
-        .await
-        .ok()??;
+    let meta = tokio::task::spawn_blocking(move || reader.stat(&file)).await;
+    drop(permit);
+    let meta = meta.ok()??;
     let etag = meta.etag.clone().unwrap_or_else(|| {
         format!(
             "\"{:x}-{:x}\"",
@@ -176,7 +195,7 @@ async fn bucket(
             last,
             left: length,
             pending: None,
-            _permit: permit,
+            taken: std::time::Instant::now(),
         };
         *response.body_mut() = Body::new(stream);
     }
@@ -192,7 +211,8 @@ struct Streamed {
     last: u64,
     left: u64,
     pending: Option<tokio::task::JoinHandle<Option<Vec<u8>>>>,
-    _permit: tokio::sync::SemaphorePermit<'static>,
+    /// When the client last took a chunk.
+    taken: std::time::Instant,
 }
 
 impl hyper::body::Body for Streamed {
@@ -208,12 +228,19 @@ impl hyper::body::Body for Streamed {
             if this.next > this.last {
                 return Poll::Ready(None);
             }
+            if this.taken.elapsed() > IDLE {
+                return Poll::Ready(Some(Err(std::io::Error::other(
+                    "the client stopped reading",
+                ))));
+            }
             let first = this.next;
             let end = first.saturating_add(CHUNK - 1).min(this.last);
             this.next = end + 1;
             let (remote, file) = (Arc::clone(&this.remote), this.file.clone());
-            this.pending = Some(tokio::task::spawn_blocking(move || {
-                remote.range(&file, (first, end))
+            this.pending = Some(tokio::spawn(async move {
+                let _turn = turn().await?;
+                let read = tokio::task::spawn_blocking(move || remote.range(&file, (first, end)));
+                tokio::time::timeout(READ_TIME, read).await.ok()?.ok()?
             }));
         }
         let Some(pending) = this.pending.as_mut() else {
@@ -226,6 +253,7 @@ impl hyper::body::Body for Streamed {
         Poll::Ready(Some(match read {
             Ok(Some(bytes)) => {
                 this.left = this.left.saturating_sub(bytes.len() as u64);
+                this.taken = std::time::Instant::now();
                 Ok(Frame::data(Bytes::from(bytes)))
             }
             _ => Err(std::io::Error::other(

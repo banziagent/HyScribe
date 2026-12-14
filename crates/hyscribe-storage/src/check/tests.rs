@@ -14,7 +14,7 @@ fn a_working_store_passes_every_step() {
     assert!(report.passed());
     assert_eq!(
         report.text(),
-        "write: ok (23 bytes)\nhead: ok (size matches)\nread: ok (a range of the object)\n\
+        "write: ok (23 bytes)\nconditional write: ok (an existing object is not overwritten)\nhead: ok (size matches)\nread: ok (a range of the object)\n\
          list: ok (the probe is listed)\ndelete: ok (removed)\ndeleted: ok (the probe is gone)\n"
     );
     assert!(store.objects().is_empty());
@@ -162,4 +162,65 @@ fn failures_are_told_without_secrets() {
     ] {
         assert_eq!(why(&Error::Transport(error)), said);
     }
+}
+
+/// A store that takes `If-None-Match` as no condition at all.
+struct Careless(Memory);
+
+impl Objects for Careless {
+    fn put(
+        &self,
+        key: &Key,
+        bytes: &[u8],
+        options: &PutOptions,
+        _: Condition,
+    ) -> Result<Stored, Error> {
+        self.0.put(key, bytes, options, Condition::Replace)
+    }
+
+    fn get(
+        &self,
+        key: &Key,
+        range: Option<(u64, u64)>,
+        max: usize,
+    ) -> Result<Option<crate::Object>, Error> {
+        self.0.get(key, range, max)
+    }
+
+    fn head(&self, key: &Key) -> Result<Option<crate::Meta>, Error> {
+        self.0.head(key)
+    }
+
+    fn list(&self, prefix: &str, max: usize) -> Result<Vec<crate::xml::Entry>, Error> {
+        self.0.list(prefix, max)
+    }
+
+    fn delete(&self, key: &Key) -> Result<(), Error> {
+        self.0.delete(key)
+    }
+}
+
+#[test]
+fn a_store_that_ignores_the_condition_fails_the_check() {
+    let store = Careless(Memory::new());
+    let report = run(&store, &prefix(), 7, None);
+    assert!(!report.passed());
+    assert!(
+        report
+            .text()
+            .contains("conditional write: failed (the store overwrote")
+    );
+    assert!(report.text().contains("If-None-Match"));
+    // The probe is still taken away.
+    assert!(store.0.objects().is_empty());
+}
+
+#[test]
+fn what_a_store_supplies_is_written_out_before_it_is_printed() {
+    assert_eq!(shown("plain"), "plain");
+    assert_eq!(shown("a\u{1b}[31mb\nc"), "a\\u{1b}[31mb\\nc");
+    assert_eq!(
+        why(&Error::Status(403, "x\u{7}y".into())),
+        "status 403, x\\u{7}y"
+    );
 }

@@ -97,6 +97,15 @@ pub enum Error {
     TooMany,
 }
 
+impl Error {
+    /// A failed status with the store's `code`, kept only when it looks like
+    /// one (letters, digits and dots, short), as it is printed to operators.
+    pub fn status(status: u16, code: &str) -> Self {
+        let plain = code.len() <= 64 && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+        Error::Status(status, if plain { code.into() } else { String::new() })
+    }
+}
+
 /// The calls the uploads make of an object store, the same for each backend.
 pub trait Objects: Send + Sync {
     /// Stores `bytes` at `key`.

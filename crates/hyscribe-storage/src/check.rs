@@ -41,7 +41,7 @@ impl Report {
 fn why(error: &Error) -> String {
     match error {
         Error::Status(status, code) if code.is_empty() => format!("status {status}"),
-        Error::Status(status, code) => format!("status {status}, {code}"),
+        Error::Status(status, code) => format!("status {status}, {}", shown(code)),
         Error::Transport(error) => match error {
             HttpError::Connect => "could not connect",
             HttpError::Tls => "the TLS handshake failed",
@@ -55,6 +55,17 @@ fn why(error: &Error) -> String {
         Error::Credentials => "no credentials".into(),
         Error::TooMany => "too many objects".into(),
     }
+}
+
+/// `text` with anything a terminal could act on written out, for names and
+/// codes a store supplies.
+pub fn shown(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| match c.is_control() {
+            true => c.escape_default().collect::<Vec<_>>(),
+            false => vec![c],
+        })
+        .collect()
 }
 
 /// `outcome` as a step's.
@@ -93,6 +104,16 @@ pub fn run(
     let written = stored.1.is_ok();
     steps.push(stored);
     if written {
+        // A store that ignores `If-None-Match` would let two uploads of one
+        // name overwrite each other, so the same put must now be refused.
+        let again = objects.put(&key, PROBE, &options, Condition::Absent);
+        steps.push(step("conditional write", again, |stored| match stored {
+            Stored::Taken => Ok("an existing object is not overwritten".into()),
+            Stored::Done => Err(
+                "the store overwrote an existing object: it ignores If-None-Match, which uploads need to never replace a file"
+                    .into(),
+            ),
+        }));
         let head = objects.head(&key);
         steps.push(step("head", head, |meta| match meta {
             Some(meta) if meta.size == PROBE.len() as u64 => Ok("size matches".into()),

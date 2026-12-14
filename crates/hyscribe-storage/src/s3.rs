@@ -211,7 +211,7 @@ fn missing(response: &Response) -> bool {
 
 /// The failure an answer's status and body describe.
 fn failed(response: &Response) -> Error {
-    Error::Status(response.status, xml::failure(&response.body).code)
+    Error::status(response.status, &xml::failure(&response.body).code)
 }
 
 /// The description of the object an answer describes.

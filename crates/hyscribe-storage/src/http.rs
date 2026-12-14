@@ -127,7 +127,7 @@ impl Default for Limits {
 }
 
 /// A request to the endpoint.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Request {
     /// `GET`, `PUT`, `HEAD`, `DELETE`.
     pub method: &'static str,
@@ -139,6 +139,53 @@ pub struct Request {
     pub body: Vec<u8>,
     /// The most bytes of answer body read.
     pub max_body: usize,
+}
+
+/// Whether a header or query name carries a credential or a signature.
+fn secret_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    [
+        "authorization",
+        "token",
+        "signature",
+        "sig",
+        "cookie",
+        "key",
+        "secret",
+    ]
+    .iter()
+    .any(|word| name == *word || name.contains(word))
+}
+
+/// What a log may hold of a request: no credential, signature or body.
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (path, query) = self.target.split_once('?').unwrap_or((&self.target, ""));
+        let query: Vec<String> = query
+            .split('&')
+            .filter(|pair| !pair.is_empty())
+            .map(|pair| match pair.split_once('=') {
+                Some((name, _)) if secret_name(name) => format!("{name}=[redacted]"),
+                _ => pair.to_string(),
+            })
+            .collect();
+        let headers: Vec<(&str, &str)> = self
+            .headers
+            .iter()
+            .map(|(name, value)| match secret_name(name) {
+                true => (name.as_str(), "[redacted]"),
+                false => (name.as_str(), value.as_str()),
+            })
+            .collect();
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("path", &path)
+            .field("query", &query)
+            .field("headers", &headers)
+            .field("body", &format_args!("{} bytes", self.body.len()))
+            .field("max_body", &self.max_body)
+            .finish()
+    }
 }
 
 /// An answer.
