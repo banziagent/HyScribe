@@ -4,7 +4,6 @@
 //! account's Shared Key, or sent with a shared access signature the
 //! operator made.
 
-use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use ring::hmac;
@@ -90,6 +89,12 @@ pub fn valid_account(account: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
+/// Whether `key` is an account key as the portal shows it: base64 of some
+/// bytes.
+pub fn valid_key(key: &str) -> bool {
+    key.len() <= 2048 && unbase64(key).is_some_and(|bytes| !bytes.is_empty())
+}
+
 /// The endpoint requests go to: `url` when it is given, else the account's
 /// own address.
 pub fn endpoint(
@@ -130,22 +135,26 @@ pub fn string_to_sign(request: &Canonical<'_>) -> String {
         .iter()
         .map(|(name, value)| format!("{name}:{}\n", value.trim()))
         .collect();
-    let mut query: Vec<(&str, &str)> = request.query.to_vec();
+    let mut query: Vec<(String, &str)> = request
+        .query
+        .iter()
+        .map(|(name, value)| (name.to_ascii_lowercase(), *value))
+        .collect();
     query.sort_unstable();
     let mut resource = format!("/{}{}", request.account, request.path);
-    let mut last = "";
+    let mut last = String::new();
     for (name, value) in query {
         // A name given twice is one line, its values joined by commas.
         let line = match name == last {
             true => format!(",{value}"),
-            false => format!("\n{}:{value}", name.to_ascii_lowercase()),
+            false => format!("\n{name}:{value}"),
         };
         resource.push_str(&line);
         last = name;
     }
     let length = request.length.map(|length| length.to_string());
     format!(
-        "{}\n\n\n{}\n\n{}\n\n\n\n{}\n\n\n{}{headers}{resource}",
+        "{}\n\n\n{}\n\n{}\n\n\n\n{}\n\n\n{headers}{resource}",
         request.method,
         length.unwrap_or_default(),
         request.content_type,
@@ -297,6 +306,10 @@ impl Azure {
                 .iter()
                 .map(|(name, value)| (name.to_string(), value.to_string())),
         );
+        // Put Blob wants a length even for no body, which hyper leaves out.
+        if method == "PUT" && body.is_empty() {
+            sent.push(("content-length".into(), "0".into()));
+        }
         sent.extend(authorization.map(|value| ("authorization".to_string(), value)));
         let mut sorted: Vec<(String, String)> = pairs
             .iter()
@@ -476,3 +489,6 @@ impl Objects for Azure {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod azurite;

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::sync::Arc;
+
 use hyscribe_fetch::RootCertStore;
 
 use super::*;
@@ -128,6 +130,12 @@ fn names_of_accounts_and_containers_are_checked() {
     for name in ["ab", "My", "my-account", "a.b", &"a".repeat(25)] {
         assert!(!valid_account(name), "{name}");
     }
+    assert!(
+        valid_key(KEY)
+            && !valid_key("")
+            && !valid_key("not base64!")
+            && !valid_key(&"AAAA".repeat(600))
+    );
     assert!(endpoint(None, "myaccount", false).is_ok());
     assert!(endpoint(Some("http://10.0.0.1"), "myaccount", false).is_err());
 }
@@ -176,7 +184,10 @@ fn a_put_sends_what_the_signature_covers() {
     assert_eq!(again.as_deref(), Some(headers["authorization"].as_str()));
     let replace = store.put(&key("a.txt"), b"", &options, Condition::Replace);
     assert_eq!(replace, Ok(Stored::Done));
-    assert!(!seen(&server, 1).1.contains_key("if-none-match"));
+    let second = seen(&server, 1).1;
+    assert!(!second.contains_key("if-none-match"));
+    // A Put Blob with no body still says so.
+    assert_eq!(second.get("content-length").map(String::as_str), Some("0"));
 }
 
 #[test]
@@ -246,7 +257,6 @@ fn a_whole_get_a_big_body_and_a_missing_container() {
             Reply::answer(200, &[], b"whole"),
             Reply::answer(200, &[], b"too long a body"),
             Reply::answer(404, &[("x-ms-error-code", "ContainerNotFound")], b""),
-            Reply::answer(200, &[("content-length", "5")], b""),
         ],
         None,
     );
@@ -261,11 +271,6 @@ fn a_whole_get_a_big_body_and_a_missing_container() {
         store.get(&key("a"), None, 4),
         Err(Error::Status(404, "ContainerNotFound".into()))
     );
-    // A description of a size alone: HEAD answers its length without a body.
-    assert_eq!(
-        store.head(&key("a")).unwrap().map(|meta| meta.size),
-        Some(5)
-    );
 }
 
 #[test]
@@ -274,7 +279,7 @@ fn head_and_delete() {
         vec![
             Reply::answer(404, &[("x-ms-error-code", "BlobNotFound")], b""),
             Reply::answer(500, &[], b""),
-            Reply::answer(200, &[], b""),
+            Reply::Bytes(b"HTTP/1.1 200 OK\r\n\r\n".to_vec()),
             Reply::answer(202, &[], b""),
             Reply::answer(404, &[], b"<Error><Code>BlobNotFound</Code></Error>"),
             Reply::answer(403, &[], b""),

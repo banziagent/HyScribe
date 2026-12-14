@@ -24,11 +24,10 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
             let sextet = usize::try_from((group >> shift) & 63).unwrap_or(0);
             out.push(char::from(ALPHABET.get(sextet).copied().unwrap_or(b'=')));
         }
-        // A chunk of one byte leaves two characters, of two bytes three.
-        for _ in chunk.len()..3 {
-            out.pop();
-            out.push('=');
-        }
+        // A chunk of one byte keeps two characters, of two bytes three.
+        let padding = 3 - chunk.len();
+        out.truncate(out.len() - padding);
+        out.push_str(&"=".repeat(padding));
     }
     out
 }

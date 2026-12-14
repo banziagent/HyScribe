@@ -25,7 +25,7 @@ fn s3(more: &[(&str, &str)]) -> Result<Bucket, ConfigError> {
     // A later pair replaces an earlier one.
     match read(&pairs)? {
         Storage::S3(bucket) => Ok(bucket),
-        Storage::Local => Err(ConfigError::Missing("STORAGE")),
+        Storage::Local | Storage::Azure(_) => Err(ConfigError::Missing("STORAGE")),
     }
 }
 
@@ -42,7 +42,7 @@ fn uploads_stay_local_by_default() {
     assert_eq!(read(&[("STORAGE_BUCKET", "x")]), Ok(Storage::Local));
     assert_eq!(
         read(&[("STORAGE", "ftp")]).unwrap_err().to_string(),
-        "STORAGE is invalid: must be local or s3"
+        "STORAGE is invalid: must be local, s3 or azure"
     );
 }
 
@@ -292,4 +292,134 @@ fn secrets_never_print() {
     let shown = format!("{bucket:?}");
     assert!(!shown.contains("s3cr3t") && !shown.contains("t0ken-value"));
     assert!(shown.contains("redacted"));
+}
+
+const AZURE_KEY: &str = "YXp1cmUgdGVzdCBrZXkgMDEyMzQ1Njc4OWFiY2RlZg==";
+
+fn azure(more: &[(&str, &str)]) -> Result<Bucket, ConfigError> {
+    let mut pairs = vec![
+        ("STORAGE", "azure"),
+        ("STORAGE_BUCKET", "uploads-container"),
+        ("STORAGE_ACCESS_KEY_ID", "myaccount"),
+        ("STORAGE_SECRET_ACCESS_KEY", AZURE_KEY),
+    ];
+    pairs.extend_from_slice(more);
+    match read(&pairs)? {
+        Storage::Azure(bucket) => Ok(bucket),
+        _ => Err(ConfigError::Missing("STORAGE")),
+    }
+}
+
+#[test]
+fn an_azure_container_with_its_defaults() {
+    let container = azure(&[]).unwrap();
+    assert_eq!(
+        (container.name.as_str(), container.region.as_str()),
+        ("uploads-container", "")
+    );
+    assert_eq!(container.endpoint, None);
+    assert!(!container.path_style);
+    assert_eq!(
+        container.credentials,
+        Credentials::Keys {
+            access_key_id: "myaccount".into(),
+            secret_access_key: Secret::new(AZURE_KEY),
+            session_token: None,
+        }
+    );
+    assert_eq!(Storage::Azure(container.clone()).bucket(), Some(&container));
+    assert_eq!(Storage::Local.bucket(), None);
+    // An endpoint of its own does not turn path style on.
+    let own = azure(&[("STORAGE_ENDPOINT", "https://myaccount.blob.example.com")]).unwrap();
+    assert!(!own.path_style);
+    let emulator = azure(&[
+        ("STORAGE_ENDPOINT", "http://127.0.0.1:10000"),
+        ("STORAGE_ALLOW_PRIVATE_ENDPOINT", "yes"),
+        ("STORAGE_PATH_STYLE", "yes"),
+    ])
+    .unwrap();
+    assert!(emulator.path_style);
+}
+
+#[test]
+fn an_azure_account_may_give_a_shared_access_signature_in_place_of_its_key() {
+    let pairs = [
+        ("STORAGE", "azure"),
+        ("STORAGE_BUCKET", "uploads-container"),
+        ("STORAGE_ACCESS_KEY_ID", "myaccount"),
+        ("STORAGE_SESSION_TOKEN", "sv=2023-11-03&sig=abc%2B"),
+    ];
+    let Ok(Storage::Azure(container)) = read(&pairs) else {
+        panic!("a container");
+    };
+    assert_eq!(
+        container.credentials,
+        Credentials::Sas {
+            account: "myaccount".into(),
+            token: Secret::new("sv=2023-11-03&sig=abc%2B")
+        }
+    );
+    assert!(!format!("{container:?}").contains("abc"));
+}
+
+#[test]
+fn azure_keys_that_cannot_be_used_are_named() {
+    for (more, message) in [
+        (
+            ("STORAGE_BUCKET", "Bad_Container"),
+            "STORAGE_BUCKET is invalid: must be a container name: 3 to 63 lower case letters, digits and single hyphens",
+        ),
+        (
+            ("STORAGE_BUCKET", "a--b"),
+            "STORAGE_BUCKET is invalid: must be a container name: 3 to 63 lower case letters, digits and single hyphens",
+        ),
+        (
+            ("STORAGE_ACCESS_KEY_ID", "My-Account"),
+            "STORAGE_ACCESS_KEY_ID is invalid: must be the storage account's name: 3 to 24 lower case letters and digits",
+        ),
+        (
+            ("STORAGE_SECRET_ACCESS_KEY", "not base64!"),
+            "STORAGE_SECRET_ACCESS_KEY is invalid: must be the account key as the portal shows it, in base64",
+        ),
+        (
+            ("STORAGE_SESSION_TOKEN", "sv=1&sig=2"),
+            "STORAGE_SESSION_TOKEN is invalid: is set with STORAGE_SECRET_ACCESS_KEY: give the account key or a shared access signature, not both",
+        ),
+        (
+            ("STORAGE_ACL", "public-read"),
+            "STORAGE_ACL is invalid: must be none: Azure has no ACL for a blob",
+        ),
+    ] {
+        assert_eq!(azure(&[more]).unwrap_err().to_string(), message, "{more:?}");
+    }
+    let without = |key: &str| {
+        let pairs: Vec<(&str, &str)> = [
+            ("STORAGE", "azure"),
+            ("STORAGE_BUCKET", "uploads-container"),
+            ("STORAGE_ACCESS_KEY_ID", "myaccount"),
+            ("STORAGE_SECRET_ACCESS_KEY", AZURE_KEY),
+        ]
+        .into_iter()
+        .filter(|(name, _)| *name != key)
+        .collect();
+        read(&pairs).unwrap_err().to_string()
+    };
+    assert_eq!(
+        without("STORAGE_ACCESS_KEY_ID"),
+        "STORAGE_ACCESS_KEY_ID is not set"
+    );
+    assert_eq!(
+        without("STORAGE_SECRET_ACCESS_KEY"),
+        "STORAGE_SECRET_ACCESS_KEY is not set"
+    );
+    assert_eq!(without("STORAGE_BUCKET"), "STORAGE_BUCKET is not set");
+    assert_eq!(
+        azure(&[
+            ("STORAGE_CREDENTIALS", "instance"),
+            ("STORAGE_ACCESS_KEY_ID", "")
+        ])
+        .unwrap_err()
+        .to_string(),
+        "STORAGE_SECRET_ACCESS_KEY is invalid: is set with STORAGE_CREDENTIALS=instance, which uses the host's role"
+    );
 }

@@ -13,11 +13,13 @@
 # wordpress_saves nothing until a test loads the install into it, and
 # wordpress_ttd the Theme Test Data fixture when it has been built
 # (reference/theme-test-data/build.sh).
-# HYSCRIBE_MINIO=on also starts a MinIO container (an S3 compatible store
-# with the test keys in MINIO_ACCESS_KEY and MINIO_SECRET_KEY below, and no
-# bucket) on a port Docker picks on 127.0.0.1, and writes its URL to
-# $TMPDIR/hyscribe-db-<port>/minio.endpoint, for the tests of the storage
-# client (ADR 0029). Without it the storage tests that need MinIO skip.
+# HYSCRIBE_MINIO=on also starts two object stores for the tests of the
+# storage clients (ADR 0029): MinIO (an S3 compatible store with the test
+# keys in MINIO_ACCESS_KEY and MINIO_SECRET_KEY below, and no bucket) and
+# Azurite (Azure Blob Storage's emulator, with its well known account), each
+# on a port Docker picks on 127.0.0.1 and written to
+# $TMPDIR/hyscribe-db-<port>/minio.endpoint and azurite.endpoint. Without it
+# the storage tests that need them skip.
 # Needs docker (or podman with DOCKER=podman).
 set -euo pipefail
 
@@ -38,6 +40,8 @@ esac
 MINIO_IMAGE="${MINIO_IMAGE:-cgr.dev/chainguard/minio@sha256:a5d54a78afeaed84a5e8b58e68bb19257945156cecf1ed3bf463e9301a514ac4}"
 MINIO_ACCESS_KEY=hyscribe-test
 MINIO_SECRET_KEY=reference-only-secret
+# Microsoft's emulator of Azure Blob Storage, which checks every signature.
+AZURITE_IMAGE="${AZURITE_IMAGE:-mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec}"
 NAME="${HYSCRIBE_DB_CONTAINER:-hyscribe-default-install-db}"
 PORT="${HYSCRIBE_DB_PORT:-33061}"
 # php.sh joins this network to reach the database as "db".
@@ -59,7 +63,7 @@ case "${1:-}" in
     if [ -n "$(ls -A "$SOCKETS")" ]; then
       "$DOCKER" run --rm -v "$SOCKETS:/run/mysqld" --entrypoint rm "$IMAGE" -f \
         /run/mysqld/mysqld.sock /run/mysqld/mysqld.sock.lock /run/mysqld/mysqld.pid \
-        /run/mysqld/minio.endpoint
+        /run/mysqld/minio.endpoint /run/mysqld/azurite.endpoint
     fi
     # A certificate authority and the server's certificate, made afresh for
     # each server and never kept: the tests of DB_SSL_MODE read ca.pem here.
@@ -136,17 +140,34 @@ case "${1:-}" in
       # The folder belongs to the database image's user by now.
       "$DOCKER" run --rm -v "$SOCKETS:/run/mysqld" --entrypoint sh "$IMAGE" -c \
         "echo http://127.0.0.1:$minio_port > /run/mysqld/minio.endpoint"
+      "$DOCKER" rm -fv "$NAME-azurite" >/dev/null 2>&1 || true
+      "$DOCKER" run -d --name "$NAME-azurite" --network "$NETWORK" --network-alias azurite \
+        -p 127.0.0.1::10000 "$AZURITE_IMAGE" \
+        azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --inMemoryPersistence --skipApiVersionCheck >/dev/null
+      azurite_port="$("$DOCKER" port "$NAME-azurite" 10000/tcp | head -n 1 | sed 's/.*://')"
+      tries=0
+      until curl -sS -o /dev/null "http://127.0.0.1:$azurite_port/" >/dev/null 2>&1; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 60 ]; then
+          "$DOCKER" logs --tail 20 "$NAME-azurite" >&2 || true
+          echo "$NAME-azurite did not start within 60 seconds" >&2
+          exit 1
+        fi
+        sleep 1
+      done
+      "$DOCKER" run --rm -v "$SOCKETS:/run/mysqld" --entrypoint sh "$IMAGE" -c \
+        "echo http://127.0.0.1:$azurite_port > /run/mysqld/azurite.endpoint"
     fi
     echo "default install $version on 127.0.0.1:$PORT (databases wordpress and wordpress_terms$([ -f "$ttd" ] && echo ' and wordpress_ttd'), user wordpress)"
     ;;
   down)
     "$DOCKER" rm -fv "$NAME" >/dev/null
-    "$DOCKER" rm -fv "$NAME-minio" >/dev/null 2>&1 || true
+    "$DOCKER" rm -fv "$NAME-minio" "$NAME-azurite" >/dev/null 2>&1 || true
     # The image's user owns the certificate files once the server ran.
     if [ -e "$SOCKETS/ca.pem" ]; then
       "$DOCKER" run --rm -v "$SOCKETS:/run/mysqld" --entrypoint rm "$IMAGE" -f \
         /run/mysqld/ca.pem /run/mysqld/server-cert.pem /run/mysqld/server-key.pem \
-        /run/mysqld/minio.endpoint
+        /run/mysqld/minio.endpoint /run/mysqld/azurite.endpoint
     fi
     "$DOCKER" network rm "$NETWORK" >/dev/null 2>&1 || true
     ;;

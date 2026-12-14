@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use hyscribe_storage::Prefix;
+use hyscribe_storage::azure::{valid_account, valid_container, valid_key};
 use hyscribe_storage::http::{Endpoint, EndpointError};
 use hyscribe_storage::s3::valid_bucket;
 
@@ -30,6 +31,18 @@ pub enum Storage {
     Local,
     /// A bucket of an S3 API store.
     S3(Bucket),
+    /// A container of Azure Blob Storage.
+    Azure(Bucket),
+}
+
+impl Storage {
+    /// The bucket or container, none for the uploads folder.
+    pub fn bucket(&self) -> Option<&Bucket> {
+        match self {
+            Storage::Local => None,
+            Storage::S3(bucket) | Storage::Azure(bucket) => Some(bucket),
+        }
+    }
 }
 
 /// How requests to the store are signed.
@@ -44,6 +57,15 @@ pub enum Credentials {
         secret_access_key: Secret,
         /// The session token.
         session_token: Option<Secret>,
+    },
+    /// A shared access signature of an Azure storage account:
+    /// `STORAGE_ACCESS_KEY_ID` is the account, `STORAGE_SESSION_TOKEN` the
+    /// token.
+    Sas {
+        /// The storage account.
+        account: String,
+        /// The token, the query string of a signed request.
+        token: Secret,
     },
     /// The role of the host the service runs on.
     Instance,
@@ -107,6 +129,60 @@ fn secret(key: &'static str, value: &str) -> Result<String, ConfigError> {
     }
 }
 
+/// The keys that sign for S3: the key id and its secret, and a session
+/// token for temporary ones.
+fn s3_keys<'v>(get: &dyn Fn(&str) -> Option<&'v str>) -> Result<Credentials, ConfigError> {
+    let required = |key: &'static str| get(key).ok_or(ConfigError::Missing(key));
+    Ok(Credentials::Keys {
+        access_key_id: secret("STORAGE_ACCESS_KEY_ID", required("STORAGE_ACCESS_KEY_ID")?)?,
+        secret_access_key: Secret::new(secret(
+            "STORAGE_SECRET_ACCESS_KEY",
+            required("STORAGE_SECRET_ACCESS_KEY")?,
+        )?),
+        session_token: match get("STORAGE_SESSION_TOKEN") {
+            Some(token) => Some(Secret::new(secret("STORAGE_SESSION_TOKEN", token)?)),
+            None => None,
+        },
+    })
+}
+
+/// The keys that sign for Azure: the account with its key, or with a shared
+/// access signature in the session token's place.
+fn azure_keys<'v>(get: &dyn Fn(&str) -> Option<&'v str>) -> Result<Credentials, ConfigError> {
+    let account =
+        get("STORAGE_ACCESS_KEY_ID").ok_or(ConfigError::Missing("STORAGE_ACCESS_KEY_ID"))?;
+    if !valid_account(account) {
+        return Err(invalid(
+            "STORAGE_ACCESS_KEY_ID",
+            "must be the storage account's name: 3 to 24 lower case letters and digits",
+        ));
+    }
+    let account = account.to_string();
+    match (
+        get("STORAGE_SECRET_ACCESS_KEY"),
+        get("STORAGE_SESSION_TOKEN"),
+    ) {
+        (Some(key), None) if valid_key(key) => Ok(Credentials::Keys {
+            access_key_id: account,
+            secret_access_key: Secret::new(key),
+            session_token: None,
+        }),
+        (Some(_), None) => Err(invalid(
+            "STORAGE_SECRET_ACCESS_KEY",
+            "must be the account key as the portal shows it, in base64",
+        )),
+        (None, Some(token)) => Ok(Credentials::Sas {
+            account,
+            token: Secret::new(secret("STORAGE_SESSION_TOKEN", token)?),
+        }),
+        (Some(_), Some(_)) => Err(invalid(
+            "STORAGE_SESSION_TOKEN",
+            "is set with STORAGE_SECRET_ACCESS_KEY: give the account key or a shared access signature, not both",
+        )),
+        (None, None) => Err(ConfigError::Missing("STORAGE_SECRET_ACCESS_KEY")),
+    }
+}
+
 /// The storage keys of `values`, which may lack every other key.
 pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError> {
     let get = |key: &str| {
@@ -115,20 +191,34 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
             .map(String::as_str)
             .filter(|value| !value.is_empty())
     };
-    match get("STORAGE") {
+    let azure = match get("STORAGE") {
         None | Some("local") => return Ok(Storage::Local),
-        Some("s3") => {}
-        Some(_) => return Err(invalid("STORAGE", "must be local or s3")),
-    }
+        Some("s3") => false,
+        Some("azure") => true,
+        Some(_) => return Err(invalid("STORAGE", "must be local, s3 or azure")),
+    };
     let required = |key: &'static str| get(key).ok_or(ConfigError::Missing(key));
     let name = required("STORAGE_BUCKET")?;
-    if !valid_bucket(name) {
+    let named = if azure {
+        valid_container(name)
+    } else {
+        valid_bucket(name)
+    };
+    if !named {
         return Err(invalid(
             "STORAGE_BUCKET",
-            "must be 3 to 63 lower case letters, digits, dots and hyphens",
+            if azure {
+                "must be a container name: 3 to 63 lower case letters, digits and single hyphens"
+            } else {
+                "must be 3 to 63 lower case letters, digits, dots and hyphens"
+            },
         ));
     }
-    let region = required("STORAGE_REGION")?;
+    // Azure has no regions to name.
+    let region = match azure {
+        true => "",
+        false => required("STORAGE_REGION")?,
+    };
     let region_name = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
     if region.len() > 32 || !region.bytes().all(region_name) {
         return Err(invalid(
@@ -161,23 +251,15 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
             ),
         })?;
     }
+    // S3 stores at an address of their own are asked by path, Azure's by host.
     let path_style = boolean(
         get("STORAGE_PATH_STYLE"),
         "STORAGE_PATH_STYLE",
-        endpoint.is_some(),
+        endpoint.is_some() && !azure,
     )?;
     let credentials = match get("STORAGE_CREDENTIALS") {
-        None | Some("keys") => Credentials::Keys {
-            access_key_id: secret("STORAGE_ACCESS_KEY_ID", required("STORAGE_ACCESS_KEY_ID")?)?,
-            secret_access_key: Secret::new(secret(
-                "STORAGE_SECRET_ACCESS_KEY",
-                required("STORAGE_SECRET_ACCESS_KEY")?,
-            )?),
-            session_token: match get("STORAGE_SESSION_TOKEN") {
-                Some(token) => Some(Secret::new(secret("STORAGE_SESSION_TOKEN", token)?)),
-                None => None,
-            },
-        },
+        None | Some("keys") if azure => azure_keys(&get)?,
+        None | Some("keys") => s3_keys(&get)?,
         Some("instance") => {
             let keys = [
                 "STORAGE_ACCESS_KEY_ID",
@@ -198,10 +280,16 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
         Some(url) => Some(public_url(url, allow_private_endpoint)?),
         None => None,
     };
-    let acl = match get("STORAGE_ACL") {
-        None | Some("none") => None,
-        Some(acl) if ACLS.contains(&acl) => Some(acl.to_string()),
-        Some(_) => {
+    let acl = match (get("STORAGE_ACL"), azure) {
+        (None | Some("none"), _) => None,
+        (Some(_), true) => {
+            return Err(invalid(
+                "STORAGE_ACL",
+                "must be none: Azure has no ACL for a blob",
+            ));
+        }
+        (Some(acl), false) if ACLS.contains(&acl) => Some(acl.to_string()),
+        (Some(_), false) => {
             return Err(invalid(
                 "STORAGE_ACL",
                 "must be none, public-read, private, authenticated-read, bucket-owner-read or bucket-owner-full-control",
@@ -216,7 +304,7 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
             "must be a Cache-Control value of printable characters",
         ));
     }
-    Ok(Storage::S3(Bucket {
+    let bucket = Bucket {
         name: name.to_string(),
         prefix,
         region: region.to_string(),
@@ -227,7 +315,12 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
         acl,
         cache_control: cache_control.to_string(),
         allow_private_endpoint,
-    }))
+    };
+    Ok(if azure {
+        Storage::Azure(bucket)
+    } else {
+        Storage::S3(bucket)
+    })
 }
 
 #[cfg(test)]
