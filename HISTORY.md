@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-14: Trusted proxies on managed platforms (ADR 0031)
+
+- `TRUSTED_PROXIES` takes `private`: loopback, RFC 1918, `100.64.0.0/10` and `fc00::/7`, IPv4-mapped forms matched as IPv4, link-local left out, for a proxy whose private address changes. Off unless named
+- The address is read as before: the last `X-Forwarded-For` entry from a believed peer, the peer itself otherwise; a public peer cannot name an address, tested at each range's edge and through the login limits, and a test checks that no other code reads a forwarding header or the connection's peer
+- The start log and `hyscribe config check` warn that the port must be reachable only through the proxy, and name a `BIND_HOST` outside the private ranges
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode

@@ -649,6 +649,24 @@ fn trusted_proxies(config: &Config) -> Option<Vec<hyscribe_config::proxies::Cidr
     }
 }
 
+/// The start log's warning where `TRUSTED_PROXIES=private` is in effect
+/// (ADR 0031), naming a `BIND_HOST` outside its ranges.
+fn private_proxies_warning(config: &Config) -> Option<String> {
+    if !(config.server.behind_proxy && config.trusted_private) {
+        return None;
+    }
+    let bind = config.server.bind_host;
+    let public = if bind.is_unspecified() || hyscribe_config::proxies::is_private(bind) {
+        String::new()
+    } else {
+        format!(" BIND_HOST {bind} is not a loopback or private address.")
+    };
+    Some(format!(
+        "warning: TRUSTED_PROXIES=private believes X-Forwarded-For from every loopback and \
+         private peer: the HTTP port must be reachable only through the platform's proxy.{public}"
+    ))
+}
+
 /// What installing plugins from hs-admin reads with
 /// `EXTENSION_BROWSER_INSTALL=on`, the plugins of the installation `home`.
 fn browser_install(
@@ -789,6 +807,9 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                 std::process::id(),
                 mode_name(config.mode),
             );
+            if let Some(warning) = private_proxies_warning(&config) {
+                let _ = writeln!(out, "{warning}");
+            }
             let _ = writeln!(out, "{fetching}");
             let _ = writeln!(out, "{mailing}");
             let (mut lines, cron) = cron::service(&config, site_paths.home());
@@ -1067,7 +1088,7 @@ fn describe(config: &Config) -> String {
          Listen: {bind}:{http_port}{proxy}\n\
          Mode: {mode}\n\
          Uploads: {uploads}\n\
-         Keys and salts: {salts} of 8 set\n",
+         Keys and salts: {salts} of 8 set\n{warning}",
         user = db.user,
         address = db.address(),
         name = db.name,
@@ -1085,6 +1106,7 @@ fn describe(config: &Config) -> String {
             .as_ref()
             .map_or("hyscribe/uploads".into(), |p| p.display().to_string()),
         salts = config.salts.len(),
+        warning = private_proxies_warning(config).map_or(String::new(), |w| w + "\n"),
     )
 }
 
