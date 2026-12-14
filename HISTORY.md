@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-14: A CDN in front, replicas, cron from a scheduler
+
+- `CDN_CACHE_TTL` (unset by default) adds `Cache-Control: public, max-age=0, s-maxage=N` and `CDN-Cache-Control: max-age=N` to exactly the answers the page cache keeps, with the cache on or off: one decision of the request and of the answer, shared with the cache, never a request with a login, post password, settings or commenter cookie, an answer that sets a cookie, a status other than 200 or anything but a visitor's page, posts feed or sitemap ([ADR 0027](docs/adr/0027-page-cache-on-disk.md) amendment). HyScribe purges no CDN
+- `docs/operators/replicas.md` says what several replicas on one database keep apart (the object and page caches, sessions, login limits, uploads), how to run `hyscribe cron run` from a scheduler with `DISABLE_WP_CRON`, and how many database connections a process opens, which TLS mode suits a database reached over a network and what a request answers when the database is away
+- Tested: `hyscribe cron run` waits for a held `doing_cron` lock and exits 0, and takes one left over a minute ago; a site whose database goes away answers the database error page within the pool's five second wait and serves the next request once it is back. `/wp-cron.php` over HTTP still answers 501
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
