@@ -534,3 +534,10 @@ path = "fuzz_targets/storage_xml.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "upload_range"
+path = "fuzz_targets/upload_range.rs"
+test = false
+doc = false
+bench = false

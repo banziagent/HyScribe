@@ -957,3 +957,104 @@ async fn a_size_that_cannot_be_put_takes_back_what_was_put() {
     // The first size and the original are gone with it.
     assert!(store.objects().is_empty(), "{:?}", store.objects().keys());
 }
+
+/// Uploads, their sizes, a range, a condition and a delete against a real store: the MinIO container.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_real_bucket_keeps_serves_and_forgets_uploads() {
+    hyscribe_storage::minio::with_minio(|| {
+        tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(real_bucket()));
+    });
+}
+
+async fn real_bucket() {
+    use tower::ServiceExt as _;
+    let name = format!(
+        "e2e-{}-{}",
+        std::process::id(),
+        std::time::UNIX_EPOCH.elapsed().unwrap().as_millis()
+    );
+    let client = Arc::new(hyscribe_storage::minio::bucket(&name));
+    let mut config = bucket_config(None);
+    config.name = name;
+    let uploads = Uploads::bucket(client.clone(), &config, 1 << 20, ImageLimits::default());
+    let site = Arc::new(site_with(&[]).await.with_uploads(uploads));
+    let uploads = site.uploads.clone().unwrap();
+    let time = ("2026-11-17 00:00:00", WHO);
+    let handled = uploads
+        .handle(&site, sent("photo.jpg", corpus("photo.jpg")), time, false)
+        .unwrap();
+    assert_eq!(handled.file, "2026/11/photo.jpg");
+    let generated = uploads.generate(&site, &handled, 5).unwrap();
+    assert_eq!(generated.files.len(), 2);
+    // A second upload of the name is numbered past it, the first kept.
+    let again = uploads
+        .handle(&site, sent("photo.jpg", corpus("photo.jpg")), time, false)
+        .unwrap();
+    assert_eq!(again.file, "2026/11/photo-1.jpg");
+    let get = |path: &'static str, headers: Vec<(&'static str, String)>| {
+        let site = Arc::clone(&site);
+        async move {
+            let mut request = axum::http::Request::builder().uri(path);
+            for (name, value) in headers {
+                request = request.header(name, value);
+            }
+            let request = request.body(axum::body::Body::empty()).unwrap();
+            crate::router(site).oneshot(request).await.unwrap()
+        }
+    };
+    let whole = get("/wp-content/uploads/2026/11/photo.jpg", vec![]).await;
+    assert_eq!(whole.status(), 200);
+    let etag = whole.headers()[header::ETAG].to_str().unwrap().to_string();
+    assert!(whole.headers().contains_key(header::LAST_MODIFIED));
+    let bytes = axum::body::to_bytes(whole.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(&bytes[..], &corpus("photo.jpg")[..]);
+    let part = get(
+        "/wp-content/uploads/2026/11/photo.jpg",
+        vec![("range", "bytes=0-9".into())],
+    )
+    .await;
+    assert_eq!(part.status(), 206);
+    let part = axum::body::to_bytes(part.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(&part[..], &corpus("photo.jpg")[..10]);
+    let cached = get(
+        "/wp-content/uploads/2026/11/photo.jpg",
+        vec![("if-none-match", etag)],
+    )
+    .await;
+    assert_eq!(cached.status(), 304);
+    // A size is there, and every size goes with a delete.
+    assert_eq!(
+        get("/wp-content/uploads/2026/11/photo-150x150.jpg", vec![])
+            .await
+            .status(),
+        200
+    );
+    let files = [
+        (b"2026/11/photo.jpg".to_vec(), b"2026/11".to_vec()),
+        (b"2026/11/photo-150x150.jpg".to_vec(), b"2026/11".to_vec()),
+        (b"2026/11/photo-300x225.jpg".to_vec(), b"2026/11".to_vec()),
+    ];
+    uploads.delete(&files);
+    assert_eq!(
+        get("/wp-content/uploads/2026/11/photo.jpg", vec![])
+            .await
+            .status(),
+        404
+    );
+    assert_eq!(
+        get("/wp-content/uploads/2026/11/photo-150x150.jpg", vec![])
+            .await
+            .status(),
+        404
+    );
+    assert_eq!(
+        uploads.file_size(b"2026/11/photo-1.jpg"),
+        Some(Some(corpus("photo.jpg").len() as u64))
+    );
+    uploads.discard(&again);
+    assert_eq!(uploads.file_size(b"2026/11/photo-1.jpg"), Some(None));
+}

@@ -26,7 +26,7 @@ use hyscribe_phpser::{Value, is_empty_string};
 use crate::Site;
 
 pub(crate) mod attach;
-mod range;
+pub(crate) mod range;
 mod remote;
 pub(crate) mod serve;
 mod store;

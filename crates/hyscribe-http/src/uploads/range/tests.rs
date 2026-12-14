@@ -53,3 +53,20 @@ fn what_is_not_one_range_of_bytes_gives_the_whole_object() {
     }
     assert_eq!(parse(None, 1000), Range::Whole);
 }
+
+#[test]
+fn the_fuzz_entry_holds_for_every_kind_of_header() {
+    let with = |size: u64, header: &str| [&size.to_be_bytes()[..], header.as_bytes()].concat();
+    for (size, header) in [
+        (1000, "bytes=0-99"),
+        (1000, "bytes=-5"),
+        (0, "bytes=0-"),
+        (5, "x"),
+    ] {
+        fuzz(&with(size, header));
+    }
+    // Short input, and a header that is not text.
+    fuzz(b"");
+    fuzz(&[1, 2, 3]);
+    fuzz(&[0, 0, 0, 0, 0, 0, 0, 9, 0xff, 0xfe]);
+}

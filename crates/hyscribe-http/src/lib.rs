@@ -104,6 +104,7 @@ pub mod fuzzing {
     };
     pub use crate::page_cache::{Entry as PageCacheEntry, key_of as page_cache_key};
     pub use crate::redirect::{wp_sanitize_redirect, wp_validate_redirect};
+    pub use crate::uploads::range::fuzz as upload_range;
 }
 
 use reads::Reads;

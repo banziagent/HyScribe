@@ -30,5 +30,35 @@ pub fn endpoint_url() -> String {
 /// `db.sh up` left MinIO out.
 pub fn with_minio(body: impl FnOnce()) {
     let up = std::path::Path::new(&endpoint_file()).exists();
-    Some(body).filter(|_| up).into_iter().for_each(|body| body());
+    Some(body)
+        .filter(|_| up)
+        .into_iter()
+        .for_each(|body| body());
+}
+
+/// A client of the bucket `name` in the container, the bucket made if it is
+/// not there.
+pub fn bucket(name: &str) -> crate::s3::S3 {
+    use crate::http::{Limits, Transport};
+    let url = endpoint_url();
+    let (region, names) = ("us-east-1", (name, "us-east-1"));
+    let endpoint = crate::s3::endpoint(Some(&url), names, true, true);
+    let endpoint = endpoint.unwrap_or_else(|_| panic!("the container's address is not usable"));
+    let net = std::sync::Arc::new(hyscribe_fetch::System);
+    let transport = Transport::new(
+        endpoint,
+        hyscribe_fetch::RootCertStore::empty(),
+        net,
+        Limits::default(),
+    );
+    let keys = crate::Credentials {
+        access_key: ACCESS_KEY.into(),
+        secret: crate::Secret::new(SECRET_KEY.into()),
+        token: None,
+    };
+    let names = (name.to_string(), region.to_string());
+    let client = crate::s3::S3::new(transport, names, true, std::sync::Arc::new(keys));
+    // A bucket made by an earlier run is fine.
+    let _ = client.create_bucket();
+    client
 }

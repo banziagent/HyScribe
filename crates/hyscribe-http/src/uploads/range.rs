@@ -46,5 +46,17 @@ pub(crate) fn parse(header: Option<&str>, size: u64) -> Range {
     }
 }
 
+/// Reads `data` as an object's size followed by a `Range` header, and
+/// checks that no range reaches past the object.
+pub fn fuzz(data: &[u8]) {
+    let (size, header) = data.split_at(data.len().min(8));
+    let size = size
+        .iter()
+        .fold(0u64, |size, &byte| (size << 8) | u64::from(byte));
+    if let Range::Part(first, last) = parse(std::str::from_utf8(header).ok(), size) {
+        assert!(first <= last && last < size);
+    }
+}
+
 #[cfg(test)]
 mod tests;
