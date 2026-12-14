@@ -281,6 +281,35 @@ func settingsPage([]hs.Value) (hs.Value, error) {
 
 `DoSettingsSections` is a small loop over the host's `sections` pieces, which are either markup or the number of one of your callbacks with its argument; see `hs/hs.go`. The page shows under Settings at `/hs-admin/options-general?page=hyscribe-hello-go`, and the host checks the capability before your callback runs. Saving works as the [Rust guide](../rust/plugins.md#6-options-and-a-settings-page) describes, and needs a HyScribe that includes the change "options.php saves All Settings and extensions' settings groups": on a build without it, the save answers "The hello_settings options page is not in the allowed options list", and the REST route in section 9 saves the option instead.
 
+### Options in `init` and cron
+
+`hs.GetOption` is also served in `init`, where the host loads the package again once an option read there changes.
+
+`hs` has no cron helpers; the `cron` package is generated in `internal/hyscribe/sdk/cron` and called as section 15 says. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). Wrappers in the style of `hs.RegisterSetting`:
+
+```go
+func Schedule(timestamp int64, recurrence, hook string, args ...Value) error {
+	rec := cm.None[string]()
+	if recurrence != "" {
+		rec = cm.Some(recurrence)
+	}
+	r := cron.Schedule(timestamp, rec, hook, cm.ToList(args))
+	if e := r.Err(); e != nil {
+		return Why(*e)
+	}
+	return nil
+}
+
+func NextScheduled(hook string, args ...Value) (int64, bool) {
+	if at := cron.Next(hook, cm.ToList(args)).Some(); at != nil {
+		return *at, true
+	}
+	return 0, false
+}
+```
+
+They import `example.com/hyscribe-hello-go/internal/hyscribe/sdk/cron` beside the other generated packages. The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
+
 ## 9. REST routes
 
 `hs.RegisterRoute` is `register_rest_route`, in a namespace the manifest grants. The permission callback is required and runs first:

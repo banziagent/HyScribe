@@ -314,6 +314,12 @@ The page as served, after saving a greeting through the REST route of the next s
 
 On the HyScribe this guide was run with, posting the form to `options.php` answers `Error: The hello_settings options page is not in the allowed options list.`: saving an extension's settings group is a feature of builds after this one, as the [Rust guide](../rust/plugins.md#6-options-and-a-settings-page) notes. The page renders and has its nonce, and the option is saved by the REST route below.
 
+### Options in `init` and cron
+
+Not wrapped yet: `hs.h` has no cron helper, so call the generated binding. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). `wit-bindgen c` writes them as `hyscribe_sdk_cron_schedule`, `hyscribe_sdk_cron_unschedule` and `hyscribe_sdk_cron_next`, with the shapes of section 5's table: the `option` recurrence is a pointer that is `NULL` for none, `args` a list of `value`s (an empty list for no arguments), `schedule` and `unschedule` return `bool` with the error through the trailing pointer, and `next` answers an `option` of the timestamp. Read their exact prototypes in `gen/plugin.h`, and free what they return as section 5 says. The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
+
+`hs_get_option_text`, and any other call of the host, is also served in `init`, where the host loads the package again once an option read there changes.
+
 ## 10. REST routes, a table and the lifecycle
 
 ### Routes

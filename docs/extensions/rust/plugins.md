@@ -291,6 +291,33 @@ The markup of the host's pieces is the host's; the markup your callbacks print i
 
 Saving: the form posts to `options.php`, which saves the group as PHP saves a `register_setting()` group: the group's capability and nonce are checked, only the group's registered options are written, each through `sanitize_option()` and then the extension's sanitize callback, and the page comes back with its notice. An option the manifest does not grant is never saved. This needs a HyScribe built after v0.2.5; on v0.2.5 itself the save answers "not in the allowed options list", so the example also has a REST route that saves the option (section 7).
 
+### Options in `init`
+
+`options::get` also answers in `init`, so a plugin can register something that depends on an option, such as a post type whose name is stored. The host keeps what `init` read and loads the package again once one of those options changes, so the registration follows the option without a restart. The option must be granted like any other. Where a package loads on no site, as at install, the read answers `Ok(None)`. Keep what `init` does with the answer deterministic: the same option values give the same registrations.
+
+### Cron
+
+`cron::schedule`, `cron::unschedule` and `cron::next` are `wp_schedule_event()` (or `wp_schedule_single_event()` when the recurrence is `None`), `wp_clear_scheduled_hook()` and `wp_next_scheduled()`. They write and read WordPress's `cron` option as PHP does, so switching back to PHP finds the same events. The hook must be in the manifest's `[hooks] actions` and must not be a core hook; the service's cron then fires each due event of that hook to your callback, in an action with no user, with the event's arguments, and counts it against your limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly` and any a plugin adds), a timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP.
+
+```rust
+// init
+hooks::on_action("hello_prune", Callback::Prune, 10, 0)?;
+
+fn activate() -> Result<(), String> {
+    if cron::next("hello_prune", &[]).is_none() {
+        let now = clock::time().map_err(why)?;
+        cron::schedule(now + 3600, Some("daily"), "hello_prune", &[]).map_err(why)?;
+    }
+    Ok(())
+}
+
+fn deactivate() -> Result<(), String> {
+    cron::unschedule("hello_prune", &[]).map(drop).map_err(why)
+}
+```
+
+`unschedule` answers the number of events removed. The native test host records the events a test schedules, in `events` of the state `Host::state` hands out, so this code is tested with plain `cargo test`.
+
 ## 7. A REST route
 
 `rest::route` is `register_rest_route`, in a namespace the manifest grants. The permission callback is required and runs first; the callback runs only when it answers `true`:

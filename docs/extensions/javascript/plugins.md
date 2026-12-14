@@ -322,6 +322,27 @@ field() {
 
 Saving through `options.php` is the host's work, the same for every language. On the build this guide was tested on it answered "The `hello_settings` options page is not in the allowed options list", which the [Rust guide, section 6](../rust/plugins.md#6-options-and-a-settings-page) describes and which a later HyScribe lifts. The REST route below saves the option meanwhile.
 
+### Options in `init` and cron
+
+`get_option` is also served in `init`, where the host loads the package again once an option read there changes. Read it inside the `init` export, not at the module's top level, which runs once when the component is built.
+
+Cron is not wrapped in `src/sdk.ts`; import the interface as the helper imports the others. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). As generated for TypeScript, a `s64` is a `bigint`, an `option` is the value or `undefined`, and a failure is thrown as the `SdkError`:
+
+```ts
+import * as cron from "hyscribe:sdk/cron@0.8.0";
+
+export function schedule_event(timestamp: number, recurrence: string | undefined, hook: string): void {
+  cron.schedule(BigInt(timestamp), recurrence, hook, []);
+}
+
+export function next_scheduled(hook: string): number | undefined {
+  const at = cron.next(hook, []);
+  return at === undefined ? undefined : Number(at);
+}
+```
+
+The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them. The test host of section 13 answers only the interfaces `test/host.ts` implements, so a test of cron code adds a `cron` entry there.
+
 ## 10. A REST route
 
 A REST callback and its permission callback get the request as JSON (`method`, `route`, `params`, `content_type`, `body`). `route(fn)` parses it for you:

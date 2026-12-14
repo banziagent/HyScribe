@@ -276,6 +276,12 @@ end
 - The block given to `register_setting` is the `sanitize_callback`
 - The form renders under Settings with the saved value, escaped. Saving it through `options.php` answers the error of [What works today](#what-works-today) on this build, which is the host's limit and not Ruby's; the REST route of the next section saves the same option
 
+### Options in `init` and cron
+
+Not wrapped yet. The prelude has no cron call, and the bridge (`hyscribe.c`) binds only the interfaces its imports list in section 4 shows. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). To use it, add the `cron` import to the bridge beside the others, bind the three functions as methods of `HyScribe::Native` the way `option_get` is bound, and define `schedule_event`, `clear_scheduled_hook` and `next_scheduled` over them in `prelude.rb` as `get_option` is. The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
+
+`get_option` is also served in `init`, where the host loads the package again once an option read there changes. In a pre-initialized build `plugin.rb`'s top level runs with no host (section 5), so it cannot read an option, and the registrations it makes are replayed as they were numbered at build time. This guide did not try an option read in a plain build's `init`.
+
 ## 10. REST routes, a table and the lifecycle
 
 ### Routes

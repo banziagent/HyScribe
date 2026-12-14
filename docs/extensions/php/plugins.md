@@ -184,6 +184,10 @@ function hello_php_settings_page() {
 
 The page rendered as WordPress's does, with the group's nonce and the saved value escaped in the field. Saving: the form posts to `options.php`, and on the HyScribe this guide was tested with, the save answered "The `hello_php` options page is not in the allowed options list" (the same limit the Rust guide's section 6 describes). The example therefore also saves the option through a REST route (section 8), which works.
 
+### Options at load and cron
+
+Neither is available to a PHP plugin yet. The `init` callbacks run at build time (section 5), so `get_option()` there throws and the build stops; read an option in a hook that runs per request. The prelude has no cron function: `wp_schedule_event()`, `wp_schedule_single_event()`, `wp_clear_scheduled_hook()` and `wp_next_scheduled()` are not defined. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). To add them, give the Rust guest a `dispatch()` arm for each and a PHP function over `__hyscribe()` in `prelude.php`, as section 10 describes. The manifest side is the same for every language: the hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
+
 ## 8. A REST route
 
 `register_rest_route()` takes WordPress's arguments, one endpoint or a list of them, in a namespace from `[rest] namespaces`:
