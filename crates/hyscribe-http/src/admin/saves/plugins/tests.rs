@@ -3363,3 +3363,22 @@ async fn the_extension_s_account_holds_its_grants() {
     assert_eq!((plain.accounts.is_none(), unmade.as_str()), (true, ""));
     raw_sql(&config, "DROP TABLE wp_ext_log").await;
 }
+
+/// The Connectors screen counts an installed extension as the plugin it
+/// stands in for: one standing in for Akismet is shown installed, as PHP's
+/// screen shows Akismet from the oracle's plugins folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn connectors_see_the_plugin_an_extension_stands_in_for() {
+    use crate::admin::tests::{page_of, send};
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = MANIFEST.replace(
+        "replaces = \"hyscribe-test/hyscribe-test.php\"",
+        "replaces = \"akismet/akismet.php\"",
+    );
+    assert_ne!(manifest, MANIFEST);
+    let (site, cookies, _plugins) = served_with("wordpress", None, dir.path(), &manifest).await;
+    let response = send(&site, "GET", "/hs-admin/options-connectors", &cookies, None).await;
+    assert_eq!(response.status(), 200);
+    let page = page_of(response).await;
+    assert!(page.contains("akismet.php\",\"isInstalled\":true"));
+}
