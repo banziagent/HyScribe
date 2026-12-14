@@ -180,7 +180,9 @@ fn prepare(context: &Context, params: &Params, block: &Value, partials: bool) ->
             }
             if matches!(key.to_php_string().as_slice(), b"attributes" | b"supports") {
                 let changed = context.site.theme().registered("block_types");
-                let own = changed.iter().find(|(block, _)| block.to_php_string() == name);
+                let own = changed
+                    .iter()
+                    .find(|(block, _)| block.to_php_string() == name);
                 let own = own.and_then(|(_, fields)| fields.get(key));
                 return (key.clone(), own.unwrap_or(value).clone());
             }

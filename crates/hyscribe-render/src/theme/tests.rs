@@ -420,7 +420,10 @@ fn the_editor_s_own_styles_follow_the_theme() {
 #[test]
 fn a_child_theme_finds_its_files_then_its_parent_s() {
     let child = load(CHILD, None);
-    assert_eq!((child.slug(), child.template_slug()), (CHILD, "twentytwentyfive"));
+    assert_eq!(
+        (child.slug(), child.template_slug()),
+        (CHILD, "twentytwentyfive")
+    );
     assert_eq!(template_of(CHILD), Some("twentytwentyfive"));
     assert_eq!(template_of(DEFAULT), Some(DEFAULT));
     assert_eq!(template_of("gone"), None);
@@ -615,7 +618,10 @@ fn a_theme_changes_block_types() {
         let search = theme.block_type("core/search").unwrap();
         (
             search.supports.get_str("ariaLabel").cloned(),
-            search.attributes.iter().any(|(key, _)| *key == Key::String(b"ariaLabel".to_vec())),
+            search
+                .attributes
+                .iter()
+                .any(|(key, _)| *key == Key::String(b"ariaLabel".to_vec())),
         )
     };
     assert_eq!(aria(&default_theme()), (Some(Value::Bool(true)), true));

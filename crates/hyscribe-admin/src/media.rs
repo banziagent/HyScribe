@@ -11,9 +11,9 @@ use hyscribe_render::date::MONTHS;
 
 use crate::admin_bar::{BarSite, Browser};
 use crate::assets::{cookie_path, registered_script_data};
+use crate::editor::settings::allowed_mime_types;
 use crate::list_table::fill;
 use crate::page::{esc_js, json, object, text};
-use crate::editor::settings::allowed_mime_types;
 use crate::posts::PostsSite;
 
 pub(crate) mod attachment;
@@ -269,8 +269,15 @@ pub(crate) fn upload_pipeline_script(site: &dyn PostsSite, block_editor: bool) -
         ]);
         (Key::String(size.name.into_bytes()), entry)
     });
-    let zero = Value::Array(vec![(Key::Int(0), Value::Int(0)), (Key::Int(1), Value::Int(0))]);
-    let threshold = apply_filters("big_image_size_threshold", 2560i64, &[&zero, &String::new(), &0i64]);
+    let zero = Value::Array(vec![
+        (Key::Int(0), Value::Int(0)),
+        (Key::Int(1), Value::Int(0)),
+    ]);
+    let threshold = apply_filters(
+        "big_image_size_threshold",
+        2560i64,
+        &[&zero, &String::new(), &0i64],
+    );
     let depth = apply_filters("image_max_bit_depth", 16i64, &[&16i64]);
     let settings = object(vec![
         ("maxUploadFileSize", Value::Int(max_upload(site).max(0))),
@@ -287,7 +294,11 @@ pub(crate) fn upload_pipeline_script(site: &dyn PostsSite, block_editor: bool) -
         ("imageMaxBitDepth", Value::Int(depth.max(0))),
         (
             "generateAnimatedImageSubsizes",
-            Value::Bool(apply_filters("wp_generate_animated_image_subsizes", true, &[])),
+            Value::Bool(apply_filters(
+                "wp_generate_animated_image_subsizes",
+                true,
+                &[],
+            )),
         ),
         ("isBlockEditor", Value::Bool(block_editor)),
     ]);

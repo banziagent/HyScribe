@@ -47,9 +47,9 @@ pub use hooks::{Hooks, NoHooks};
 pub use mailer::{Mailer, Outgoing, Recipient};
 pub use privacy::{Action, erasure_fulfilled, export_ready, request_confirmed, user_request};
 pub use users::{
-    User, admin_email_changed, application_password_created, email_change_request, email_changed, new_admin_email,
-    new_user_to_admin, new_user_to_user, password_changed, password_reset_to_admin,
-    retrieve_password,
+    User, admin_email_changed, application_password_created, email_change_request, email_changed,
+    new_admin_email, new_user_to_admin, new_user_to_user, password_changed,
+    password_reset_to_admin, retrieve_password,
 };
 
 use hyscribe_kses::str_replace;
