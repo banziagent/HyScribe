@@ -46,7 +46,24 @@ PHP2Shell (October 2026) showed that every WordPress site can be compromised thr
 
 The HyScribe SDK is what a plugin author writes against: the Rust crate `hyscribe-sdk` (in [crates/hyscribe-sdk](crates/hyscribe-sdk), imported as `hyscribe_sdk`). It builds plugins and, with its `theme` feature, classic themes ([ADR 0023](docs/adr/0023-classic-themes.md)), each compiled to a sandboxed WebAssembly component for `wasm32-wasip2`. The HyScribe SDK has its own version, 0.8 in the latest release, which is not the HyScribe release number; a package's manifest names the SDK version it needs in `sdk = "0.8"`, and the host refuses a component built for an SDK version it does not know (manifests naming 0.1 to 0.7 still load, though only 0.8 reaches the newest calls). WordPress's PHP plugins never run as they are, and HyScribe supports only a standard WordPress database with no plugins installed. A plugin is a port to the HyScribe SDK.
 
-What is in the latest release, [v0.2.5](https://github.com/hyscaler/HyScribe/releases/tag/v0.2.5) with HyScribe SDK 0.8:
+### Write plugins in the language you know
+
+Every extension talks to the host through one WebAssembly interface (a WIT package), so any language that compiles to a WebAssembly component can build a HyScribe plugin or theme. Each guide below builds a working plugin step by step, and each was run end to end on a HyScribe site before it was published:
+
+| Language | Guide | Status |
+| --- | --- | --- |
+| Rust | [plugins](docs/extensions/rust/plugins.md), [themes](docs/extensions/rust/themes.md) | Supported: the HyScribe SDK itself |
+| JavaScript and TypeScript | [plugins and themes](docs/extensions/javascript/plugins.md) | Tested |
+| Go | [plugins and themes](docs/extensions/go/plugins.md) | Tested |
+| C and C++ | [plugins and themes](docs/extensions/c/plugins.md) | Tested |
+| Ruby | [plugins and themes](docs/extensions/ruby/plugins.md) | Experimental |
+| PHP | [plugins and themes](docs/extensions/php/plugins.md) | Experimental: PHP compiled to WebAssembly travels inside the package, so the site still runs no PHP |
+| Python | [plugins and themes](docs/extensions/python/plugins.md) | Experimental |
+| C# | [plugins and themes](docs/extensions/csharp/plugins.md) | Experimental |
+
+Whatever the language, a plugin gets the same sandbox: only the database tables, options, files, outbound hosts and mail its manifest declares, within the same time and memory limits. The PHP route is the shortest way to move existing PHP logic across, but it is not WordPress: only the functions its prelude offers exist, so an existing plugin does not run unchanged. The [extension guides](docs/extensions/README.md) start with the one interface every language shares.
+
+What is in the latest release, [v0.2.6](https://github.com/hyscaler/HyScribe/releases/tag/v0.2.6) with HyScribe SDK 0.8:
 
 - **WordPress's names:** hooks keep their WordPress names and argument order. `hooks::on_filter` is `add_filter`, `shortcodes::register` is `add_shortcode`, and the rest of the HyScribe SDK follows the same pattern (`options`, `meta`, `query`, `rest`, `admin`, `assets`, `mail`, `cron` and more). The table is in [docs/EXTENSIONS.md](docs/EXTENSIONS.md)
 - **Deny by default:** a plugin's manifest, `hyscribe.ext.toml`, lists what it asks for, and an administrator approves it on the Plugins screen. Grants cover hooks, options, post types, meta keys, taxonomies, REST namespaces, transients, roles, outbound HTTP hosts, mail, folders for attachments, the client's address, users' profiles and logins, and database tables. A call outside the grants is refused
@@ -180,7 +197,7 @@ What works of the extension runtime today: plugins, written with the HyScribe SD
 
 | Area | Status | Note |
 | --- | --- | --- |
-| WordPress's PHP plugins | ❌ | They never run: HyScribe has no PHP runtime. A plugin needs a port to the extension runtime |
+| WordPress's PHP plugins | ❌ | They never run: HyScribe has no PHP runtime. A plugin needs a port to the extension runtime, in Rust or any of the [eight languages with a guide](#write-plugins-in-the-language-you-know) |
 | Multisite | ❌ | Refused at start |
 | XML-RPC | ❌ | Not supported |
 | Database client certificates | ❌ | TLS to the database is used when the server offers it (`DB_SSL_MODE`, `DB_SSL_CA`); client certificates are not supported |
@@ -215,7 +232,7 @@ Yes, at any time. The database stays readable by PHP WordPress, and a switch-bac
 <summary><b>Will my plugins work?</b></summary>
 <br>
 
-Not as they are. WordPress's PHP plugins never run on HyScribe. Plugins are ported to sandboxed WebAssembly packages written with the HyScribe SDK, which also builds classic themes; the runtime and HyScribe SDK 0.8 are in the latest release (v0.2.5), and [eleven popular plugins are ported in part](https://github.com/hyscaler/HyScribe-Extensions/releases/tag/v0.2.4). For help porting your own, write to [contact@hyscribe.com](mailto:contact@hyscribe.com).
+Not as they are. WordPress's PHP plugins never run on HyScribe. Plugins are ported to sandboxed WebAssembly packages written with the HyScribe SDK, which also builds classic themes, or in any of eight languages, PHP among them ([Write plugins in the language you know](#write-plugins-in-the-language-you-know)); the runtime and HyScribe SDK 0.8 are in the latest release (v0.2.6), and [eleven popular plugins are ported in part](https://github.com/hyscaler/HyScribe-Extensions/releases/tag/v0.2.4). For help porting your own, write to [contact@hyscribe.com](mailto:contact@hyscribe.com).
 
 </details>
 
