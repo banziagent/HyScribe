@@ -92,6 +92,30 @@ fn files_are_placed_whole_and_only_in_their_folder() {
     assert_eq!(folder.names().unwrap(), ["a.jpg"]);
 }
 
+/// Placed by path, as on Windows, a file is made only under a name not
+/// taken, then linked to a name not taken or renamed over one, and its
+/// temporary name removed.
+#[test]
+fn files_placed_by_path_are_placed_whole() {
+    use std::io::Write as _;
+    let dir = tempfile::tempdir().unwrap();
+    let folder = ByPath(dir.path().to_path_buf());
+    let mut file = folder.create("one").unwrap();
+    file.write_all(b"one").unwrap();
+    folder.give_mode(&file).unwrap();
+    let taken = folder.create("one").unwrap_err();
+    assert_eq!(taken.kind(), std::io::ErrorKind::AlreadyExists);
+    folder.put("one", "a.jpg", false).unwrap();
+    let taken = folder.put("one", "a.jpg", false).unwrap_err();
+    assert_eq!(taken.kind(), std::io::ErrorKind::AlreadyExists);
+    std::fs::write(dir.path().join("two"), b"two").unwrap();
+    folder.put("two", "a.jpg", true).unwrap();
+    assert_eq!(std::fs::read(dir.path().join("a.jpg")).unwrap(), b"two");
+    folder.remove("one");
+    assert_eq!(folder.names().unwrap(), ["a.jpg"]);
+    assert!(ByPath(dir.path().join("missing")).names().is_err());
+}
+
 /// A temporary file is made only under a name nothing has: never over a
 /// file there, nor through a link to one elsewhere.
 #[cfg(unix)]

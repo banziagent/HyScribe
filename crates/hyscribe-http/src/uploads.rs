@@ -363,7 +363,13 @@ struct Folder(std::os::fd::OwnedFd);
 
 /// An uploads folder once checked, by its path: Windows's way.
 #[cfg(not(unix))]
-struct Folder(PathBuf);
+type Folder = ByPath;
+
+/// An uploads folder by its path, each name joined to the folder's: a
+/// junction put in place of a folder of that path after the check is
+/// followed. Windows's way; Unix tests it too.
+#[cfg(any(test, not(unix)))]
+struct ByPath(PathBuf);
 
 #[cfg(unix)]
 impl Folder {
@@ -414,10 +420,8 @@ impl Folder {
     }
 }
 
-/// By path, each name joined to the folder's; a junction put in place of a
-/// folder of that path after the check is followed.
-#[cfg(not(unix))]
-impl Folder {
+#[cfg(any(test, not(unix)))]
+impl ByPath {
     fn names(&self) -> std::io::Result<Vec<String>> {
         std::fs::read_dir(&self.0)?
             .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
@@ -494,7 +498,7 @@ fn folder(base: &Path, subdir: &str) -> Option<Folder> {
     #[cfg(not(unix))]
     let (made, path) = make_checked(anchor, &parts)
         .and_then(|path| path.canonicalize())
-        .map(|path| (Folder(path.clone()), path))
+        .map(|path| (ByPath(path.clone()), path))
         .ok()?;
     match (path.canonicalize(), base.canonicalize()) {
         (Ok(path), Ok(base)) if path.starts_with(&base) => Some(made),
