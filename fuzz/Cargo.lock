@@ -1289,7 +1289,7 @@ dependencies = [
 
 [[package]]
 name = "hyscribe-storage"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "http-body-util",
  "httpdate",
