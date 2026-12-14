@@ -13,6 +13,8 @@ use hyscribe_storage::instance::{self, Aws, AwsSource, Identity};
 use hyscribe_storage::s3::{Provider, S3, endpoint};
 use hyscribe_storage::{Objects, check, public};
 
+use hyscribe_http::uploads_sync;
+
 use crate::Reply;
 
 /// The client of the S3 bucket `bucket`, which signs with its keys.
@@ -168,6 +170,44 @@ pub(crate) fn address_changed(config: &Config, marker: &std::path::Path) -> bool
         }
     }
     changed
+}
+
+/// `hyscribe storage <command>`, for the uploads folder `dir`.
+pub(crate) fn run(
+    config: &Config,
+    dir: &std::path::Path,
+    command: &crate::StorageCommand,
+    stamp: u64,
+) -> Result<Reply, String> {
+    use crate::StorageCommand::{Check, Pull, Push, Verify};
+    let Some((objects, bucket)) = objects(&config.storage)? else {
+        return match command {
+            Check => check(config, stamp),
+            _ => Err("STORAGE is local: there is no bucket to sync with".into()),
+        };
+    };
+    let job = |jobs: usize| uploads_sync::Job {
+        objects: &*objects,
+        prefix: &bucket.prefix,
+        cache_control: &bucket.cache_control,
+        acl: bucket.acl.as_deref(),
+        dir,
+        jobs,
+    };
+    let report = match *command {
+        Check => return check(config, stamp),
+        Push {
+            dry_run,
+            delete_local,
+            jobs,
+        } => uploads_sync::push(&job(jobs), dry_run, delete_local),
+        Pull { dry_run, jobs } => uploads_sync::pull(&job(jobs), dry_run),
+        Verify { jobs } => uploads_sync::verify(&job(jobs)),
+    }?;
+    Ok(Reply {
+        text: report.text,
+        code: u8::from(report.failed),
+    })
 }
 
 /// `hyscribe storage check`: the probe object put, read, listed and

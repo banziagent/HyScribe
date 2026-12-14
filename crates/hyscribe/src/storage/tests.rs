@@ -294,3 +294,81 @@ fn a_changed_public_url_is_noticed_once() {
         &dir.path().join("file").join("marker")
     ));
 }
+
+#[test]
+fn push_pull_and_verify_run_over_a_real_bucket() {
+    use crate::StorageCommand::{Check, Pull, Push, Verify};
+    with_minio(|| {
+        let config = bucket("sync-bucket");
+        let dir = tempfile::tempdir().unwrap();
+        let (dir, text) = (dir.path(), |reply: Result<Reply, String>| reply.unwrap());
+        std::fs::create_dir_all(dir.join("2026/12")).unwrap();
+        std::fs::write(dir.join("2026/12/a.txt"), b"hello").unwrap();
+        std::fs::write(dir.join("b.txt"), b"world").unwrap();
+        let sync = |command| run(&config, dir, &command, 9);
+        let dry = text(sync(Push {
+            dry_run: true,
+            delete_local: false,
+            jobs: 2,
+        }));
+        assert!(dry.text.contains("2 put") && dry.code == 0, "{}", dry.text);
+        let verify = text(sync(Verify { jobs: 2 }));
+        assert_eq!(verify.code, 1, "{}", verify.text);
+        assert!(verify.text.contains("only local: b.txt"));
+        let push = text(sync(Push {
+            dry_run: false,
+            delete_local: false,
+            jobs: 2,
+        }));
+        assert_eq!(push.code, 0, "{}", push.text);
+        assert_eq!(text(sync(Verify { jobs: 2 })).code, 0);
+        let moved = text(sync(Push {
+            dry_run: false,
+            delete_local: true,
+            jobs: 2,
+        }));
+        assert_eq!(moved.code, 0, "{}", moved.text);
+        assert!(!dir.join("b.txt").exists());
+        let pull = text(sync(Pull {
+            dry_run: false,
+            jobs: 2,
+        }));
+        assert_eq!(pull.code, 0, "{}", pull.text);
+        assert_eq!(std::fs::read(dir.join("2026/12/a.txt")).unwrap(), b"hello");
+        assert_eq!(std::fs::read(dir.join("b.txt")).unwrap(), b"world");
+        assert_eq!(text(sync(Verify { jobs: 2 })).code, 0);
+        assert!(text(sync(Check)).text.contains("The store works."));
+    });
+}
+
+#[test]
+fn a_local_site_has_no_bucket_to_sync_with() {
+    use crate::StorageCommand::{Check, Pull};
+    let local = hyscribe_config::from_map(
+        &[("DB_NAME", "wordpress"), ("DB_USER", "wp")]
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect(),
+    )
+    .unwrap();
+    let dir = std::path::Path::new("up");
+    let pull = run(
+        &local,
+        dir,
+        &Pull {
+            dry_run: false,
+            jobs: 1,
+        },
+        1,
+    );
+    assert_eq!(
+        pull.err().as_deref(),
+        Some("STORAGE is local: there is no bucket to sync with")
+    );
+    assert!(
+        run(&local, dir, &Check, 1)
+            .unwrap()
+            .text
+            .starts_with("STORAGE is local")
+    );
+}

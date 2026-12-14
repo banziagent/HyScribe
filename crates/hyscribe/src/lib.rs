@@ -179,6 +179,36 @@ enum StorageCommand {
     /// Try the credentials and the bucket: put, read, list and delete a
     /// probe object, and ask the public URL for it. Prints no secret.
     Check,
+    /// Put the files of the uploads folder the bucket lacks, or holds at
+    /// another size, so a run that stopped goes on where it did.
+    Push {
+        /// Say what would be put and change nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Read each file back from the bucket and delete the local file
+        /// once the bytes match.
+        #[arg(long)]
+        delete_local: bool,
+        /// Files worked on at once.
+        #[arg(long, default_value_t = 4)]
+        jobs: usize,
+    },
+    /// Write the files of the bucket the uploads folder lacks.
+    Pull {
+        /// Say what would be written and change nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Files worked on at once.
+        #[arg(long, default_value_t = 4)]
+        jobs: usize,
+    },
+    /// Read both sides and report the files in one only, or at another
+    /// size, or with other bytes; exits 1 on any difference.
+    Verify {
+        /// Files worked on at once.
+        #[arg(long, default_value_t = 4)]
+        jobs: usize,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -348,11 +378,12 @@ pub fn run(ctx: Context<'_>) -> u8 {
             .and_then(|()| configured(&home, &env))
             .and_then(|config| upgrade::run(&config))
             .map(Reply::text),
-        Command::Storage {
-            command: StorageCommand::Check,
-        } => refuse_root(euid)
+        Command::Storage { command } => refuse_root(euid)
             .and_then(|()| configured(&home, &env))
-            .and_then(|config| storage::check(&config, unix_now())),
+            .and_then(|config| {
+                let dir = uploads_dir(&config, &home);
+                storage::run(&config, &dir, &command, unix_now())
+            }),
         Command::Cache {
             command: CacheCommand::Flush,
         } => refuse_root(euid)

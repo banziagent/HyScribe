@@ -30,6 +30,7 @@ pub(crate) mod range;
 mod remote;
 pub(crate) mod serve;
 mod store;
+pub mod sync;
 
 use remote::Remote;
 use store::{Fault, Local, Store};
