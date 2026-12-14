@@ -72,6 +72,11 @@ enum Command {
         #[command(subcommand)]
         command: CacheCommand,
     },
+    /// Where uploads are kept (ADR 0029).
+    Storage {
+        #[command(subcommand)]
+        command: StorageCommand,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -167,6 +172,13 @@ enum CacheCommand {
     /// Empty the running service's object cache, after the database was
     /// changed without HyScribe (WP-CLI, SQL): it does so on its next read.
     Flush,
+}
+
+#[derive(Debug, Subcommand)]
+enum StorageCommand {
+    /// Try the credentials and the bucket: put, read, list and delete a
+    /// probe object, and ask the public URL for it. Prints no secret.
+    Check,
 }
 
 #[derive(Debug, Subcommand)]
@@ -336,6 +348,11 @@ pub fn run(ctx: Context<'_>) -> u8 {
             .and_then(|()| configured(&home, &env))
             .and_then(|config| upgrade::run(&config))
             .map(Reply::text),
+        Command::Storage {
+            command: StorageCommand::Check,
+        } => refuse_root(euid)
+            .and_then(|()| configured(&home, &env))
+            .and_then(|config| storage::check(&config, unix_now())),
         Command::Cache {
             command: CacheCommand::Flush,
         } => refuse_root(euid)
@@ -357,6 +374,12 @@ pub fn run(ctx: Context<'_>) -> u8 {
             1
         }
     }
+}
+
+/// Seconds since the epoch, which names a storage check's probe object.
+fn unix_now() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs())
 }
 
 /// The installation's folder: `HYSCRIBE_HOME` when it is set, as the
@@ -1092,6 +1115,7 @@ mod cron;
 mod registry;
 mod setup;
 mod signed;
+mod storage;
 mod updates;
 mod upgrade;
 

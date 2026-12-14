@@ -6,10 +6,15 @@
 
 #![warn(missing_docs)]
 
+pub mod check;
 pub mod http;
 pub mod key;
-#[cfg(any(test, feature = "memory"))]
+#[cfg(any(test, feature = "testing"))]
 pub mod memory;
+#[cfg(any(test, feature = "testing"))]
+#[allow(clippy::panic)]
+pub mod minio;
+pub mod public;
 pub mod s3;
 pub mod sigv4;
 pub mod xml;

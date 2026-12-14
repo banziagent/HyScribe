@@ -21,6 +21,11 @@ fn name(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
+/// The name of the probe object.
+pub(crate) fn probe_name(stamp: u64) -> String {
+    format!("hyscribe-storage-check-{stamp}.txt")
+}
+
 /// The key prefix all uploads are kept under, such as `uploads`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prefix(String);
@@ -51,6 +56,12 @@ impl Key {
     pub fn new(prefix: &Prefix, relative: &str) -> Option<Key> {
         let key = format!("{}/{relative}", prefix.as_str());
         (relative.split('/').all(name) && key.len() <= MAX_KEY).then_some(Key(key))
+    }
+
+    /// The key of the probe object of `storage check`: a fixed name that
+    /// is always valid under a valid prefix, ending in `stamp`.
+    pub(crate) fn probe(prefix: &Prefix, stamp: u64) -> Key {
+        Key(format!("{}/{}", prefix.as_str(), probe_name(stamp)))
     }
 
     /// The key as a string.

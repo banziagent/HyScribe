@@ -60,3 +60,13 @@ fn a_folder_lists_by_a_prefix_ending_in_a_slash() {
     }
     assert_eq!(Key::folder(&prefix(), &deep()), None);
 }
+
+#[test]
+fn the_probe_is_a_key_under_any_prefix() {
+    let long = Prefix::new(&format!("{}/{}", "a".repeat(200), "b".repeat(249))).unwrap();
+    assert_eq!(long.as_str().len(), 450);
+    let key = Key::probe(&long, u64::MAX);
+    assert!(key.as_str().len() < MAX_KEY);
+    assert_eq!(Some(key.clone()), Key::new(&long, &probe_name(u64::MAX)));
+    assert_eq!(Key::probe(&prefix(), 7).as_str(), "uploads/hyscribe-storage-check-7.txt");
+}

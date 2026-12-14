@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 pub mod proxies;
 pub mod setup;
+pub mod storage;
 pub mod wpconfig;
 
 /// The file name looked up next to the binary.
@@ -356,6 +357,8 @@ pub struct Config {
     pub page_cache: PageCache,
     /// The object cache of database reads (ADR 0026).
     pub object_cache: ObjectCache,
+    /// Where uploads are kept (ADR 0029).
+    pub storage: storage::Storage,
 }
 
 /// The page cache's keys (ADR 0027).
@@ -715,6 +718,7 @@ pub fn from_map(values: &HashMap<String, String>) -> Result<Config, ConfigError>
         image_limits,
         page_cache,
         object_cache: object_cache(values)?,
+        storage: storage::storage(values)?,
     })
 }
 

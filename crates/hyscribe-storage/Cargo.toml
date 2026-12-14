@@ -21,8 +21,8 @@ tokio = { version = "1", features = ["net", "rt", "rt-multi-thread", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 
 [features]
-# A store in memory, for the tests of what sits above the trait.
-memory = []
+# A store in memory and a bucket maker, for the tests of what sits above.
+testing = []
 
 [dev-dependencies]
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "time"] }

@@ -986,6 +986,25 @@ fn cache_flush_tells_the_service() {
     assert!(root.err.starts_with("error: refusing to run as root"));
 }
 
+/// `hyscribe storage check` reads the configuration, refuses root, and for
+/// a local site has nothing to try.
+#[test]
+fn storage_check_reads_the_configuration() {
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let none = run_with(&["storage", "check"], &[], home);
+    assert_eq!(none.err, "error: no configuration: run ./hyscribe setup\n");
+    let local = run_as(&["storage", "check"], site_env(home), home, USER, child_server());
+    assert_eq!(local.code, 0, "{}", local.err);
+    assert!(local.out.starts_with("STORAGE is local"));
+    let root = run_as(&["storage", "check"], site_env(home), home, 0, child_server());
+    assert!(root.err.starts_with("error: refusing to run as root"));
+    let mut broken = site_env(home);
+    broken.insert("STORAGE".into(), "s3".into());
+    let refused = run_as(&["storage", "check"], broken, home, USER, child_server());
+    assert_eq!(refused.err, "error: STORAGE_BUCKET is not set\n");
+}
+
 #[test]
 fn the_start_log_says_whether_fetches_are_on() {
     assert_eq!(outbound_line(None), "outbound fetches off");

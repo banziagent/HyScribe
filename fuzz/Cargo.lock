@@ -1013,6 +1013,7 @@ dependencies = [
  "hyscribe-phpser",
  "hyscribe-registry",
  "hyscribe-service",
+ "hyscribe-storage",
  "hyscribe-write",
  "mimalloc",
  "rustix",
@@ -1059,6 +1060,7 @@ name = "hyscribe-config"
 version = "0.2.5"
 dependencies = [
  "dotenvy",
+ "hyscribe-storage",
 ]
 
 [[package]]

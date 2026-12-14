@@ -108,6 +108,7 @@ fn defaults_are_safe() {
                 size_mib: 64,
                 ttl_seconds: 60,
             },
+            storage: crate::storage::Storage::Local,
         }
     );
 }

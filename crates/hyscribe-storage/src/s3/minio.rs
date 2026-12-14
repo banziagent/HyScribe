@@ -11,20 +11,7 @@ use crate::http::Limits;
 use crate::sigv4::Secret;
 use crate::{Prefix, xml};
 
-/// The test keys `db.sh` gives the container.
-const ACCESS_KEY: &str = "hyscribe-test";
-const SECRET_KEY: &str = "reference-only-secret";
-
-/// The container's URL, from the file `db.sh` writes beside the database
-/// socket of the test port.
-fn endpoint_url() -> String {
-    let port = std::env::var("HYSCRIBE_TEST_DB_PORT").unwrap_or_else(|_| "33061".into());
-    let tmp = std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into());
-    let file = format!("{tmp}/hyscribe-db-{port}/minio.endpoint");
-    let url = std::fs::read_to_string(&file);
-    let url = url.unwrap_or_else(|_| panic!("no {file}: start the databases with db.sh up"));
-    url.trim().to_string()
-}
+use crate::minio::{ACCESS_KEY, SECRET_KEY, endpoint_url};
 
 fn credentials(secret: &str) -> Credentials {
     Credentials {
@@ -49,8 +36,8 @@ fn bucket() -> S3 {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let name = format!("hs-test-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
     let store = client(&name, SECRET_KEY, true);
-    let made = store.call("PUT", (None, &[]), &[], &[], ERROR_BODY).unwrap();
-    assert_eq!(made.status, 200, "{}", String::from_utf8_lossy(&made.body));
+    store.create_bucket().unwrap();
+    assert_eq!(store.create_bucket(), Err(Error::Status(409, "BucketAlreadyOwnedByYou".into())));
     store
 }
 

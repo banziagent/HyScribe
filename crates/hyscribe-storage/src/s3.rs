@@ -118,6 +118,16 @@ impl S3 {
         }
     }
 
+    /// Makes the bucket, for the tests that need one.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn create_bucket(&self) -> Result<(), Error> {
+        let response = self.call("PUT", (None, &[]), &[], &[], ERROR_BODY)?;
+        match response.status {
+            200 => Ok(()),
+            _ => Err(failed(&response)),
+        }
+    }
+
     /// The path of `key`, or of the bucket.
     fn path(&self, key: Option<&str>) -> String {
         let bucket = match self.path_style {
