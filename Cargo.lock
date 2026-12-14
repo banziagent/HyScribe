@@ -1226,6 +1226,7 @@ dependencies = [
  "hyscribe-render",
  "hyscribe-rest",
  "hyscribe-service",
+ "hyscribe-storage",
  "hyscribe-testkit",
  "hyscribe-write",
  "miniz_oxide",

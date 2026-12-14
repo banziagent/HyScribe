@@ -26,10 +26,16 @@ use hyscribe_phpser::{Value, is_empty_string};
 use crate::Site;
 
 pub(crate) mod attach;
+mod range;
+mod remote;
 pub(crate) mod serve;
 mod store;
 
-use store::{Local, Object, Store};
+use remote::Remote;
+use store::{Fault, Local, Store};
+
+/// How many times an upload is numbered past names a bucket says are taken.
+const TAKEN_TRIES: u32 = 8;
 
 /// `UPLOAD_ERR_INI_SIZE`'s message: the file is over `UPLOAD_MAX_SIZE`.
 const TOO_LARGE: &str = "The uploaded file exceeds the upload_max_filesize directive in php.ini.";
@@ -101,15 +107,26 @@ impl UploadHooks for NoHooks {}
 /// The uploads folder and what uploads are held to.
 pub struct Uploads {
     store: Arc<dyn Store>,
+    place: Place,
     max_size: u64,
     limits: Limits,
     pool: Pool,
     hooks: Arc<dyn UploadHooks>,
 }
 
+/// Where the files of the uploads are, for what serves them.
+pub(crate) enum Place {
+    /// The uploads folder of the installation.
+    Folder(Arc<Local>),
+    /// A bucket.
+    Bucket(Arc<Remote>),
+}
+
 impl std::fmt::Debug for Uploads {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Uploads").field("dir", &String::from_utf8_lossy(&self.basedir())).finish()
+        f.debug_struct("Uploads")
+            .field("dir", &String::from_utf8_lossy(&self.basedir()))
+            .finish()
     }
 }
 
@@ -117,9 +134,36 @@ impl Uploads {
     /// Uploads into `dir`, of at most `max_size` bytes, their images
     /// decoded within `limits` by a worker for each CPU.
     pub fn new(dir: PathBuf, max_size: u64, limits: hyscribe_config::ImageLimits) -> Uploads {
+        let local = Arc::new(Local::new(dir));
+        Uploads::kept(Place::Folder(Arc::clone(&local)), local, max_size, limits)
+    }
+
+    /// Uploads into the bucket of `storage` (ADR 0029), `objects` reaching
+    /// it, with the limits of `new`.
+    pub fn bucket(
+        objects: Arc<dyn hyscribe_storage::Objects>,
+        storage: &hyscribe_config::storage::Bucket,
+        max_size: u64,
+        limits: hyscribe_config::ImageLimits,
+    ) -> Uploads {
+        let put = (storage.cache_control.clone(), storage.acl.clone());
+        let named = (storage.name.as_str(), storage.prefix.clone());
+        let remote = Remote::new(objects, named, put, storage.public_url.clone());
+        let remote = Arc::new(remote);
+        Uploads::kept(Place::Bucket(Arc::clone(&remote)), remote, max_size, limits)
+    }
+
+    /// The uploads kept in `store`, at `place`.
+    fn kept(
+        place: Place,
+        store: Arc<dyn Store>,
+        max_size: u64,
+        limits: hyscribe_config::ImageLimits,
+    ) -> Uploads {
         let workers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         Uploads {
-            store: Arc::new(Local::new(dir)),
+            store,
+            place,
             max_size,
             limits: Limits {
                 bytes: limits.bytes,
@@ -156,9 +200,18 @@ impl Uploads {
         self.store.delete(files);
     }
 
-    /// The file at the checked path `file` within the uploads, to serve.
-    pub(crate) fn object(&self, file: &str) -> Option<Object> {
-        self.store.object(file)
+    /// Where the files are, for what serves them.
+    pub(crate) fn place(&self) -> &Place {
+        &self.place
+    }
+
+    /// The URL below which the bucket's uploads are fetched when visitors
+    /// fetch them from it, the address the site gives its uploads.
+    pub fn public_url(&self) -> Option<Vec<u8>> {
+        match &self.place {
+            Place::Bucket(remote) => remote.public().map(String::into_bytes),
+            Place::Folder(_) => None,
+        }
     }
 
     /// The uploads with `hooks` attached, as a test attaches them until
@@ -510,10 +563,12 @@ impl Uploads {
             None => return Err(Refused::Message(NOT_ALLOWED.into())),
         };
         // Only the default folder and URL are ported.
+        // A bucket keeps the files where its prefix says, whatever the options.
         let option = |name: &str| site.raw_option(name);
         let path = hyscribe_phpser::php_trim(option("upload_path"));
         let default = is_empty_string(path) || path == b"wp-content/uploads";
-        if !default || !is_empty_string(option("upload_url_path")) {
+        let folder = matches!(self.place, Place::Folder(_));
+        if folder && (!default || !is_empty_string(option("upload_url_path"))) {
             return Err(Refused::Unported);
         }
         let (file, url) = match self.write_file(site, time, &name, &sent.bytes, who) {
@@ -560,14 +615,23 @@ impl Uploads {
             }
         };
         let shown = format!("wp-content/uploads{subdir}");
-        let files = self
+        let mut files = self
             .store
             .names(&subdir)
             .map_err(|fault| fault.at(shown.clone()))?;
-        let unique = wp_unique_filename(name, &files, who.unfiltered_html);
-        self.store
-            .put(&subdir, &unique, bytes, false)
-            .map_err(|fault| fault.at(shown))?;
+        // A name another upload took since the listing is numbered past.
+        let mut tries = 0;
+        let unique = loop {
+            let unique = wp_unique_filename(name, &files, who.unfiltered_html);
+            match self.store.put(&subdir, &unique, bytes, false) {
+                Ok(()) => break unique,
+                Err(Fault::Taken) if tries < TAKEN_TRIES => {
+                    tries += 1;
+                    files.push(unique);
+                }
+                Err(fault) => return Err(fault.at(shown)),
+            }
+        };
         let base =
             hyscribe_render::attachment::upload_baseurl(&|name| site.raw_option(name).to_vec());
         let file = format!("{}/{unique}", subdir.trim_start_matches('/'));
@@ -615,7 +679,7 @@ impl Uploads {
         site: &Site,
         handled: &Handled,
         id: u64,
-    ) -> std::io::Result<Generated> {
+    ) -> Result<Generated, Refused> {
         let sizes = hyscribe_image::subsizes::wp_get_registered_image_subsizes(&|name| {
             site.raw_option(name).to_vec()
         });
@@ -638,13 +702,31 @@ impl Uploads {
         // A job the pool drops, or metadata not ported, which the routes
         // read before the insert, leaves the attachment without metadata.
         let Some(Ok(generated)) = generated else {
-            return Err(std::io::Error::other("no metadata was made"));
+            return Err(Refused::Failed("no metadata was made".into()));
         };
-        let subdir = handled.file.rsplit_once('/').map_or("", |(subdir, _)| subdir);
+        let subdir = handled
+            .file
+            .rsplit_once('/')
+            .map_or("", |(subdir, _)| subdir);
+        let mut put = Vec::new();
         for saved in &generated.files {
             let name = saved.path.rsplit('/').next().unwrap_or_default();
-            let put = self.store.put(subdir, name, &saved.bytes, true);
-            put.map_err(|_| std::io::Error::other("a size was not written"))?;
+            if self.store.put(subdir, name, &saved.bytes, true).is_err() {
+                if matches!(self.place, Place::Folder(_)) {
+                    return Err(Refused::Failed("a size was not written".into()));
+                }
+                // What was put is taken back, the original with it: no row will name them.
+                for done in put {
+                    self.store.remove(&format!("{subdir}/{done}"));
+                }
+                self.discard(handled);
+                let shown = format!("wp-content/uploads/{subdir}");
+                return Err(Refused::Message(format!(
+                    "The uploaded file could not be moved to {}.",
+                    shown.trim_end_matches('/')
+                )));
+            }
+            put.push(name);
         }
         Ok(generated)
     }

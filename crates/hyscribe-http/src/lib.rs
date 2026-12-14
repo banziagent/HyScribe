@@ -128,7 +128,9 @@ pub(crate) fn random_enabled() -> bool {
 
 /// The random rules' `build`, run where a callback of an extension on one of
 /// their hooks may wait for the request's reads.
-fn built_where_callbacks_may_block(build: &dyn Fn() -> Arc<rewrite::Rewriter>) -> Arc<rewrite::Rewriter> {
+fn built_where_callbacks_may_block(
+    build: &dyn Fn() -> Arc<rewrite::Rewriter>,
+) -> Arc<rewrite::Rewriter> {
     let hooks = ["random_rewrite_rules", "wp_enable_random_content_redirect"];
     if hooks.into_iter().any(hyscribe_model::hooks::has_action) {
         tokio::task::block_in_place(build)
@@ -475,8 +477,12 @@ impl Site {
         }
     }
 
-    /// The site with its uploads folder.
-    pub fn with_uploads(self, uploads: Uploads) -> Site {
+    /// The site with its uploads folder, or its bucket, whose public URL
+    /// is the address of every upload (S3 Uploads' `baseurl`).
+    pub fn with_uploads(mut self, uploads: Uploads) -> Site {
+        if let Some(url) = uploads.public_url() {
+            self.urls.push(("upload_url_path", url));
+        }
         Site {
             uploads: Some(Arc::new(uploads)),
             ..self
@@ -1366,7 +1372,8 @@ async fn page(
     let page_method = method == Method::GET || head || post;
     if !post && page_method {
         let now = now() as u64;
-        let file = uploads::serve::serve(&site, inner.path(), &headers, now)
+        let upload = uploads::serve::serve(&site, inner.path(), &headers, now).await;
+        let file = upload
             .or_else(|| files::static_file(inner.path(), &headers, now))
             .or_else(|| files::installed_theme_file(&site, inner.path(), &headers, now));
         if let Some(response) = file {

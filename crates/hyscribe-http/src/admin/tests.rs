@@ -3503,7 +3503,10 @@ fn unviewed(php: &str) -> String {
 #[test]
 fn only_settings_pages_take_settings_updated() {
     let query = "page=ext&settings-updated=true";
-    assert_eq!(page_argument("options-general", query).as_deref(), Some("ext"));
+    assert_eq!(
+        page_argument("options-general", query).as_deref(),
+        Some("ext")
+    );
     assert_eq!(page_argument("admin", query), None);
     assert_eq!(page_argument("tools", query), None);
     assert_eq!(page_argument("admin", "page=ext").as_deref(), Some("ext"));

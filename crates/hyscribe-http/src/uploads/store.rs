@@ -18,6 +18,8 @@ pub(crate) enum Fault {
     Folder,
     /// The file could not be written or the folder not listed.
     File,
+    /// The name was taken by a file put since the folder was listed.
+    Taken,
 }
 
 impl Fault {
@@ -25,7 +27,7 @@ impl Fault {
     pub(super) fn at(self, shown: String) -> Unwritten {
         match self {
             Fault::Folder => Unwritten::Folder(shown),
-            Fault::File => Unwritten::File(shown),
+            Fault::File | Fault::Taken => Unwritten::File(shown),
         }
     }
 }
@@ -61,10 +63,6 @@ pub(crate) trait Store: Send + Sync {
     /// The first `limit` bytes of `file`, `None` when it cannot be read.
     fn read(&self, file: &str, limit: u64) -> Option<Vec<u8>>;
 
-    /// The file at the already checked path `file`, `None` unless it is a
-    /// plain file inside the uploads.
-    fn object(&self, file: &str) -> Option<Object>;
-
     /// `wp_upload_dir()`'s `basedir`: the folder on disk, or where the
     /// files are kept for a store that has no folder.
     fn basedir(&self) -> Vec<u8>;
@@ -92,6 +90,23 @@ impl Local {
         relative(file)
             .filter(inside)
             .map(|relative| self.dir.join(relative))
+    }
+
+    /// The file at the already checked path `file`, `None` unless it is a
+    /// plain file inside the uploads.
+    pub(crate) fn object(&self, file: &str) -> Option<Object> {
+        let dir = self.dir.canonicalize().ok()?;
+        let file = dir.join(file).canonicalize().ok()?;
+        let meta = std::fs::metadata(&file)
+            .ok()
+            .filter(|_| file.starts_with(&dir))?;
+        let bytes = std::fs::read(&file).ok().filter(|_| meta.is_file())?;
+        let since = meta
+            .modified()
+            .ok()
+            .and_then(|at| at.duration_since(UNIX_EPOCH).ok());
+        let modified = since.unwrap_or_default().as_secs();
+        Some(Object { bytes, modified })
     }
 }
 
@@ -136,21 +151,6 @@ impl Store for Local {
         let opened = std::fs::File::open(self.dir.join(file)).ok()?;
         opened.take(limit).read_to_end(&mut bytes).ok()?;
         Some(bytes)
-    }
-
-    fn object(&self, file: &str) -> Option<Object> {
-        let dir = self.dir.canonicalize().ok()?;
-        let file = dir.join(file).canonicalize().ok()?;
-        let meta = std::fs::metadata(&file)
-            .ok()
-            .filter(|_| file.starts_with(&dir))?;
-        let bytes = std::fs::read(&file).ok().filter(|_| meta.is_file())?;
-        let since = meta
-            .modified()
-            .ok()
-            .and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-        let modified = since.unwrap_or_default().as_secs();
-        Some(Object { bytes, modified })
     }
 
     fn basedir(&self) -> Vec<u8> {

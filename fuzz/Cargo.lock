@@ -1172,6 +1172,7 @@ dependencies = [
  "hyscribe-render",
  "hyscribe-rest",
  "hyscribe-service",
+ "hyscribe-storage",
  "hyscribe-write",
  "miniz_oxide 0.8.9",
  "rustix",
