@@ -101,8 +101,8 @@ impl Store for Remote {
         Ok(listed
             .iter()
             .filter_map(|entry| {
-                let rest = entry.key.strip_prefix(folder.as_str())?;
-                (!rest.contains('/')).then(|| rest.to_string())
+                let rest = entry.key.strip_prefix(folder.as_str());
+                rest.filter(|rest| !rest.contains('/')).map(str::to_string)
             })
             .collect())
     }
@@ -164,8 +164,8 @@ impl Store for Remote {
 
     fn read(&self, file: &str, limit: u64) -> Option<Vec<u8>> {
         let key = self.key(file)?;
-        let max = usize::try_from(limit).ok().filter(|&max| max > 0)?;
         let last = limit.checked_sub(1)?;
+        let max = usize::try_from(limit).unwrap_or(usize::MAX);
         let got = self.objects.get(&key, Some((0, last)), max).ok()??;
         Some(got.bytes)
     }

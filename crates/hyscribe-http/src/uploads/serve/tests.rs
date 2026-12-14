@@ -153,14 +153,14 @@ static TURNS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// A site serving a bucket of `store`, its files public at `public`.
 async fn bucketed(store: &Arc<Memory>, public: Option<&str>) -> Arc<Site> {
-    bucketed_with(store, public, None).await
+    bucketed_with(store, public, (None, None)).await
 }
 
 /// [`bucketed`] with the personal data exports kept in `exports`.
 async fn bucketed_with(
     store: &Arc<Memory>,
     public: Option<&str>,
-    exports: Option<&std::path::Path>,
+    (exports, raw): (Option<&std::path::Path>, Option<&str>),
 ) -> Arc<Site> {
     let mut values: std::collections::HashMap<String, String> = [
         ("STORAGE", "s3"),
@@ -176,11 +176,13 @@ async fn bucketed_with(
     if let Some(public) = public {
         values.insert("STORAGE_PUBLIC_URL".into(), public.into());
     }
-    let hyscribe_config::storage::Storage::S3(config) =
+    let hyscribe_config::storage::Storage::S3(mut config) =
         hyscribe_config::storage::storage(&values).unwrap()
     else {
         unreachable!()
     };
+    // An address as the configuration would not give it.
+    config.public_url = raw.map(str::to_string).or(config.public_url);
     let site = Arc::into_inner(crate::tests::oracle_site().await).unwrap();
     let objects = Arc::clone(store) as Arc<dyn hyscribe_storage::Objects>;
     let uploads = Uploads::bucket(objects, &config, 1 << 20, ImageLimits::default());
@@ -438,7 +440,7 @@ async fn personal_data_exports_are_served_from_this_machine_in_both_modes() {
     std::fs::write(folder.join("x.zip"), b"local").unwrap();
     let path = "/wp-content/uploads/wp-personal-data-exports/x.zip";
     for public in [None, Some("https://cdn.example.com/up")] {
-        let site = bucketed_with(&store, public, Some(dir.path())).await;
+        let site = bucketed_with(&store, public, (Some(dir.path()), None)).await;
         let got = ask(&site, path, &[]).await;
         assert_eq!(got.status(), StatusCode::OK, "{public:?}");
         assert!(got.headers().get(header::LOCATION).is_none());
@@ -447,9 +449,18 @@ async fn personal_data_exports_are_served_from_this_machine_in_both_modes() {
         let none = ask(&site, &path.replace("x.zip", "y.zip"), &[]).await;
         assert_eq!(none.status(), StatusCode::NOT_FOUND);
         // No folder of its own: nothing is sent to the bucket's public URL.
-        let site = bucketed_with(&store, public, None).await;
+        let site = bucketed_with(&store, public, (None, None)).await;
         let none = ask(&site, path, &[]).await;
         assert_eq!(none.status(), StatusCode::NOT_FOUND);
         assert!(none.headers().get(header::LOCATION).is_none());
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_public_address_that_is_no_header_is_not_a_redirect() {
+    let _turn = TURNS.lock().await;
+    let store = Arc::new(Memory::new());
+    let site = bucketed_with(&store, None, (None, Some("https://cdn.example.com/\u{7f}"))).await;
+    let got = ask(&site, "/wp-content/uploads/a.jpg", &[]).await;
+    assert_eq!(got.status(), StatusCode::NOT_FOUND);
 }

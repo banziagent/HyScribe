@@ -32,6 +32,18 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// The six bits `byte` stands for, `None` for a byte outside the alphabet.
+fn sextet(byte: u8) -> Option<u32> {
+    match byte {
+        b'A'..=b'Z' => Some(u32::from(byte - b'A')),
+        b'a'..=b'z' => Some(u32::from(byte - b'a') + 26),
+        b'0'..=b'9' => Some(u32::from(byte - b'0') + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
 /// The bytes of padded base64 `text`, `None` for anything else.
 pub(crate) fn unbase64(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(4) {
@@ -45,12 +57,11 @@ pub(crate) fn unbase64(text: &str) -> Option<Vec<u8>> {
     for group in body.as_bytes().chunks(4) {
         let mut value = 0u32;
         for &byte in group {
-            let sextet = ALPHABET.iter().position(|&letter| letter == byte)?;
-            value = (value << 6) | u32::try_from(sextet).ok()?;
+            value = (value << 6) | sextet(byte)?;
         }
         let missing = 4 - group.len();
         let triple = (value << (6 * missing)).to_be_bytes();
-        out.extend_from_slice(triple.get(1..group.len())?);
+        out.extend(triple.iter().skip(1).take(group.len().saturating_sub(1)));
     }
     Some(out)
 }

@@ -283,9 +283,15 @@ impl Objects for S3 {
                 Err(Error::Transport(crate::http::Error::TooLarge))
             }
             200 | 206 => {
-                let meta = meta(&response, Some(response.body.len() as u64));
+                let size = response.body.len() as u64;
+                // A body of known length always has a size.
+                let meta = meta(&response, Some(size)).unwrap_or(Meta {
+                    size,
+                    etag: None,
+                    modified: None,
+                });
                 Ok(Some(Object {
-                    meta: meta.ok_or(Error::Malformed)?,
+                    meta,
                     bytes: response.body,
                 }))
             }

@@ -2,6 +2,9 @@
 
 //! The MinIO and Azurite containers `reference/default-install/db.sh up`
 //! starts, for the tests that need a store that verifies every signature.
+//! Only tests call it: a missing container stops the test with a message.
+
+#![allow(clippy::expect_used)]
 
 /// The test keys `db.sh` gives the container.
 pub const ACCESS_KEY: &str = "hyscribe-test";
@@ -15,8 +18,8 @@ fn endpoint_file() -> String {
 }
 
 fn endpoint_named(store: &str) -> String {
-    let port = std::env::var("HYSCRIBE_TEST_DB_PORT").unwrap_or_else(|_| "33061".into());
-    let tmp = std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into());
+    let port = std::env::var("HYSCRIBE_TEST_DB_PORT").unwrap_or("33061".into());
+    let tmp = std::env::var("TMPDIR").unwrap_or("/tmp".into());
     format!("{tmp}/hyscribe-db-{port}/{store}.endpoint")
 }
 
@@ -25,8 +28,7 @@ fn endpoint_named(store: &str) -> String {
 pub fn endpoint_url() -> String {
     let file = endpoint_file();
     let url = std::fs::read_to_string(&file);
-    let url =
-        url.unwrap_or_else(|_| panic!("no {file}: start the databases with HYSCRIBE_MINIO=on"));
+    let url = url.expect("start the databases with HYSCRIBE_MINIO=on");
     url.trim().to_string()
 }
 
@@ -44,7 +46,7 @@ pub fn bucket(name: &str) -> crate::s3::S3 {
     let url = endpoint_url();
     let (region, names) = ("us-east-1", (name, "us-east-1"));
     let endpoint = crate::s3::endpoint(Some(&url), names, true, true);
-    let endpoint = endpoint.unwrap_or_else(|_| panic!("the container's address is not usable"));
+    let endpoint = endpoint.expect("the container's address is not usable");
     let net = std::sync::Arc::new(hyscribe_fetch::System);
     let transport = Transport::new(
         endpoint,
@@ -76,16 +78,22 @@ pub fn with_azurite(body: impl FnOnce()) {
     up.then_some(body).into_iter().for_each(|body| body());
 }
 
+/// Azurite's URL. Panics without the file, as [`endpoint_url`] does.
+pub fn azurite_url() -> String {
+    let file = endpoint_named("azurite");
+    let url = std::fs::read_to_string(&file).expect("start the databases with HYSCRIBE_MINIO=on");
+    url.trim().to_string()
+}
+
 /// A client of the container `name` in Azurite, the container made if it is
 /// not there.
 pub fn container(name: &str) -> crate::azure::Azure {
     use crate::azure::{Auth, Azure, endpoint};
     use crate::http::{Limits, Transport};
     let file = endpoint_named("azurite");
-    let url = std::fs::read_to_string(&file)
-        .unwrap_or_else(|_| panic!("no {file}: start the databases with HYSCRIBE_MINIO=on"));
+    let url = std::fs::read_to_string(&file).expect("start the databases with HYSCRIBE_MINIO=on");
     let at = endpoint(Some(url.trim()), AZURE_ACCOUNT, true)
-        .unwrap_or_else(|_| panic!("the emulator's address is not usable"));
+        .expect("the emulator's address is not usable");
     let net = std::sync::Arc::new(hyscribe_fetch::System);
     let transport = Transport::new(
         at,

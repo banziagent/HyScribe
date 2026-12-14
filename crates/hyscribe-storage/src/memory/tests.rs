@@ -90,3 +90,39 @@ fn a_call_can_be_made_to_fail_and_is_recorded() {
         ]
     );
 }
+
+/// Poisons `lock` by panicking in a thread that holds it.
+fn poison<T: Send>(lock: &std::sync::Mutex<T>) {
+    std::thread::scope(|scope| {
+        let _ = scope
+            .spawn(|| {
+                let _held = lock.lock();
+                std::panic::resume_unwind(Box::new("poisoned"));
+            })
+            .join();
+    });
+}
+
+#[test]
+fn a_store_whose_locks_broke_fails_every_call_and_reads_as_empty() {
+    let store = Memory::new();
+    store.insert("a/b", b"x");
+    poison(&store.objects);
+    poison(&store.calls);
+    poison(&store.fault);
+    let k = key("b");
+    let put = PutOptions::default();
+    assert!(matches!(
+        store.put(&k, b"x", &put, Condition::Replace),
+        Err(Error::Malformed)
+    ));
+    assert!(matches!(store.get(&k, None, 10), Err(Error::Malformed)));
+    assert!(matches!(store.head(&k), Err(Error::Malformed)));
+    assert!(matches!(store.list("a", 10), Err(Error::Malformed)));
+    assert!(matches!(store.delete(&k), Err(Error::Malformed)));
+    store.insert("c", b"y");
+    store.fail_when(|_, _| true);
+    store.recover();
+    assert!(store.objects().is_empty());
+    assert!(store.calls().is_empty());
+}

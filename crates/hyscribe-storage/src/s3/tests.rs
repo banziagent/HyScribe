@@ -484,3 +484,28 @@ fn a_store_that_does_not_answer_is_a_transport_error() {
         Err(Error::Transport(crate::http::Error::Timeout))
     );
 }
+
+#[test]
+fn every_call_to_a_store_that_hangs_up_is_a_transport_error() {
+    let server = serve(vec![Reply::Close], None);
+    let store = bucket(&server, false);
+    let k = key("a");
+    let down = |result: Result<(), Error>| assert!(matches!(result, Err(Error::Transport(_))));
+    down(store.create_bucket());
+    down(
+        store
+            .put(&k, b"x", &PutOptions::default(), Condition::Replace)
+            .map(|_| ()),
+    );
+    down(store.get(&k, None, 10).map(|_| ()));
+    down(store.head(&k).map(|_| ()));
+    down(store.list("uploads/", 10).map(|_| ()));
+    down(store.delete(&k));
+}
+
+#[test]
+fn a_virtual_hosted_bucket_is_made_at_the_root() {
+    let server = serve(vec![Reply::answer(200, &[], b"")], None);
+    assert_eq!(bucket(&server, false).create_bucket(), Ok(()));
+    assert!(seen(&server, 0).line.starts_with("PUT / "));
+}

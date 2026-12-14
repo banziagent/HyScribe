@@ -60,6 +60,11 @@ const CHUNK: u64 = 4 << 20;
 
 static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(READERS);
 
+/// The header value of `text`, which holds only digits and letters.
+fn ascii(text: String) -> HeaderValue {
+    HeaderValue::try_from(text).unwrap_or(HeaderValue::from_static(""))
+}
+
 /// A turn at the bucket, waited for briefly.
 async fn turn() -> Option<tokio::sync::SemaphorePermit<'static>> {
     tokio::time::timeout(WAIT, READS.acquire()).await.ok()?.ok()
@@ -173,12 +178,12 @@ async fn bucket(
             let part = format!("bytes {first}-{last}/{}", meta.size);
             response
                 .headers_mut()
-                .insert(header::CONTENT_RANGE, HeaderValue::try_from(part).ok()?);
+                .insert(header::CONTENT_RANGE, ascii(part));
             (first, last)
         }
         Range::Unsatisfiable => {
             *response.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
-            let all = HeaderValue::try_from(format!("bytes */{}", meta.size)).ok()?;
+            let all = ascii(format!("bytes */{}", meta.size));
             response.headers_mut().insert(header::CONTENT_RANGE, all);
             return Some(response);
         }
@@ -224,32 +229,38 @@ impl hyper::body::Body for Streamed {
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, std::io::Error>>> {
         let this = self.get_mut();
-        if this.pending.is_none() {
-            if this.next > this.last {
-                return Poll::Ready(None);
+        let mut pending = match this.pending.take() {
+            Some(pending) => pending,
+            None => {
+                if this.next > this.last {
+                    return Poll::Ready(None);
+                }
+                if this.taken.elapsed() > IDLE {
+                    return Poll::Ready(Some(Err(std::io::Error::other(
+                        "the client stopped reading",
+                    ))));
+                }
+                let first = this.next;
+                let end = first.saturating_add(CHUNK - 1).min(this.last);
+                this.next = end + 1;
+                let (remote, file) = (Arc::clone(&this.remote), this.file.clone());
+                tokio::spawn(async move {
+                    let _turn = turn().await?;
+                    let read =
+                        tokio::task::spawn_blocking(move || remote.range(&file, (first, end)));
+                    // A read that took too long or broke is no bytes.
+                    tokio::time::timeout(READ_TIME, read)
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .flatten()
+                })
             }
-            if this.taken.elapsed() > IDLE {
-                return Poll::Ready(Some(Err(std::io::Error::other(
-                    "the client stopped reading",
-                ))));
-            }
-            let first = this.next;
-            let end = first.saturating_add(CHUNK - 1).min(this.last);
-            this.next = end + 1;
-            let (remote, file) = (Arc::clone(&this.remote), this.file.clone());
-            this.pending = Some(tokio::spawn(async move {
-                let _turn = turn().await?;
-                let read = tokio::task::spawn_blocking(move || remote.range(&file, (first, end)));
-                tokio::time::timeout(READ_TIME, read).await.ok()?.ok()?
-            }));
-        }
-        let Some(pending) = this.pending.as_mut() else {
-            return Poll::Ready(None);
         };
-        let Poll::Ready(read) = std::future::Future::poll(Pin::new(pending), cx) else {
+        let Poll::Ready(read) = std::future::Future::poll(Pin::new(&mut pending), cx) else {
+            this.pending = Some(pending);
             return Poll::Pending;
         };
-        this.pending = None;
         Poll::Ready(Some(match read {
             Ok(Some(bytes)) => {
                 this.left = this.left.saturating_sub(bytes.len() as u64);

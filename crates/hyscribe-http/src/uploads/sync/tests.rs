@@ -420,3 +420,233 @@ fn personal_data_exports_are_neither_pushed_nor_pulled_nor_compared() {
     let checked = verify(&job(&store, &prefix, dir.path())).unwrap();
     assert!(!checked.text.contains("other.zip"), "{}", checked.text);
 }
+
+/// A bucket that does not do what it should: it lists an object outside the
+/// prefix, hides its listing, or keeps nothing it is given.
+struct Liar {
+    inner: Memory,
+    outside: bool,
+    hide: bool,
+    drop_puts: bool,
+}
+
+impl hyscribe_storage::Objects for Liar {
+    fn put(
+        &self,
+        key: &Key,
+        bytes: &[u8],
+        options: &PutOptions,
+        condition: Condition,
+    ) -> Result<Stored, hyscribe_storage::Error> {
+        match self.drop_puts {
+            true => Ok(Stored::Done),
+            false => self.inner.put(key, bytes, options, condition),
+        }
+    }
+
+    fn get(
+        &self,
+        key: &Key,
+        range: Option<(u64, u64)>,
+        max: usize,
+    ) -> Result<Option<hyscribe_storage::Object>, hyscribe_storage::Error> {
+        self.inner.get(key, range, max)
+    }
+
+    fn head(&self, key: &Key) -> Result<Option<hyscribe_storage::Meta>, hyscribe_storage::Error> {
+        self.inner.head(key)
+    }
+
+    fn list(
+        &self,
+        prefix: &str,
+        max: usize,
+    ) -> Result<Vec<hyscribe_storage::xml::Entry>, hyscribe_storage::Error> {
+        let mut found = match self.hide {
+            true => Vec::new(),
+            false => self.inner.list(prefix, max)?,
+        };
+        if self.outside {
+            found.push(hyscribe_storage::xml::Entry {
+                key: "elsewhere/x.jpg".into(),
+                size: 1,
+            });
+        }
+        Ok(found)
+    }
+
+    fn delete(&self, key: &Key) -> Result<(), hyscribe_storage::Error> {
+        self.inner.delete(key)
+    }
+}
+
+fn liar(outside: bool, hide: bool, drop_puts: bool) -> Liar {
+    Liar {
+        inner: Memory::new(),
+        outside,
+        hide,
+        drop_puts,
+    }
+}
+
+fn job_of<'a>(
+    store: &'a dyn hyscribe_storage::Objects,
+    prefix: &'a Prefix,
+    dir: &'a Path,
+) -> Job<'a> {
+    Job {
+        objects: store,
+        prefix,
+        cache_control: "public, max-age=60",
+        acl: None,
+        dir,
+        jobs: 2,
+    }
+}
+
+#[test]
+fn a_bucket_that_does_not_keep_or_hold_what_it_says_is_caught() {
+    let (dir, prefix) = (site(), prefix());
+    // A put the bucket forgets leaves no object of the size.
+    let forgetful = liar(false, false, true);
+    let report = push(&job_of(&forgetful, &prefix, dir.path()), false, false).unwrap();
+    assert!(
+        report.text.contains("the bucket's copy has another size"),
+        "{}",
+        report.text
+    );
+    // An object already there that the listing did not show is never replaced.
+    let hiding = liar(false, true, false);
+    hiding.inner.insert("uploads/index.php", b"x");
+    let report = push(&job_of(&hiding, &prefix, dir.path()), false, false).unwrap();
+    assert!(
+        report.text.contains("the bucket has it already; run again"),
+        "{}",
+        report.text
+    );
+    // An object listed outside the prefix is no file of the uploads.
+    let wide = liar(true, false, false);
+    let report = pull(&job_of(&wide, &prefix, dir.path()), true).unwrap();
+    assert!(!report.text.contains("elsewhere"), "{}", report.text);
+}
+
+#[cfg(unix)]
+#[test]
+fn files_and_folders_that_cannot_be_read_or_changed_are_told() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, store, prefix) = (site(), Memory::new(), prefix());
+    let secret = dir.path().join("2026/12/a.jpg");
+    std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let report = push(&job(&store, &prefix, dir.path()), false, false).unwrap();
+    assert!(
+        report
+            .text
+            .contains("failed: 2026/12/a.jpg: Permission denied"),
+        "{}",
+        report.text
+    );
+    // The same file cannot be compared, and a verify says so.
+    store.insert("uploads/2026/12/a.jpg", b"jpeg bytes");
+    let report = verify(&job(&store, &prefix, dir.path())).unwrap();
+    assert!(
+        report.text.contains("2026/12/a.jpg: Permission denied"),
+        "{}",
+        report.text
+    );
+    std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644)).unwrap();
+    // A folder that cannot be changed keeps its file, though the bucket has it.
+    let folder = dir.path().join("2026/12");
+    push(&job(&store, &prefix, dir.path()), false, false).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let report = push(&job(&store, &prefix, dir.path()), false, true).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        report
+            .text
+            .contains("failed: 2026/12/a.jpg: Permission denied"),
+        "{}",
+        report.text
+    );
+    assert!(secret.exists());
+}
+
+#[test]
+fn a_name_that_is_no_key_stops_that_file_only() {
+    let (dir, store, prefix) = (tempfile::tempdir().unwrap(), Memory::new(), prefix());
+    let long = "n".repeat(200);
+    let relative = format!("{long}/{long}/{long}/{long}/{long}/{long}.txt");
+    file(dir.path(), &relative, b"x");
+    let report = push(&job(&store, &prefix, dir.path()), false, false).unwrap();
+    assert!(report.failed);
+    assert!(
+        report.text.contains("not a key uploads use"),
+        "{}",
+        report.text
+    );
+    assert!(same_bytes(&job(&store, &prefix, dir.path()), &relative, 1).is_err());
+    assert!(download(&job(&store, &prefix, dir.path()), &relative, 1).is_err());
+    // A file that is shorter than it was said to be cannot be compared.
+    file(dir.path(), "short.txt", b"ab");
+    store.insert("uploads/short.txt", b"ab");
+    let short = same_bytes(&job(&store, &prefix, dir.path()), "short.txt", 9);
+    assert!(short.is_err());
+    // A file that is not there cannot be opened.
+    assert!(same_bytes(&job(&store, &prefix, dir.path()), "none.txt", 1).is_err());
+}
+
+#[test]
+fn a_pull_leaves_what_is_not_a_name_and_what_is_there() {
+    let (dir, store, prefix) = (tempfile::tempdir().unwrap(), Memory::new(), prefix());
+    store.insert("uploads/.hidden", b"x");
+    store.insert("uploads/a/b/.c", b"x");
+    let report = pull(&job(&store, &prefix, dir.path()), false).unwrap();
+    assert!(
+        report
+            .text
+            .contains("failed: .hidden: not a key uploads use"),
+        "{}",
+        report.text
+    );
+    store.insert("uploads/there.txt", b"abc");
+    file(dir.path(), "there.txt", b"mine");
+    // A file that appeared since the listing is not replaced.
+    let key = download(&job(&store, &prefix, dir.path()), "there.txt", 3);
+    assert!(key.is_err());
+    assert_eq!(
+        std::fs::read(dir.path().join("there.txt")).unwrap(),
+        b"mine"
+    );
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+/// A writer that fails to write, or to flush.
+struct Broken(bool);
+
+impl Write for Broken {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        match self.0 {
+            true => Err(std::io::Error::other("full")),
+            false => Ok(bytes.len()),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::Error::other("not flushed"))
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_written_or_flushed_is_an_error() {
+    let (dir, store, prefix) = (tempfile::tempdir().unwrap(), Memory::new(), prefix());
+    store.insert("uploads/a.txt", b"abc");
+    let key = Key::new(&prefix, "a.txt").unwrap();
+    let job = job(&store, &prefix, dir.path());
+    assert_eq!(
+        copy_parts(&job, &key, &mut Broken(true), 3),
+        Err("full".into())
+    );
+    assert_eq!(
+        copy_parts(&job, &key, &mut Broken(false), 3),
+        Err("not flushed".into())
+    );
+}

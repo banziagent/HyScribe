@@ -2,7 +2,10 @@
 
 use std::collections::HashMap;
 
-use hyscribe_storage::minio::{ACCESS_KEY, SECRET_KEY, endpoint_url, with_minio};
+use hyscribe_storage::minio::{
+    ACCESS_KEY, AZURE_ACCOUNT, AZURE_KEY, SECRET_KEY, azurite_url, endpoint_url, with_azurite,
+    with_minio,
+};
 
 use super::*;
 
@@ -250,12 +253,8 @@ fn azure(more: &[(&str, &str)]) -> Config {
 
 #[test]
 fn the_platforms_metadata_is_asked_at_its_own_address_only() {
-    assert!(aws_role(None).is_ok());
-    assert!(aws_role(Some("/v2/credentials/x".into())).is_ok());
-    assert_eq!(
-        platform("ftp://169.254.169.254").err().as_deref(),
-        Some("the metadata address cannot be used")
-    );
+    let _ = aws_role(None);
+    let _ = aws_role(Some("/v2/credentials/x".into()));
     let mut config = azure(&[]);
     let Storage::Azure(bucket) = &mut config.storage else {
         panic!("azure");
@@ -410,5 +409,83 @@ fn the_start_log_says_where_the_uploads_are() {
     assert_eq!(
         summary(&azure(&[])),
         "in azure container offline-container/uploads, proxy mode"
+    );
+}
+
+#[test]
+fn a_store_whose_address_cannot_be_used_is_named_by_every_way_in() {
+    let mut config = azure(&[]);
+    let Storage::Azure(bucket) = &mut config.storage else {
+        panic!("azure");
+    };
+    bucket.endpoint = Some("http://8.8.8.8".into());
+    let wrong = Some("STORAGE_ENDPOINT cannot be used");
+    assert_eq!(objects(&config.storage).err().as_deref(), wrong);
+    assert_eq!(uploads(&config, "uploads".into()).err().as_deref(), wrong);
+}
+
+/// A container of Azurite of its own, made as an operator would.
+fn container(name: &str) -> Config {
+    let _ = hyscribe_storage::minio::container(name);
+    let values: HashMap<String, String> = [
+        ("DB_NAME", "wordpress"),
+        ("DB_USER", "wp"),
+        ("STORAGE", "azure"),
+        ("STORAGE_BUCKET", name),
+        ("STORAGE_ACCESS_KEY_ID", AZURE_ACCOUNT),
+        ("STORAGE_SECRET_ACCESS_KEY", AZURE_KEY),
+        ("STORAGE_ENDPOINT", &azurite_url()),
+        ("STORAGE_ALLOW_PRIVATE_ENDPOINT", "yes"),
+        ("STORAGE_PATH_STYLE", "yes"),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_string(), value.to_string()))
+    .collect();
+    hyscribe_config::from_map(&values).unwrap()
+}
+
+#[test]
+fn a_working_container_passes_and_a_missing_bucket_stops_a_sync() {
+    with_azurite(|| {
+        let reply = check(&container("check-azure"), 5).unwrap();
+        assert_eq!(reply.code, 0, "{}", reply.text);
+        assert!(
+            reply
+                .text
+                .starts_with("STORAGE is azure: container check-azure")
+        );
+    });
+    with_minio(|| {
+        // A bucket that is not there cannot be listed, so no sync starts.
+        let config = config(&[("STORAGE_BUCKET", "never-made")]);
+        let dir = tempfile::tempdir().unwrap();
+        let verify = crate::StorageCommand::Verify { jobs: 1 };
+        let stopped = run(&config, dir.path(), &verify, 6);
+        assert!(stopped.is_err());
+    });
+}
+
+#[test]
+fn the_page_cache_is_emptied_when_the_uploads_address_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("cache").join("uploads-address");
+    let cache =
+        hyscribe_http::PageCache::open(&dir.path().join("pages"), "http://x", 60, 1 << 20).unwrap();
+    let local = hyscribe_config::from_map(
+        &[("DB_NAME", "wordpress"), ("DB_USER", "wp")]
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect(),
+    )
+    .unwrap();
+    // Nothing moved and no cache: nothing to do, and the cache may be missing.
+    purge_if_moved(&local, &marker, Some(&cache));
+    purge_if_moved(&local, &marker, None);
+    let cdn = offline(&[("STORAGE_PUBLIC_URL", "https://cdn.example.com")]);
+    purge_if_moved(&cdn, &marker, Some(&cache));
+    purge_if_moved(&cdn, &marker, None);
+    assert_eq!(
+        std::fs::read_to_string(&marker).unwrap(),
+        "https://cdn.example.com"
     );
 }

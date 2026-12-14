@@ -783,7 +783,11 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                 },
             };
             object_cache(&config, home, true);
-            let browser = browser_install(&config, home)?;
+            // Both are read from the configuration, so one error covers them.
+            let (browser, uploads) = browser_install(&config, home).and_then(|browser| {
+                let uploads = storage::uploads(&config, uploads_dir(&config, home));
+                uploads.map(|uploads| (browser, uploads))
+            })?;
             let db = hyscribe_db::Db::connect(&config.database)
                 .await
                 .map_err(|err| format!("cannot connect to the database: {err}"))?;
@@ -802,7 +806,7 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                         config.request_time_limit,
                     )))
                     .with_login_limits(config.login_limits)
-                    .with_uploads(storage::uploads(&config, uploads_dir(&config, home))?)
+                    .with_uploads(uploads)
                     .with_install(install(&config, &site.server.0))
                     .with_extensions(&home.join("plugins"), &home.join("themes"))
                     .with_registry(&home.join("registry"), signed::roots())
@@ -823,12 +827,7 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                 .map_err(failed("cannot open the page cache in cache/pages".into()))?;
             // Cached pages hold the address uploads were fetched from.
             let marker = home.join("cache").join("uploads-address");
-            if let (true, Some(cache)) = (
-                storage::address_changed(&config, &marker),
-                site.page_cache(),
-            ) {
-                cache.purge();
-            }
+            storage::purge_if_moved(&config, &marker, site.page_cache().as_deref());
             // Logging in needs primary mode.
             let site = match config.mode {
                 Mode::Primary => site.with_sessions(Sessions::new(sessions_dir)),

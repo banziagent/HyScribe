@@ -460,3 +460,17 @@ fn the_hosts_identity_names_the_azure_account() {
         "STORAGE_SESSION_TOKEN is invalid: is set with STORAGE_CREDENTIALS=instance, which uses the host's role"
     );
 }
+
+#[test]
+fn a_shared_access_signature_with_a_space_is_refused() {
+    let pairs = [
+        ("STORAGE", "azure"),
+        ("STORAGE_BUCKET", "uploads-container"),
+        ("STORAGE_ACCESS_KEY_ID", "myaccount"),
+        ("STORAGE_SESSION_TOKEN", "sv=1 sig=2"),
+    ];
+    assert_eq!(
+        read(&pairs).unwrap_err().to_string(),
+        "STORAGE_SESSION_TOKEN is invalid: must be printable characters with no space"
+    );
+}

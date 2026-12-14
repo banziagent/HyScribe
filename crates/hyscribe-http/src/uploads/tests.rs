@@ -1205,3 +1205,43 @@ async fn real_bucket() {
     uploads.discard(&again);
     assert_eq!(uploads.file_size(b"2026/11/photo-1.jpg"), Some(None));
 }
+
+#[test]
+fn a_folder_that_leads_nowhere_is_refused_by_a_put_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let uploads = Local::new(dir.path().to_path_buf());
+    assert!(matches!(
+        uploads.put("../out", "a.jpg", b"x", false),
+        Err(Fault::Folder)
+    ));
+    assert!(matches!(uploads.names("../out"), Err(Fault::Folder)));
+}
+
+#[test]
+fn a_size_leaves_the_metadata_only_by_its_file_name() {
+    let text = |bytes: &[u8]| Value::String(bytes.to_vec());
+    let name = |bytes: &[u8]| Key::String(bytes.to_vec());
+    let size = |file: &[u8]| Value::Array(vec![(name(b"file"), text(file))]);
+    let sizes = Value::Array(vec![
+        (name(b"thumbnail"), size(b"a.jpg")),
+        (name(b"medium"), size(b"b.jpg")),
+        (name(b"odd"), Value::Int(2)),
+    ]);
+    let mut meta = Value::Array(vec![
+        (name(b"width"), Value::Int(1)),
+        (name(b"sizes"), sizes),
+    ]);
+    leave_out(&mut meta, "a.jpg");
+    let Value::Array(entries) = &meta else {
+        panic!("an array");
+    };
+    let Value::Array(left) = &entries[1].1 else {
+        panic!("sizes");
+    };
+    let keys: Vec<&Key> = left.iter().map(|(key, _)| key).collect();
+    assert_eq!(keys, [&name(b"medium"), &name(b"odd")]);
+    // What is not the shape of metadata stays as it is.
+    let mut other = Value::Int(3);
+    leave_out(&mut other, "a.jpg");
+    assert_eq!(other, Value::Int(3));
+}

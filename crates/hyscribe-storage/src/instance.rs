@@ -297,5 +297,23 @@ pub fn endpoint(url: &str) -> Result<Endpoint, crate::http::EndpointError> {
     Endpoint::parse(url, true)
 }
 
+/// The instance metadata service's endpoint.
+pub fn metadata_endpoint() -> Endpoint {
+    Endpoint {
+        host: "169.254.169.254".into(),
+        port: 80,
+        tls: false,
+    }
+}
+
+/// The container credentials endpoint's.
+pub fn container_endpoint() -> Endpoint {
+    Endpoint {
+        host: "169.254.170.2".into(),
+        port: 80,
+        tls: false,
+    }
+}
+
 #[cfg(test)]
 mod tests;

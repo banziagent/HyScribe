@@ -101,17 +101,15 @@ fn read_request(stream: &mut impl Read) -> Vec<u8> {
         let read = stream.read(&mut buffer).unwrap_or(0);
         bytes.extend_from_slice(&buffer[..read]);
         let text = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
-        if let Some(end) = text.find("\r\n\r\n") {
-            let length = text
-                .lines()
-                .find_map(|line| line.strip_prefix("content-length:"))
-                .and_then(|value| value.trim().parse::<usize>().ok())
-                .unwrap_or(0);
-            if bytes.len() >= end + 4 + length {
-                return bytes;
-            }
-        }
-        if read == 0 {
+        let length = text
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        let whole = text
+            .find("\r\n\r\n")
+            .is_some_and(|end| bytes.len() >= end + 4 + length);
+        if whole || read == 0 {
             return bytes;
         }
     }
@@ -144,11 +142,10 @@ fn handle(
 ) {
     match tls {
         Some(config) => {
-            let Ok(connection) = rustls::ServerConnection::new(config) else {
-                return;
-            };
-            let mut stream = rustls::StreamOwned::new(connection, stream);
-            respond(&mut stream, reply, requests);
+            if let Ok(connection) = rustls::ServerConnection::new(config) {
+                let mut stream = rustls::StreamOwned::new(connection, stream);
+                respond(&mut stream, reply, requests);
+            }
         }
         None => {
             let mut stream = stream;
@@ -166,12 +163,11 @@ fn respond(stream: &mut (impl Read + Write), reply: Option<Reply>, requests: &Mu
         return;
     }
     requests.lock().unwrap().push(request);
-    match reply {
-        Some(Reply::Bytes(bytes)) => {
-            let _ = stream.write_all(&bytes);
-            let _ = stream.flush();
-        }
-        Some(Reply::Silence(time)) => std::thread::sleep(time),
-        _ => {}
+    if let Some(Reply::Bytes(bytes)) = &reply {
+        let _ = stream.write_all(bytes);
+        let _ = stream.flush();
+    }
+    if let Some(Reply::Silence(time)) = reply {
+        std::thread::sleep(time);
     }
 }

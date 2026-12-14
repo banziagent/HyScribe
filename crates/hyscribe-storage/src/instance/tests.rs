@@ -213,7 +213,8 @@ fn a_failed_fetch_is_asked_again_and_a_good_one_replaces_it() {
         None,
     );
     let source = AwsSource::Container("/c".into());
-    let aws = Aws::new(to(&server, CONTAINER), source);
+    // The role runs to 13:00 on 2026-12-14, whatever the clock of the machine says.
+    let aws = Aws::new(to(&server, CONTAINER), source).at(|| NOW);
     assert!(aws.credentials().is_err());
     assert!(aws.credentials().is_ok());
     assert!(aws.credentials().is_ok());
@@ -271,7 +272,8 @@ fn a_managed_identity_that_is_refused_is_an_error() {
 
 #[test]
 fn the_metadata_address_is_accepted_but_no_public_one_over_plain_http() {
-    assert!(endpoint(METADATA).is_ok() && endpoint(CONTAINER).is_ok());
+    assert_eq!(endpoint(METADATA), Ok(metadata_endpoint()));
+    assert_eq!(endpoint(CONTAINER), Ok(container_endpoint()));
     assert!(endpoint("http://example.com").is_err());
     assert_eq!(limits().total, Duration::from_secs(5));
     assert!(now() > 1_700_000_000);

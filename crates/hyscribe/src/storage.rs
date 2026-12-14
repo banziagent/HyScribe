@@ -31,7 +31,7 @@ pub(crate) fn client(bucket: &Bucket) -> Result<S3, String> {
         }),
         Credentials::Instance => Arc::new(aws_role(
             std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").ok(),
-        )?),
+        )),
         _ => return Err(unusable()),
     };
     let url = bucket.endpoint.as_deref();
@@ -55,24 +55,17 @@ fn unusable() -> String {
 /// The role of an AWS host: the container credentials endpoint when
 /// `relative` is given (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`), else the
 /// instance metadata service.
-pub(crate) fn aws_role(relative: Option<String>) -> Result<Aws, String> {
-    let (url, source) = match relative {
-        Some(path) => (instance::CONTAINER, AwsSource::Container(path)),
-        None => (instance::METADATA, AwsSource::Metadata),
+pub(crate) fn aws_role(relative: Option<String>) -> Aws {
+    let (at, source) = match relative {
+        Some(path) => (instance::container_endpoint(), AwsSource::Container(path)),
+        None => (instance::metadata_endpoint(), AwsSource::Metadata),
     };
-    Ok(Aws::new(platform(url)?, source))
+    Aws::new(platform(at), source)
 }
 
-/// A transport to the metadata service of the platform at `url`.
-fn platform(url: &str) -> Result<Transport, String> {
-    let at =
-        instance::endpoint(url).map_err(|_| "the metadata address cannot be used".to_string())?;
-    Ok(Transport::new(
-        at,
-        host_roots(),
-        Arc::new(System),
-        instance::limits(),
-    ))
+/// A transport to the metadata service of the platform at `at`.
+fn platform(at: hyscribe_storage::http::Endpoint) -> Transport {
+    Transport::new(at, host_roots(), Arc::new(System), instance::limits())
 }
 
 /// The client of the Azure container `bucket`, which signs with the account
@@ -93,7 +86,7 @@ pub(crate) fn azure_client(bucket: &Bucket) -> Result<Azure, String> {
         },
         Credentials::Managed { account } => Auth::Bearer {
             account: account.clone(),
-            tokens: Arc::new(Identity::new(platform(instance::METADATA)?)),
+            tokens: Arc::new(Identity::new(platform(instance::metadata_endpoint()))),
         },
         _ => return Err(unusable()),
     };
@@ -171,6 +164,20 @@ pub(crate) fn address_changed(config: &Config, marker: &std::path::Path) -> bool
         }
     }
     changed
+}
+
+/// Empties the page `cache`, when there is one, if the address uploads are
+/// fetched from changed since the last start.
+pub(crate) fn purge_if_moved(
+    config: &Config,
+    marker: &std::path::Path,
+    cache: Option<&hyscribe_http::PageCache>,
+) {
+    let moved = address_changed(config, marker);
+    cache
+        .filter(|_| moved)
+        .into_iter()
+        .for_each(hyscribe_http::PageCache::purge);
 }
 
 /// Where the uploads are kept, for the start log and `config check`.

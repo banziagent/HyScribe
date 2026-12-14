@@ -370,15 +370,15 @@ async fn send(stream: Box<dyn Stream>, request: Request) -> Result<Response, Err
     }
     let body = Full::new(Bytes::from(request.body));
     let message = builder.body(body).map_err(|_| Error::Protocol)?;
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(stream)
-        .await
-        .map_err(|_| Error::Protocol)?;
-    // The connection ends once the sender and the body are dropped.
-    tokio::spawn(connection);
-    let response = sender
-        .send_request(message)
-        .await
-        .map_err(|_| Error::Protocol)?;
+    // The handshake only builds the pair and cannot fail; a failure would be
+    // the same as a broken connection.
+    let mut sent = None;
+    if let Ok((mut sender, connection)) = hyper::client::conn::http1::handshake(stream).await {
+        // The connection ends once the sender and the body are dropped.
+        tokio::spawn(connection);
+        sent = sender.send_request(message).await.ok();
+    }
+    let response = sent.ok_or(Error::Protocol)?;
     let status = response.status().as_u16();
     let headers = response
         .headers()

@@ -223,3 +223,15 @@ fn a_blob_listing_gives_names_sizes_and_the_next_marker() {
         assert_eq!(azure_listing(bad), Err(Error::Syntax));
     }
 }
+
+#[test]
+fn every_named_entity_and_a_missing_end_are_read() {
+    let events = parse(b"<a>&gt;&quot;&apos;&amp;&lt;</a>").unwrap();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Text(t) if t == ">\"'&<"))
+    );
+    assert!(parse(b"<a></a b").is_err());
+    assert!(parse(b"<a></>").is_err());
+}

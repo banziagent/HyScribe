@@ -357,3 +357,19 @@ fn a_request_in_a_log_holds_no_credential_or_body() {
     };
     assert!(format!("{bare:?}").contains("\"/c\""));
 }
+
+#[test]
+fn a_bracketed_address_may_leave_out_its_port() {
+    assert_eq!(
+        Endpoint::parse("https://[2001:db8::1]", false),
+        Ok(Endpoint {
+            host: "2001:db8::1".into(),
+            port: 443,
+            tls: true
+        })
+    );
+    assert_eq!(
+        Endpoint::parse("https://[2001:db8::1]x", false),
+        Err(EndpointError::Syntax)
+    );
+}

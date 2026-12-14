@@ -74,6 +74,10 @@ fn credential_dates_are_read_as_the_calendar_gives_them() {
         "2026-12-0aT07:30:00Z",
         "2026-12-14T07:30:+1Z",
         "2026-00-14T07:30:00Z",
+        "2026T07:30:00Z",
+        "2026-12T07:30:00Z",
+        "2026-12-14T07Z",
+        "2026-12-14TZ",
     ] {
         assert_eq!(iso_unix(bad), None, "{bad}");
     }

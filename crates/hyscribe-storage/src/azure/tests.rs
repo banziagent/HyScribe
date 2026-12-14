@@ -488,3 +488,61 @@ fn a_managed_identity_sends_its_token_and_signs_nothing() {
     );
     assert_eq!(server.seen().len(), 1);
 }
+
+#[test]
+fn the_emulators_path_names_the_account_whatever_signs() {
+    let server = serve(vec![Reply::answer(200, &[], b"{}")], None);
+    let sas = Auth::Sas {
+        account: "myaccount".into(),
+        token: Secret::new("sv=1".into()),
+    };
+    assert!(
+        container(&server, sas, true)
+            .get(&key("a"), None, 10)
+            .is_ok()
+    );
+    let bearer = Auth::Bearer {
+        account: "myaccount".into(),
+        tokens: Arc::new(Fixed1(Some("t"))),
+    };
+    assert!(
+        container(&server, bearer, true)
+            .get(&key("a"), None, 10)
+            .is_ok()
+    );
+    let seen = server.seen();
+    assert!(
+        seen[0].starts_with("GET /myaccount/c/uploads/a?sv=1 "),
+        "{seen:?}"
+    );
+    assert!(
+        seen[1].starts_with("GET /myaccount/c/uploads/a "),
+        "{seen:?}"
+    );
+    let bad = Auth::Sas {
+        account: "myaccount".into(),
+        token: Secret::new("%zz=1".into()),
+    };
+    assert_eq!(
+        container(&server, bad, false).head(&key("a")),
+        Err(Error::Credentials)
+    );
+}
+
+#[test]
+fn every_call_to_a_store_that_hangs_up_is_a_transport_error() {
+    let server = serve(vec![Reply::Close], None);
+    let store = container(&server, auth(), false);
+    let k = key("a");
+    let down = |result: Result<(), Error>| assert!(matches!(result, Err(Error::Transport(_))));
+    down(store.create_container());
+    down(
+        store
+            .put(&k, b"x", &PutOptions::default(), Condition::Replace)
+            .map(|_| ()),
+    );
+    down(store.get(&k, None, 10).map(|_| ()));
+    down(store.head(&k).map(|_| ()));
+    down(store.list("uploads/", 10).map(|_| ()));
+    down(store.delete(&k));
+}

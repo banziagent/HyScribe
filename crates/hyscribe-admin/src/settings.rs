@@ -29,9 +29,7 @@ pub trait SettingsSite: UsersSite {
 
     /// Where the uploads are kept when that is a bucket (ADR 0029), for the
     /// read only status of Media Settings.
-    fn storage(&self) -> Option<StorageNote> {
-        None
-    }
+    fn storage(&self) -> Option<StorageNote>;
 }
 
 /// A bucket the uploads are kept in.
