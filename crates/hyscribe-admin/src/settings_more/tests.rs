@@ -106,7 +106,8 @@ fn the_random_base_row_follows_the_option_and_the_filter() {
 fn media_settings_say_where_a_bucket_keeps_the_uploads() {
     let page = |variant: &'static str| {
         let path = "/hs-admin/options-media";
-        let asked = request(&format!("{SITE}{path}"), path, &BROWSER);
+        let canonical = format!("{SITE}{path}");
+        let asked = request(&canonical, path, &BROWSER);
         match media(&Role(variant), &asked) {
             Answer::Page(page) => page,
             _ => panic!("a page"),
