@@ -158,3 +158,83 @@ fn an_endpoint_the_client_refuses_is_reported_without_it() {
         );
     });
 }
+
+/// A bucket's configuration that needs no store to be running.
+fn offline(more: &[(&str, &str)]) -> Config {
+    let mut values: HashMap<String, String> = [
+        ("DB_NAME", "wordpress"),
+        ("DB_USER", "wp"),
+        ("STORAGE", "s3"),
+        ("STORAGE_BUCKET", "offline-bucket"),
+        ("STORAGE_REGION", "us-east-1"),
+        ("STORAGE_ACCESS_KEY_ID", "id"),
+        ("STORAGE_SECRET_ACCESS_KEY", "secret"),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_string(), value.to_string()))
+    .collect();
+    values.extend(
+        more.iter()
+            .map(|(key, value)| (key.to_string(), value.to_string())),
+    );
+    hyscribe_config::from_map(&values).unwrap()
+}
+
+#[test]
+fn the_uploads_are_the_folder_or_the_bucket() {
+    let local = hyscribe_config::from_map(
+        &[("DB_NAME", "wordpress"), ("DB_USER", "wp")]
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect(),
+    )
+    .unwrap();
+    let folder = uploads(&local, std::path::PathBuf::from("up")).unwrap();
+    assert_eq!(folder.public_url(), None);
+    let bucket = uploads(&offline(&[]), std::path::PathBuf::from("up")).unwrap();
+    assert_eq!(bucket.public_url(), None);
+    let public = offline(&[("STORAGE_PUBLIC_URL", "https://cdn.example.com")]);
+    let public = uploads(&public, std::path::PathBuf::from("up")).unwrap();
+    assert_eq!(
+        public.public_url().as_deref(),
+        Some(&b"https://cdn.example.com/uploads"[..])
+    );
+    let instance = offline(&[
+        ("STORAGE_CREDENTIALS", "instance"),
+        ("STORAGE_ACCESS_KEY_ID", ""),
+        ("STORAGE_SECRET_ACCESS_KEY", ""),
+    ]);
+    let refused = uploads(&instance, std::path::PathBuf::from("up"));
+    assert_eq!(
+        refused.err().as_deref(),
+        Some("STORAGE_CREDENTIALS=instance is not available yet")
+    );
+}
+
+#[test]
+fn a_changed_public_url_is_noticed_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("cache").join("uploads-address");
+    let local = hyscribe_config::from_map(
+        &[("DB_NAME", "wordpress"), ("DB_USER", "wp")]
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect(),
+    )
+    .unwrap();
+    // Nothing was kept and nothing is used: no change.
+    assert!(!address_changed(&local, &marker));
+    let cdn = offline(&[("STORAGE_PUBLIC_URL", "https://cdn.example.com")]);
+    assert!(address_changed(&cdn, &marker));
+    assert!(!address_changed(&cdn, &marker));
+    // A bucket served by HyScribe has no public URL, which is a change from one.
+    assert!(address_changed(&offline(&[]), &marker));
+    assert!(address_changed(&cdn, &marker));
+    assert!(address_changed(&local, &marker));
+    // A marker that cannot be written is told, and the change still counts.
+    std::fs::write(dir.path().join("file"), b"x").unwrap();
+    assert!(address_changed(
+        &cdn,
+        &dir.path().join("file").join("marker")
+    ));
+}

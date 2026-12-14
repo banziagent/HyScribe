@@ -771,11 +771,7 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                         config.request_time_limit,
                     )))
                     .with_login_limits(config.login_limits)
-                    .with_uploads(hyscribe_http::Uploads::new(
-                        uploads_dir(&config, home),
-                        config.upload_max_size,
-                        config.image_limits,
-                    ))
+                    .with_uploads(storage::uploads(&config, uploads_dir(&config, home))?)
                     .with_install(install(&config, &site.server.0))
                     .with_extensions(&home.join("plugins"), &home.join("themes"))
                     .with_registry(&home.join("registry"), signed::roots())
@@ -794,6 +790,14 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
             let site = site
                 .with_page_cache_in(&home.join("cache"), config.page_cache)
                 .map_err(failed("cannot open the page cache in cache/pages".into()))?;
+            // Cached pages hold the address uploads were fetched from.
+            let marker = home.join("cache").join("uploads-address");
+            if let (true, Some(cache)) = (
+                storage::address_changed(&config, &marker),
+                site.page_cache(),
+            ) {
+                cache.purge();
+            }
             // Logging in needs primary mode.
             let site = match config.mode {
                 Mode::Primary => site.with_sessions(Sessions::new(sessions_dir)),

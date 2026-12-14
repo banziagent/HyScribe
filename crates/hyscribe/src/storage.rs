@@ -44,6 +44,49 @@ pub(crate) fn client(bucket: &Bucket) -> Result<S3, String> {
     ))
 }
 
+/// The uploads of `config` (ADR 0029): the folder `dir`, or the bucket.
+pub(crate) fn uploads(
+    config: &Config,
+    dir: std::path::PathBuf,
+) -> Result<hyscribe_http::Uploads, String> {
+    let Storage::S3(bucket) = &config.storage else {
+        return Ok(hyscribe_http::Uploads::new(
+            dir,
+            config.upload_max_size,
+            config.image_limits,
+        ));
+    };
+    let objects = Arc::new(client(bucket)?);
+    Ok(hyscribe_http::Uploads::bucket(
+        objects,
+        bucket,
+        config.upload_max_size,
+        config.image_limits,
+    ))
+}
+
+/// Whether the address uploads are fetched from is not the one the last
+/// start used (a bucket's public URL, or none), remembered in `marker`: the
+/// cached pages hold the old address.
+pub(crate) fn address_changed(config: &Config, marker: &std::path::Path) -> bool {
+    let now = match &config.storage {
+        Storage::S3(bucket) => bucket.public_url.clone().unwrap_or_default(),
+        Storage::Local => String::new(),
+    };
+    let before = std::fs::read_to_string(marker).unwrap_or_default();
+    let changed = before != now;
+    if changed {
+        let folder = marker.parent().map(std::fs::create_dir_all);
+        if let Err(error) = folder
+            .unwrap_or(Ok(()))
+            .and_then(|()| std::fs::write(marker, &now))
+        {
+            eprintln!("cannot write the uploads address kept in cache/: {error}");
+        }
+    }
+    changed
+}
+
 /// `hyscribe storage check`: the probe object put, read, listed and
 /// deleted, and the public URL asked for it; exit 1 when a step fails.
 pub(crate) fn check(config: &Config, stamp: u64) -> Result<Reply, String> {
