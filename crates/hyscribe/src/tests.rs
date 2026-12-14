@@ -175,6 +175,28 @@ fn config_check_reads_dir_option() {
     assert!(output.out.contains("Uploads: /srv/uploads\n"));
 }
 
+#[test]
+fn config_check_says_where_a_bucket_keeps_the_uploads() {
+    let home = tempfile::tempdir().unwrap();
+    let site = tempfile::tempdir().unwrap();
+    let path = site.path().join(".env");
+    std::fs::write(
+        &path,
+        "DB_NAME=blog\nDB_USER=wp\nSTORAGE=s3\nSTORAGE_BUCKET=media-bucket\nSTORAGE_REGION=us-east-1\nSTORAGE_ACCESS_KEY_ID=id\nSTORAGE_SECRET_ACCESS_KEY=hush\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let dir = site.path().to_str().unwrap();
+    let output = run_with(&["config", "check", "--dir", dir], &[], home.path());
+    assert_eq!(output.code, 0, "{}", output.err);
+    assert!(
+        output
+            .out
+            .contains("Uploads: in s3 bucket media-bucket/uploads, proxy mode\n")
+    );
+    assert!(!output.out.contains("hush"));
+}
+
 /// `HYSCRIBE_HOME` moves the installation out of the binary's folder, as
 /// the container image does; anything but an absolute folder is refused.
 #[test]

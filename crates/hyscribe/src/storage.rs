@@ -172,6 +172,33 @@ pub(crate) fn address_changed(config: &Config, marker: &std::path::Path) -> bool
     changed
 }
 
+/// Where the uploads are kept, for the start log and `config check`.
+pub(crate) fn summary(config: &Config) -> String {
+    let (kind, bucket) = match &config.storage {
+        Storage::Local => return "in the uploads folder".into(),
+        Storage::S3(bucket) => ("s3 bucket", bucket),
+        Storage::Azure(bucket) => ("azure container", bucket),
+    };
+    let served = match &bucket.public_url {
+        Some(_) => "public URL mode",
+        None => "proxy mode",
+    };
+    // A plain http: endpoint passed the check for a private address.
+    let plain = match bucket
+        .endpoint
+        .as_deref()
+        .is_some_and(|url| url.starts_with("http://"))
+    {
+        true => ", plain http to the store",
+        false => "",
+    };
+    format!(
+        "in {kind} {}/{}, {served}{plain}",
+        bucket.name,
+        bucket.prefix.as_str()
+    )
+}
+
 /// `hyscribe storage <command>`, for the uploads folder `dir`.
 pub(crate) fn run(
     config: &Config,

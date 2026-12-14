@@ -372,3 +372,43 @@ fn a_local_site_has_no_bucket_to_sync_with() {
             .starts_with("STORAGE is local")
     );
 }
+
+#[test]
+fn the_start_log_says_where_the_uploads_are() {
+    assert_eq!(
+        summary(
+            &hyscribe_config::from_map(&HashMap::from([
+                ("DB_NAME".into(), "wordpress".into()),
+                ("DB_USER".into(), "wp".into()),
+            ]))
+            .unwrap()
+        ),
+        "in the uploads folder"
+    );
+    assert_eq!(
+        summary(&offline(&[])),
+        "in s3 bucket offline-bucket/uploads, proxy mode"
+    );
+    let public = offline(&[
+        ("STORAGE_PUBLIC_URL", "https://cdn.example.com"),
+        ("STORAGE_PREFIX", "a/b"),
+    ]);
+    assert_eq!(
+        summary(&public),
+        "in s3 bucket offline-bucket/a/b, public URL mode"
+    );
+    let plain = offline(&[
+        ("STORAGE_ENDPOINT", "http://127.0.0.1:9000"),
+        ("STORAGE_ALLOW_PRIVATE_ENDPOINT", "yes"),
+    ]);
+    assert_eq!(
+        summary(&plain),
+        "in s3 bucket offline-bucket/uploads, proxy mode, plain http to the store"
+    );
+    let tls = offline(&[("STORAGE_ENDPOINT", "https://s3.example.com")]);
+    assert!(!summary(&tls).contains("plain"));
+    assert_eq!(
+        summary(&azure(&[])),
+        "in azure container offline-container/uploads, proxy mode"
+    );
+}

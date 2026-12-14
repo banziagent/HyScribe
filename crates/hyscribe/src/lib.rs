@@ -848,6 +848,7 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                 mode_name(config.mode),
             );
             let _ = writeln!(out, "{fetching}");
+            let _ = writeln!(out, "uploads {}", storage::summary(&config));
             let _ = writeln!(out, "{mailing}");
             let (mut lines, cron) = cron::service(&config, site_paths.home());
             let (line, check) = updates::service(&config, site_paths.home(), outbound);
@@ -1138,10 +1139,13 @@ fn describe(config: &Config) -> String {
         } else {
             ""
         },
-        uploads = config
-            .uploads_dir
-            .as_ref()
-            .map_or("hyscribe/uploads".into(), |p| p.display().to_string()),
+        uploads = match config.storage {
+            hyscribe_config::storage::Storage::Local => config
+                .uploads_dir
+                .as_ref()
+                .map_or("hyscribe/uploads".into(), |p| p.display().to_string()),
+            _ => storage::summary(config),
+        },
         salts = config.salts.len(),
     )
 }
