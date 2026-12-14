@@ -422,6 +422,9 @@ fn a_store_whose_address_cannot_be_used_is_named_by_every_way_in() {
     let wrong = Some("STORAGE_ENDPOINT cannot be used");
     assert_eq!(objects(&config.storage).err().as_deref(), wrong);
     assert_eq!(uploads(&config, "uploads".into()).err().as_deref(), wrong);
+    let check = crate::StorageCommand::Check;
+    let ran = run(&config, std::path::Path::new("uploads"), &check, 1);
+    assert_eq!(ran.err().as_deref(), wrong);
 }
 
 /// A container of Azurite of its own, made as an operator would.

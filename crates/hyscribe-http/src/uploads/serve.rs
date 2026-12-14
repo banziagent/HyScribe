@@ -144,7 +144,7 @@ async fn bucket(
     let (reader, file) = (Arc::clone(remote), decoded.to_string());
     let meta = tokio::task::spawn_blocking(move || reader.stat(&file)).await;
     drop(permit);
-    let meta = meta.ok()??;
+    let meta = meta.ok().flatten()?;
     let etag = meta.etag.clone().unwrap_or_else(|| {
         format!(
             "\"{:x}-{:x}\"",

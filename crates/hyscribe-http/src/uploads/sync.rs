@@ -110,8 +110,8 @@ fn local(dir: &Path) -> Result<(BTreeMap<String, u64>, Vec<String>), String> {
                 left.push(format!("{shown}: folders too deep"));
             } else if kind.is_dir() {
                 folders.push((relative, depth + 1));
-            } else if let Ok(meta) = entry.metadata() {
-                files.insert(shown, meta.len());
+            } else {
+                files.extend(entry.metadata().ok().map(|meta| (shown, meta.len())));
             }
         }
     }
@@ -313,10 +313,11 @@ fn finish(
     if !flags.0 || flags.1 {
         return Ok(outcome);
     }
-    if !same_bytes(job, relative, size)? {
-        return Err("the bucket's copy differs, the local file is kept".into());
-    }
-    std::fs::remove_file(job.dir.join(relative)).map_err(io)?;
+    let same = same_bytes(job, relative, size).and_then(|same| {
+        let kept = String::from("the bucket's copy differs, the local file is kept");
+        same.then_some(()).ok_or(kept)
+    });
+    same.and_then(|()| std::fs::remove_file(job.dir.join(relative)).map_err(io))?;
     Ok(match outcome {
         Outcome::Same => Outcome::Done("deleted local"),
         other => other,
@@ -354,17 +355,18 @@ fn download(job: &Job<'_>, relative: &str, size: u64) -> Result<(), String> {
     let folder = super::folder(job.dir, subdir).ok_or("not a folder uploads keep")?;
     let temporary = temporary_name();
     // A name that exists, a link included, is refused rather than followed.
-    let mut file = folder.create(&temporary).map_err(io)?;
-    let written = copy_parts(job, &key, &mut file, size).and_then(|()| {
-        folder
-            .give_mode(&file)
-            .and_then(|()| file.sync_all())
-            .map_err(io)
-    });
-    // A hard link fails where the name exists, so nothing is replaced.
-    let linked = written.and_then(|()| folder.put(&temporary, name, false).map_err(io));
-    folder.remove(&temporary, &file);
-    linked
+    folder.create(&temporary).map_err(io).and_then(|mut file| {
+        let written = copy_parts(job, &key, &mut file, size).and_then(|()| {
+            folder
+                .give_mode(&file)
+                .and_then(|()| file.sync_all())
+                .map_err(io)
+        });
+        // A hard link fails where the name exists, so nothing is replaced.
+        let linked = written.and_then(|()| folder.put(&temporary, name, false).map_err(io));
+        folder.remove(&temporary, &file);
+        linked
+    })
 }
 
 /// A name for a file being written, which no one can guess.
@@ -381,15 +383,16 @@ fn copy_parts(job: &Job<'_>, key: &Key, out: &mut dyn Write, size: u64) -> Resul
     let mut first = 0;
     while first < size {
         let (_, last, len) = part(first, size);
-        let got = job
-            .objects
-            .get(key, Some((first, last)), len)
-            .map_err(store)?;
-        let bytes = got
-            .map(|object| object.bytes)
-            .filter(|bytes| bytes.len() == len);
-        out.write_all(&bytes.ok_or("the object changed while it was read")?)
-            .map_err(io)?;
+        let got = job.objects.get(key, Some((first, last)), len);
+        let wrote = got
+            .map_err(store)
+            .and_then(|got| {
+                let bytes = got.map(|object| object.bytes);
+                let whole = bytes.filter(|bytes| bytes.len() == len);
+                whole.ok_or(String::from("the object changed while it was read"))
+            })
+            .and_then(|bytes| out.write_all(&bytes).map_err(io));
+        wrote?;
         first = last + 1;
     }
     out.flush().map_err(io)

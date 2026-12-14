@@ -97,7 +97,8 @@ pub(crate) fn tls_config() -> (Arc<rustls::ServerConfig>, rustls::RootCertStore)
 fn read_request(stream: &mut impl Read) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut buffer = [0; 4096];
-    loop {
+    let mut done = false;
+    while !done {
         let read = stream.read(&mut buffer).unwrap_or(0);
         bytes.extend_from_slice(&buffer[..read]);
         let text = String::from_utf8_lossy(&bytes).to_ascii_lowercase();
@@ -109,10 +110,9 @@ fn read_request(stream: &mut impl Read) -> Vec<u8> {
         let whole = text
             .find("\r\n\r\n")
             .is_some_and(|end| bytes.len() >= end + 4 + length);
-        if whole || read == 0 {
-            return bytes;
-        }
+        done = whole || read == 0;
     }
+    bytes
 }
 
 /// A server answering its connections with `replies` in turn, the last one
@@ -142,10 +142,11 @@ fn handle(
 ) {
     match tls {
         Some(config) => {
-            if let Ok(connection) = rustls::ServerConnection::new(config) {
+            let served = rustls::ServerConnection::new(config).map(|connection| {
                 let mut stream = rustls::StreamOwned::new(connection, stream);
                 respond(&mut stream, reply, requests);
-            }
+            });
+            drop(served);
         }
         None => {
             let mut stream = stream;

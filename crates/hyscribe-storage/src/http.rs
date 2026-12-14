@@ -373,7 +373,8 @@ async fn send(stream: Box<dyn Stream>, request: Request) -> Result<Response, Err
     // The handshake only builds the pair and cannot fail; a failure would be
     // the same as a broken connection.
     let mut sent = None;
-    if let Ok((mut sender, connection)) = hyper::client::conn::http1::handshake(stream).await {
+    let shaken = hyper::client::conn::http1::handshake(stream).await.ok();
+    for ((mut sender, connection), message) in shaken.into_iter().zip(Some(message)) {
         // The connection ends once the sender and the body are dropped.
         tokio::spawn(connection);
         sent = sender.send_request(message).await.ok();
@@ -392,7 +393,7 @@ async fn send(stream: Box<dyn Stream>, request: Request) -> Result<Response, Err
     let mut bytes = Vec::new();
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(|_| Error::Protocol)?;
-        if let Some(data) = frame.data_ref() {
+        for data in frame.data_ref().into_iter() {
             if bytes.len() + data.len() > request.max_body {
                 return Err(Error::TooLarge);
             }

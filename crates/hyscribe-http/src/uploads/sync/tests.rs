@@ -129,6 +129,16 @@ fn delete_local_deletes_only_what_the_bucket_holds_with_the_same_bytes() {
 }
 
 #[test]
+fn delete_local_keeps_a_file_whose_bucket_copy_cannot_be_read_back() {
+    let (dir, store, prefix) = (site(), Memory::new(), prefix());
+    store.fail_when(|call, _| call == Call::Get);
+    let report = push(&job(&store, &prefix, dir.path()), false, true).unwrap();
+    assert!(report.failed);
+    assert!(dir.path().join("2026/12/a.jpg").exists());
+    assert!(dir.path().join("2026/12/b b.txt").exists());
+}
+
+#[test]
 fn failures_are_told_and_the_rest_goes_on() {
     let (dir, store, prefix) = (site(), Memory::new(), prefix());
     store.fail_when(|call, key| call == Call::Put && key.ends_with("a.jpg"));

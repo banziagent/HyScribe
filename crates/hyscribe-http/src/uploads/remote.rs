@@ -72,7 +72,8 @@ impl Remote {
     /// when they cannot be read.
     pub(crate) fn range(&self, file: &str, (first, last): (u64, u64)) -> Option<Vec<u8>> {
         let key = self.key(file)?;
-        let max = usize::try_from(last.checked_sub(first)?.checked_add(1)?).ok()?;
+        let span = last.checked_sub(first).and_then(|past| past.checked_add(1));
+        let max = span.and_then(|span| usize::try_from(span).ok())?;
         let got = self.objects.get(&key, Some((first, last)), max).ok()??;
         (got.bytes.len() == max).then_some(got.bytes)
     }
