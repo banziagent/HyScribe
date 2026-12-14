@@ -115,16 +115,16 @@ Where uploads are kept ([storage.md](storage.md)). The defaults keep them in the
 | Key | Default | What it does |
 | --- | --- | --- |
 | `STORAGE` | `local` | `local`, `s3` or `azure` |
-| `STORAGE_BUCKET` | | The bucket, for Azure the container. Required with `s3` or `azure` |
+| `STORAGE_BUCKET` | not set | The bucket, for Azure the container. Required with `s3` or `azure` |
 | `STORAGE_PREFIX` | `uploads` | The key prefix of uploads |
-| `STORAGE_REGION` | | The region. Required with `s3`, not used with `azure` |
-| `STORAGE_ENDPOINT` | | The store's address. Empty for AWS and Azure |
-| `STORAGE_PATH_STYLE` | `no`, `yes` with an endpoint | Address the bucket in the path |
+| `STORAGE_REGION` | not set | The region. Required with `s3`, not used with `azure` |
+| `STORAGE_ENDPOINT` | not set | The store's address. Empty for AWS and Azure |
+| `STORAGE_PATH_STYLE` | `no` | Address the bucket in the path. Turned on by `STORAGE_ENDPOINT` unless set |
 | `STORAGE_CREDENTIALS` | `keys` | `keys`, or `instance` for the host's role |
-| `STORAGE_ACCESS_KEY_ID` | | The access key id, for Azure the storage account's name |
-| `STORAGE_SECRET_ACCESS_KEY` | | The secret, for Azure the account key |
-| `STORAGE_SESSION_TOKEN` | | The token of temporary keys, for Azure a shared access signature |
-| `STORAGE_PUBLIC_URL` | | Where visitors fetch uploads from. Empty: HyScribe serves them |
+| `STORAGE_ACCESS_KEY_ID` | not set | The access key id, for Azure the storage account's name |
+| `STORAGE_SECRET_ACCESS_KEY` | not set | The secret, for Azure the account key |
+| `STORAGE_SESSION_TOKEN` | not set | The token of temporary keys, for Azure a shared access signature |
+| `STORAGE_PUBLIC_URL` | not set | Where visitors fetch uploads from. Empty: HyScribe serves them |
 | `STORAGE_ACL` | `none` | A canned ACL put with each object |
 | `STORAGE_CACHE_CONTROL` | `public, max-age=31536000, immutable` | The `Cache-Control` put with each object |
 | `STORAGE_ALLOW_PRIVATE_ENDPOINT` | `no` | Allow plain `http://` to `localhost` or a private address |

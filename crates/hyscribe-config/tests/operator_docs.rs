@@ -25,7 +25,8 @@ fn read(path: &str) -> String {
 
 /// The keys the loader reads: the upper case string literals of its source.
 fn loader_keys() -> BTreeSet<String> {
-    let source = read("crates/hyscribe-config/src/lib.rs");
+    let mut source = read("crates/hyscribe-config/src/lib.rs");
+    source.push_str(&read("crates/hyscribe-config/src/storage.rs"));
     source
         .split('"')
         .skip(1)
