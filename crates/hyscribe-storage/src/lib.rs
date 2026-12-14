@@ -9,6 +9,7 @@
 pub mod azure;
 pub mod check;
 pub mod http;
+pub mod instance;
 pub mod key;
 #[cfg(any(test, feature = "testing"))]
 pub mod memory;
@@ -144,7 +145,20 @@ pub mod fuzzing {
             assert_eq!(open, 0);
         }
         let _ = crate::xml::listing(data);
+        let _ = crate::xml::azure_listing(data);
         let _ = crate::xml::failure(data);
         let _ = crate::xml::percent_decode(&String::from_utf8_lossy(data));
+    }
+
+    /// Reads `data` as the answer of a metadata service, as a base64 or a
+    /// credential date. Base64 of any bytes reads back as them.
+    pub fn credentials(data: &[u8]) {
+        let _ = crate::instance::aws_credentials(data);
+        let _ = crate::instance::azure_token(data);
+        let text = String::from_utf8_lossy(data);
+        let _ = crate::util::unbase64(&text);
+        let _ = crate::util::iso_unix(&text);
+        let coded = crate::util::base64(data);
+        assert_eq!(crate::util::unbase64(&coded).as_deref(), Some(data));
     }
 }

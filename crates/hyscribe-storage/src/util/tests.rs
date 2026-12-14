@@ -50,3 +50,44 @@ fn base64_round_trips_and_refuses_what_is_not_base64() {
         assert_eq!(unbase64(bad), None, "{bad}");
     }
 }
+
+#[test]
+fn credential_dates_are_read_as_the_calendar_gives_them() {
+    assert_eq!(iso_unix("1970-01-01T00:00:00Z"), Some(0));
+    assert_eq!(iso_unix("2026-12-14T07:30:00Z"), Some(1_797_233_400));
+    assert_eq!(iso_unix("2026-12-14T07:30:00.123Z"), Some(1_797_233_400));
+    assert_eq!(iso_unix("2024-02-29T23:59:59Z"), Some(1_709_251_199));
+    assert_eq!(iso_unix("1969-12-31T23:59:59Z"), Some(-1));
+    for bad in [
+        "",
+        "2026-12-14T07:30:00",
+        "2026-12-14 07:30:00Z",
+        "2026-13-14T07:30:00Z",
+        "2026-02-30T07:30:00Z",
+        "2023-02-29T00:00:00Z",
+        "2026-12-14T24:30:00Z",
+        "2026-12-14T07:60:00Z",
+        "26-12-14T07:30:00Z",
+        "2026-12-14T07:30Z",
+        "2026-12-14T07:30:00:01Z",
+        "2026-12-14-01T07:30:00Z",
+        "2026-12-0aT07:30:00Z",
+        "2026-12-14T07:30:+1Z",
+        "2026-00-14T07:30:00Z",
+    ] {
+        assert_eq!(iso_unix(bad), None, "{bad}");
+    }
+    for unix in [0, 951_782_400, 1_797_233_400, 4_102_444_799] {
+        let date = amz_date(unix);
+        let iso = format!(
+            "{}-{}-{}T{}:{}:{}Z",
+            &date[..4],
+            &date[4..6],
+            &date[6..8],
+            &date[9..11],
+            &date[11..13],
+            &date[13..15]
+        );
+        assert_eq!(iso_unix(&iso), Some(unix));
+    }
+}

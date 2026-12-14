@@ -129,19 +129,25 @@ fn a_wrong_secret_or_missing_bucket_is_reported_without_the_secret() {
 }
 
 #[test]
-fn the_hosts_role_is_not_available_yet() {
-    with_minio(|| {
-        let config = config(&[
-            ("STORAGE_BUCKET", "check-proxy"),
-            ("STORAGE_CREDENTIALS", "instance"),
-            ("STORAGE_ACCESS_KEY_ID", ""),
-            ("STORAGE_SECRET_ACCESS_KEY", ""),
-        ]);
-        assert_eq!(
-            check(&config, 6).err().as_deref(),
-            Some("STORAGE_CREDENTIALS=instance is not available yet")
-        );
-    });
+fn a_role_that_does_not_fit_the_store_is_refused() {
+    let mut config = offline(&[]);
+    let sas = Credentials::Sas {
+        account: "myaccount".into(),
+        token: hyscribe_config::Secret::new("sv=1"),
+    };
+    let Storage::S3(bucket) = &mut config.storage else {
+        panic!("s3");
+    };
+    bucket.credentials = sas;
+    let unusable = Some("the credentials do not fit this store");
+    assert_eq!(client(bucket).err().as_deref(), unusable);
+    assert_eq!(check(&config, 6).err().as_deref(), unusable);
+    let mut container = azure(&[]);
+    let Storage::Azure(bucket) = &mut container.storage else {
+        panic!("azure");
+    };
+    bucket.credentials = Credentials::Instance;
+    assert_eq!(azure_client(bucket).err().as_deref(), unusable);
 }
 
 #[test]
@@ -199,15 +205,65 @@ fn the_uploads_are_the_folder_or_the_bucket() {
         public.public_url().as_deref(),
         Some(&b"https://cdn.example.com/uploads"[..])
     );
-    let instance = offline(&[
+    // The host's role is asked for when a request needs it, not at the start.
+    let role = [
         ("STORAGE_CREDENTIALS", "instance"),
         ("STORAGE_ACCESS_KEY_ID", ""),
         ("STORAGE_SECRET_ACCESS_KEY", ""),
-    ]);
-    let refused = uploads(&instance, std::path::PathBuf::from("up"));
+    ];
+    assert!(uploads(&offline(&role), std::path::PathBuf::from("up")).is_ok());
+    assert!(uploads(&azure(&[]), std::path::PathBuf::from("up")).is_ok());
+    let sas = [
+        ("STORAGE_SECRET_ACCESS_KEY", ""),
+        ("STORAGE_SESSION_TOKEN", "sv=2023-11-03&sig=x"),
+    ];
+    assert!(uploads(&azure(&sas), std::path::PathBuf::from("up")).is_ok());
+    let identity = [
+        ("STORAGE_CREDENTIALS", "instance"),
+        ("STORAGE_SECRET_ACCESS_KEY", ""),
+    ];
+    assert!(uploads(&azure(&identity), std::path::PathBuf::from("up")).is_ok());
+}
+
+/// An Azure container's configuration that needs no store to be running.
+fn azure(more: &[(&str, &str)]) -> Config {
+    let mut values: HashMap<String, String> = [
+        ("DB_NAME", "wordpress"),
+        ("DB_USER", "wp"),
+        ("STORAGE", "azure"),
+        ("STORAGE_BUCKET", "offline-container"),
+        ("STORAGE_ACCESS_KEY_ID", "myaccount"),
+        (
+            "STORAGE_SECRET_ACCESS_KEY",
+            "YXp1cmUgdGVzdCBrZXkgMDEyMzQ1Njc4OWFiY2RlZg==",
+        ),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_string(), value.to_string()))
+    .collect();
+    values.extend(
+        more.iter()
+            .map(|(key, value)| (key.to_string(), value.to_string())),
+    );
+    hyscribe_config::from_map(&values).unwrap()
+}
+
+#[test]
+fn the_platforms_metadata_is_asked_at_its_own_address_only() {
+    assert!(aws_role(None).is_ok());
+    assert!(aws_role(Some("/v2/credentials/x".into())).is_ok());
     assert_eq!(
-        refused.err().as_deref(),
-        Some("STORAGE_CREDENTIALS=instance is not available yet")
+        platform("ftp://169.254.169.254").err().as_deref(),
+        Some("the metadata address cannot be used")
+    );
+    let mut config = azure(&[]);
+    let Storage::Azure(bucket) = &mut config.storage else {
+        panic!("azure");
+    };
+    bucket.endpoint = Some("http://8.8.8.8".into());
+    assert_eq!(
+        azure_client(bucket).err().as_deref(),
+        Some("STORAGE_ENDPOINT cannot be used")
     );
 }
 

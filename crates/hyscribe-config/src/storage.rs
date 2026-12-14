@@ -67,8 +67,14 @@ pub enum Credentials {
         /// The token, the query string of a signed request.
         token: Secret,
     },
-    /// The role of the host the service runs on.
+    /// The role of the host the service runs on (AWS).
     Instance,
+    /// The managed identity of the host the service runs on (Azure), for
+    /// the storage account `STORAGE_ACCESS_KEY_ID` names.
+    Managed {
+        /// The storage account.
+        account: String,
+    },
 }
 
 /// A bucket and how to reach it.
@@ -146,18 +152,23 @@ fn s3_keys<'v>(get: &dyn Fn(&str) -> Option<&'v str>) -> Result<Credentials, Con
     })
 }
 
+/// `STORAGE_ACCESS_KEY_ID` as the name of an Azure storage account.
+fn azure_account<'v>(get: &dyn Fn(&str) -> Option<&'v str>) -> Result<String, ConfigError> {
+    let account =
+        get("STORAGE_ACCESS_KEY_ID").ok_or(ConfigError::Missing("STORAGE_ACCESS_KEY_ID"))?;
+    match valid_account(account) {
+        true => Ok(account.to_string()),
+        false => Err(invalid(
+            "STORAGE_ACCESS_KEY_ID",
+            "must be the storage account's name: 3 to 24 lower case letters and digits",
+        )),
+    }
+}
+
 /// The keys that sign for Azure: the account with its key, or with a shared
 /// access signature in the session token's place.
 fn azure_keys<'v>(get: &dyn Fn(&str) -> Option<&'v str>) -> Result<Credentials, ConfigError> {
-    let account =
-        get("STORAGE_ACCESS_KEY_ID").ok_or(ConfigError::Missing("STORAGE_ACCESS_KEY_ID"))?;
-    if !valid_account(account) {
-        return Err(invalid(
-            "STORAGE_ACCESS_KEY_ID",
-            "must be the storage account's name: 3 to 24 lower case letters and digits",
-        ));
-    }
-    let account = account.to_string();
+    let account = azure_account(get)?;
     match (
         get("STORAGE_SECRET_ACCESS_KEY"),
         get("STORAGE_SESSION_TOKEN"),
@@ -261,18 +272,25 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
         None | Some("keys") if azure => azure_keys(&get)?,
         None | Some("keys") => s3_keys(&get)?,
         Some("instance") => {
+            // Azure's account is named, the identity is not asked for it.
             let keys = [
                 "STORAGE_ACCESS_KEY_ID",
                 "STORAGE_SECRET_ACCESS_KEY",
                 "STORAGE_SESSION_TOKEN",
             ];
-            if let Some(key) = keys.into_iter().find(|key| get(key).is_some()) {
+            let kept = if azure { 1 } else { 0 };
+            if let Some(key) = keys.into_iter().skip(kept).find(|key| get(key).is_some()) {
                 return Err(invalid(
                     key,
                     "is set with STORAGE_CREDENTIALS=instance, which uses the host's role",
                 ));
             }
-            Credentials::Instance
+            match azure {
+                false => Credentials::Instance,
+                true => Credentials::Managed {
+                    account: azure_account(&get)?,
+                },
+            }
         }
         Some(_) => return Err(invalid("STORAGE_CREDENTIALS", "must be keys or instance")),
     };

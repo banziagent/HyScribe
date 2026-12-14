@@ -1377,6 +1377,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "hyscribe-fetch",
+ "hyscribe-phpser",
  "ring",
  "rustls",
  "tokio",

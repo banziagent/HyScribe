@@ -93,6 +93,49 @@ fn civil(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
+/// Days since 1970-01-01 of a civil date, the inverse of `civil`.
+fn days(year: i64, month: i64, day: i64) -> i64 {
+    let year = year - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let year_of_era = year.rem_euclid(400);
+    let month_part = (month + 9) % 12;
+    let day_of_year = (153 * month_part + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// The seconds since the epoch of `YYYY-MM-DDTHH:MM:SS`, with a `Z` or
+/// fractional seconds after it as credential answers have, `None` for any
+/// other shape or an impossible date.
+pub(crate) fn iso_unix(text: &str) -> Option<i64> {
+    let text = text.strip_suffix('Z')?;
+    let (text, _) = text.split_once('.').unwrap_or((text, ""));
+    let number = |part: Option<&str>, width: usize| {
+        let part = part?;
+        let digits = part.len() == width && part.bytes().all(|byte| byte.is_ascii_digit());
+        digits.then(|| part.parse::<i64>().ok()).flatten()
+    };
+    let (date, time) = text.split_once('T')?;
+    let mut date = date.split('-');
+    let mut time = time.split(':');
+    let (year, month, day) = (
+        number(date.next(), 4)?,
+        number(date.next(), 2)?,
+        number(date.next(), 2)?,
+    );
+    let (hour, minute, second) = (
+        number(time.next(), 2)?,
+        number(time.next(), 2)?,
+        number(time.next(), 2)?,
+    );
+    let valid = date.next().is_none() && time.next().is_none();
+    let valid = valid && (1..=12).contains(&month) && (1..=31).contains(&day);
+    let valid = valid && hour < 24 && minute < 60 && second < 61;
+    let at = days(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second;
+    // A day the month lacks comes back as another date.
+    (valid && civil(days(year, month, day)) == (year, month, day)).then_some(at)
+}
+
 /// `unix` seconds as `YYYYMMDDTHHMMSSZ`, the date of a signature.
 pub(crate) fn amz_date(unix: i64) -> String {
     let (year, month, day) = civil(unix.div_euclid(86_400));

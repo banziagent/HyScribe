@@ -423,3 +423,40 @@ fn azure_keys_that_cannot_be_used_are_named() {
         "STORAGE_SECRET_ACCESS_KEY is invalid: is set with STORAGE_CREDENTIALS=instance, which uses the host's role"
     );
 }
+
+#[test]
+fn the_hosts_identity_names_the_azure_account() {
+    let named = azure(&[
+        ("STORAGE_CREDENTIALS", "instance"),
+        ("STORAGE_SECRET_ACCESS_KEY", ""),
+    ])
+    .unwrap();
+    assert_eq!(
+        named.credentials,
+        Credentials::Managed {
+            account: "myaccount".into()
+        }
+    );
+    let pairs = |more: &[(&'static str, &'static str)]| {
+        let mut pairs = vec![
+            ("STORAGE", "azure"),
+            ("STORAGE_BUCKET", "uploads-container"),
+            ("STORAGE_CREDENTIALS", "instance"),
+        ];
+        pairs.extend_from_slice(more);
+        read(&pairs).unwrap_err().to_string()
+    };
+    assert_eq!(pairs(&[]), "STORAGE_ACCESS_KEY_ID is not set");
+    assert_eq!(
+        pairs(&[("STORAGE_ACCESS_KEY_ID", "Bad Account")]),
+        "STORAGE_ACCESS_KEY_ID is invalid: must be the storage account's name: 3 to 24 lower case letters and digits"
+    );
+    let both = pairs(&[
+        ("STORAGE_ACCESS_KEY_ID", "myaccount"),
+        ("STORAGE_SESSION_TOKEN", "sv=1"),
+    ]);
+    assert_eq!(
+        both,
+        "STORAGE_SESSION_TOKEN is invalid: is set with STORAGE_CREDENTIALS=instance, which uses the host's role"
+    );
+}

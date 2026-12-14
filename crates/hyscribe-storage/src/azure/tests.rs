@@ -452,3 +452,39 @@ fn a_container_is_made_or_refused() {
     );
     assert!(!format!("{store:?}").contains(KEY));
 }
+
+#[derive(Debug)]
+struct Fixed1(Option<&'static str>);
+
+impl Tokens for Fixed1 {
+    fn token(&self) -> Result<Secret, Error> {
+        self.0
+            .map(|token| Secret::new(token.into()))
+            .ok_or(Error::Credentials)
+    }
+}
+
+#[test]
+fn a_managed_identity_sends_its_token_and_signs_nothing() {
+    let server = serve(vec![Reply::answer(200, &[], b"{}")], None);
+    let bearer = Auth::Bearer {
+        account: "myaccount".into(),
+        tokens: Arc::new(Fixed1(Some("eyJ0.token"))),
+    };
+    let store = container(&server, bearer, false);
+    assert!(store.get(&key("a"), None, 10).unwrap().is_some());
+    let (line, headers, _) = seen(&server, 0);
+    assert_eq!(line, "GET /c/uploads/a HTTP/1.1");
+    assert_eq!(headers["authorization"], "Bearer eyJ0.token");
+    assert_eq!(headers["x-ms-version"], VERSION);
+    // A token that cannot be had stops the request before it is sent.
+    let none = Auth::Bearer {
+        account: "myaccount".into(),
+        tokens: Arc::new(Fixed1(None)),
+    };
+    assert_eq!(
+        container(&server, none, false).head(&key("a")),
+        Err(Error::Credentials)
+    );
+    assert_eq!(server.seen().len(), 1);
+}

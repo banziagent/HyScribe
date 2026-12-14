@@ -4,6 +4,7 @@
 //! account's Shared Key, or sent with a shared access signature the
 //! operator made.
 
+use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use ring::hmac;
@@ -43,6 +44,20 @@ pub enum Auth {
         /// The token, `sv=...&sig=...`.
         token: Secret,
     },
+    /// The managed identity of the host: each request carries an access
+    /// token the platform gives.
+    Bearer {
+        /// The storage account.
+        account: String,
+        /// Where the tokens come from.
+        tokens: Arc<dyn Tokens>,
+    },
+}
+
+/// Where a managed identity's access tokens come from.
+pub trait Tokens: Send + Sync + std::fmt::Debug {
+    /// An access token for the storage service, valid now.
+    fn token(&self) -> Result<Secret, Error>;
 }
 
 /// The time requests are dated at, in seconds since the epoch.
@@ -219,7 +234,9 @@ impl Azure {
 
     fn account(&self) -> &str {
         match &self.auth {
-            Auth::Key { account, .. } | Auth::Sas { account, .. } => account,
+            Auth::Key { account, .. }
+            | Auth::Sas { account, .. }
+            | Auth::Bearer { account, .. } => account,
         }
     }
 
@@ -284,6 +301,10 @@ impl Azure {
                 };
                 authorization =
                     Some(shared_key(account, key, &canonical).ok_or(Error::Credentials)?);
+            }
+            Auth::Bearer { tokens, .. } => {
+                let token = tokens.token()?;
+                authorization = Some(format!("Bearer {}", token.expose()));
             }
             Auth::Sas { token, .. } => {
                 for pair in token.expose().trim_start_matches('?').split('&') {

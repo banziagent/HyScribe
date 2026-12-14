@@ -9,27 +9,28 @@ use hyscribe_config::storage::{Bucket, Credentials, Storage};
 use hyscribe_fetch::{System, host_roots};
 use hyscribe_storage::azure::{self, Auth, Azure};
 use hyscribe_storage::http::{Limits, Transport};
-use hyscribe_storage::s3::{S3, endpoint};
+use hyscribe_storage::instance::{self, Aws, AwsSource, Identity};
+use hyscribe_storage::s3::{Provider, S3, endpoint};
 use hyscribe_storage::{Objects, check, public};
 
 use crate::Reply;
 
 /// The client of the S3 bucket `bucket`, which signs with its keys.
 pub(crate) fn client(bucket: &Bucket) -> Result<S3, String> {
-    let Credentials::Keys {
-        access_key_id,
-        secret_access_key,
-        session_token,
-    } = &bucket.credentials
-    else {
-        return Err(unavailable(&bucket.credentials));
-    };
-    let credentials = hyscribe_storage::Credentials {
-        access_key: access_key_id.clone(),
-        secret: hyscribe_storage::Secret::new(secret_access_key.expose().to_string()),
-        token: session_token
-            .as_ref()
-            .map(|token| hyscribe_storage::Secret::new(token.expose().to_string())),
+    let credentials: Arc<dyn Provider> = match &bucket.credentials {
+        Credentials::Keys {
+            access_key_id,
+            secret_access_key,
+            session_token,
+        } => Arc::new(hyscribe_storage::Credentials {
+            access_key: access_key_id.clone(),
+            secret: secret(secret_access_key),
+            token: session_token.as_ref().map(secret),
+        }),
+        Credentials::Instance => Arc::new(aws_role(
+            std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").ok(),
+        )?),
+        _ => return Err(unusable()),
     };
     let url = bucket.endpoint.as_deref();
     let names = (bucket.name.as_str(), bucket.region.as_str());
@@ -37,22 +38,39 @@ pub(crate) fn client(bucket: &Bucket) -> Result<S3, String> {
         .map_err(|_| "STORAGE_ENDPOINT cannot be used".to_string())?;
     let transport = Transport::new(at, host_roots(), Arc::new(System), Limits::default());
     let names = (bucket.name.clone(), bucket.region.clone());
-    Ok(S3::new(
-        transport,
-        names,
-        bucket.path_style,
-        Arc::new(credentials),
-    ))
+    Ok(S3::new(transport, names, bucket.path_style, credentials))
 }
 
-/// Why the credentials of `bucket` cannot be used.
-fn unavailable(credentials: &Credentials) -> String {
-    match credentials {
-        Credentials::Instance => "STORAGE_CREDENTIALS=instance is not available yet".into(),
-        _ => {
-            "STORAGE_ACCESS_KEY_ID and STORAGE_SECRET_ACCESS_KEY do not sign for this store".into()
-        }
-    }
+fn secret(secret: &hyscribe_config::Secret) -> hyscribe_storage::Secret {
+    hyscribe_storage::Secret::new(secret.expose().to_string())
+}
+
+/// The error of a bucket whose credentials do not fit its kind of store.
+fn unusable() -> String {
+    "the credentials do not fit this store".into()
+}
+
+/// The role of an AWS host: the container credentials endpoint when
+/// `relative` is given (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`), else the
+/// instance metadata service.
+pub(crate) fn aws_role(relative: Option<String>) -> Result<Aws, String> {
+    let (url, source) = match relative {
+        Some(path) => (instance::CONTAINER, AwsSource::Container(path)),
+        None => (instance::METADATA, AwsSource::Metadata),
+    };
+    Ok(Aws::new(platform(url)?, source))
+}
+
+/// A transport to the metadata service of the platform at `url`.
+fn platform(url: &str) -> Result<Transport, String> {
+    let at =
+        instance::endpoint(url).map_err(|_| "the metadata address cannot be used".to_string())?;
+    Ok(Transport::new(
+        at,
+        host_roots(),
+        Arc::new(System),
+        instance::limits(),
+    ))
 }
 
 /// The client of the Azure container `bucket`, which signs with the account
@@ -60,25 +78,31 @@ fn unavailable(credentials: &Credentials) -> String {
 pub(crate) fn azure_client(bucket: &Bucket) -> Result<Azure, String> {
     let auth = match &bucket.credentials {
         Credentials::Keys {
-            access_key_id,
+            access_key_id: account,
             secret_access_key,
             session_token: None,
         } => Auth::Key {
-            account: access_key_id.clone(),
-            key: hyscribe_storage::Secret::new(secret_access_key.expose().to_string()),
+            account: account.clone(),
+            key: secret(secret_access_key),
         },
         Credentials::Sas { account, token } => Auth::Sas {
             account: account.clone(),
-            token: hyscribe_storage::Secret::new(token.expose().to_string()),
+            token: secret(token),
         },
-        other => return Err(unavailable(other)),
+        Credentials::Managed { account } => Auth::Bearer {
+            account: account.clone(),
+            tokens: Arc::new(Identity::new(platform(instance::METADATA)?)),
+        },
+        _ => return Err(unusable()),
     };
     let account = match &auth {
-        Auth::Key { account, .. } | Auth::Sas { account, .. } => account.clone(),
+        Auth::Key { account, .. } | Auth::Sas { account, .. } | Auth::Bearer { account, .. } => {
+            account.as_str()
+        }
     };
     let at = azure::endpoint(
         bucket.endpoint.as_deref(),
-        &account,
+        account,
         bucket.allow_private_endpoint,
     )
     .map_err(|_| "STORAGE_ENDPOINT cannot be used".to_string())?;

@@ -15,6 +15,7 @@ httpdate = "1.0"
 hyper = { version = "1.12", default-features = false, features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
 hyscribe-fetch.workspace = true
+hyscribe-phpser.workspace = true
 ring = { version = "0.17.14", default-features = false }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1", features = ["net", "rt", "rt-multi-thread", "time"] }
