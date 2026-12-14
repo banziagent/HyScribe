@@ -561,6 +561,35 @@ pub fn unhex(hex: &str) -> Vec<u8> {
         .collect()
 }
 
+/// Add Plugins' `page` as PHP prints it without the foot of each card (its
+/// ratings, dates and counts), which the registry's index does not hold.
+pub fn plugin_cards_cut(page: &str) -> String {
+    let mut out = String::new();
+    let mut rest = page;
+    while let Some((before, after)) =
+        rest.split_once("\t\t\t\t\t\t<div class=\"plugin-card-bottom\">")
+    {
+        out.push_str(before);
+        rest = after.split_once("\n\t\t\t</div>\n").unwrap().1;
+    }
+    out + rest
+}
+
+/// The JSON of Add Plugins' live search split into what surrounds its HTML
+/// and the HTML, which the JSON escapes; all of it and no HTML for an error.
+pub fn live_search(json: &str) -> (String, String) {
+    let Some((head, tail)) = json.split_once("\"items\":\"") else {
+        return (json.to_string(), String::new());
+    };
+    let escaped = tail.strip_suffix("\"}}").unwrap_or(tail);
+    let items = hyscribe_phpser::json_decode(format!("\"{escaped}\"").as_bytes());
+    let items = items.and_then(|v| {
+        v.as_bytes()
+            .map(|b| String::from_utf8_lossy(b).into_owned())
+    });
+    (head.to_string(), items.unwrap_or_default())
+}
+
 /// A request `reference/rest/golden.sh` recorded and PHP's answer.
 pub struct RestCase {
     /// `visitor` or the role of the user who asked.

@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-14: Add Plugins live search and card icons
+
+- With `EXTENSION_BROWSER_INSTALL=on`, the search box of Add Plugins lists as you type: `admin-ajax.php`'s `search-install-plugins` answers over the same index as the screen's own search, with PHP's checks (the `updates` nonce, then `install_plugins`) and its JSON, matched byte for byte (nonces masked) against `reference/plugin-install/golden.sh`
+- A search term is no longer decoded a second time before it is matched, as PHP 7.2's list does not
+- Each card shows HyScribe's mark as its icon in place of an empty address, which a browser showed as a broken image; PHP prints whatever icon address `plugins_api` gives and has no icon of its own to fall back to
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
