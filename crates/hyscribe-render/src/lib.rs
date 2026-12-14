@@ -42,6 +42,7 @@ mod file_block;
 mod fixture;
 pub mod formatting;
 mod gallery;
+pub mod global;
 pub mod head;
 mod interactivity;
 pub mod kses;

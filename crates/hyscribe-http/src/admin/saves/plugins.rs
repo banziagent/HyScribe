@@ -98,14 +98,15 @@ fn redirect(site: &dyn Acting, asked: &Asked, done: &str) -> Answer {
 /// `activate_plugin()`'s hooks for `extension` before it is listed active:
 /// `activate_plugin`, then its `activate` export where `activate_{$plugin}`
 /// fires, with the extensions active in `current` before it, their database
-/// calls in the action. None when it does not load or its export fails,
-/// which leaves it inactive, as a fatal error leaves a plugin in PHP.
+/// calls in the action. It fails, staying inactive, when it does not load
+/// or its export fails, as a fatal error leaves a plugin in PHP, or with
+/// the reason its export gave for refusing, as a plugin's `wp_die()`.
 async fn activation(
     write: &mut Write<'_>,
     (runtime, extension): (&Runtime, &Installed),
     (current, posting): (&[(Key, Value)], Posting),
     file: &str,
-) -> Option<Acted> {
+) -> Result<Acted, Option<String>> {
     let active = files(current);
     let made = Acted::new(
         write,
@@ -124,27 +125,33 @@ async fn activation(
         };
         log(&[report], &mut std::io::stderr());
     };
-    let mut acted = made.inspect_err(loaded).ok()?;
+    let mut acted = made.inspect_err(loaded).map_err(|_| None)?;
     let file = file.to_string();
     let run: Run = Box::new(move |request| {
         do_action("activate_plugin", &[&file, &false]);
         request.index(&slug).map(|at| request.activate(at))
     });
     let activated = acted.run(write, run).await;
-    if activated != Some(Ok(())) {
-        log(&acted.reports(), &mut std::io::stderr());
-        return None;
+    match activated {
+        Some(Ok(())) => Ok(acted),
+        refused => {
+            log(&acted.reports(), &mut std::io::stderr());
+            Err(match refused {
+                Some(Err(Fault::Guest(why))) => Some(why),
+                _ => None,
+            })
+        }
     }
-    Some(acted)
 }
 
-/// Where `plugins.php` sends a plugin's activation that ended in a fatal
-/// error: `activate_plugin()`'s first redirect, which no later one replaced.
-fn failed(site: &dyn Acting, file: &str) -> Answer {
+/// `activate_plugin()`'s first redirect, which no later one replaced when
+/// the activation ended in a fatal error or `wp_die()`.
+fn error_url(site: &dyn Acting, file: &str) -> String {
     let nonce = site.create_nonce(&format!("plugin-activation-error_{file}"));
     let plugin = text(&urlencode(file.as_bytes()));
-    let url = format!("plugins.php?error=true&plugin={plugin}&_error_nonce={nonce}");
-    Answer::Redirect(site.admin_url(&url))
+    site.admin_url(&format!(
+        "plugins.php?error=true&plugin={plugin}&_error_nonce={nonce}"
+    ))
 }
 
 /// `activate_plugin()` of `$_REQUEST['plugin']`, then the plugin taken off
@@ -186,8 +193,17 @@ pub(super) fn activate<'a>(
         if !current.iter().any(|(_, entry)| *entry == named(&file)) {
             let found = (runtime, &extension);
             let posting = posting(asked, site);
-            let Some(mut acted) = activation(write, found, (&current, posting), &file).await else {
-                return Ok(failed(site, &file));
+            let mut acted = match activation(write, found, (&current, posting), &file).await {
+                Ok(acted) => acted,
+                Err(None) => return Ok(Answer::Redirect(error_url(site, &file))),
+                // `wp_die( esc_html( $why ) )`, the redirect already sent.
+                // A statement of its that failed fails the action first.
+                Err(Some(why)) => {
+                    write.failure()?;
+                    let why = hyscribe_kses::esc_html(why.as_bytes());
+                    let to = error_url(site, &file);
+                    return Err(Stop::Died(Answer::DiedRedirecting(to, why)));
+                }
             };
             let mut files: Vec<Value> = current.into_iter().map(|(_, entry)| entry).collect();
             files.push(named(&file));

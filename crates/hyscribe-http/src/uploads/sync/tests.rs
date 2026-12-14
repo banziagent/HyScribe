@@ -374,17 +374,12 @@ fn a_temporary_file_has_a_name_of_its_own_and_is_never_reused() {
     let (first, second) = (temporary_name(), temporary_name());
     assert_ne!(first, second);
     assert!(first.starts_with(".pull-") && first.ends_with(".part"));
+    // A name taken, a link included, is refused rather than followed.
     let dir = tempfile::tempdir().unwrap();
-    let (store, prefix) = (Memory::new(), prefix());
-    store.insert("uploads/a.txt", b"abc");
-    let path = dir.path().join("planted");
-    std::fs::write(&path, b"mine").unwrap();
-    let report = pull(&job(&store, &prefix, dir.path()), false).unwrap();
-    assert!(!report.failed, "{}", report.text);
-    let job = job(&store, &prefix, dir.path());
-    let key = Key::new(&prefix, "a.txt").unwrap();
-    assert!(write_parts(&job, &key, &path, 3).is_err());
-    assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+    let folder = super::super::folder(dir.path(), "").unwrap();
+    std::fs::write(dir.path().join("planted"), b"mine").unwrap();
+    assert!(folder.create("planted").is_err());
+    assert_eq!(std::fs::read(dir.path().join("planted")).unwrap(), b"mine");
 }
 
 #[test]

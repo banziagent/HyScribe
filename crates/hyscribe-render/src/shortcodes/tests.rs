@@ -461,8 +461,9 @@ fn an_image_tag_needs_a_character_before_its_end() {
     assert_eq!(found, Some((b"<img x>".to_vec(), b"cap".to_vec())));
 }
 
-/// An extension that adds `<b>ext</b>` to `the_content` at 9 and took off
-/// core's callbacks `removed` (function and priority).
+/// An extension that adds `<b>ext</b>` and the global post it sees to
+/// `the_content` at 9 and took off core's callbacks `removed` (function and
+/// priority).
 struct Builder(Vec<(String, i32)>);
 
 impl hyscribe_model::hooks::Dispatch for Builder {
@@ -491,9 +492,10 @@ impl hyscribe_model::hooks::Dispatch for Builder {
         } else {
             "<i>raw</i>"
         };
+        let post = crate::global::global().unwrap().post.unwrap();
         let added = [
             &value.to_php_string()[..],
-            format!("\n\n\"ext\" -- <b>ext</b>{seen}").as_bytes(),
+            format!("\n\n\"ext\" -- <b>ext</b>{seen}<u>{post}</u>").as_bytes(),
         ]
         .concat();
         core(None, Value::String(added))
@@ -517,12 +519,17 @@ fn built(removed: &[(&str, i32)], content: &str) -> String {
 fn an_extension_filters_the_content_among_core_s_callbacks() {
     let plain = built(&[], "<p>x</p>");
     assert!(
-        plain.contains("<p>x</p>\n<p>&#8220;ext&#8221; &#8212; <b>ext</b><i>rendered</i></p>"),
+        plain.contains(
+            "<p>x</p>\n<p>&#8220;ext&#8221; &#8212; <b>ext</b><i>rendered</i><u>555</u></p>"
+        ),
         "{plain}"
     );
     let off = [("wptexturize", 10), ("wpautop", 10)];
     let raw = built(&off, "<p>x</p>");
-    assert_eq!(raw, "<p>x</p>\n\n\"ext\" -- <b>ext</b><i>rendered</i>");
+    assert_eq!(
+        raw,
+        "<p>x</p>\n\n\"ext\" -- <b>ext</b><i>rendered</i><u>555</u>"
+    );
     // The home URL is not insecure here, so taking its callback off changes nothing.
     let same = built(&[("wp_replace_insecure_home_url", 10)], "x");
     assert_eq!(same, built(&[], "x"));
@@ -550,8 +557,9 @@ fn an_extension_filters_the_content_among_core_s_callbacks() {
     }
 }
 
-/// An extension's shortcodes: `ext` answering what it is handed, `gallery`
-/// in core's place, `mute` not answering.
+/// An extension's shortcodes: `ext` answering what it is handed and the
+/// global post and loop it sees, `gallery` in core's place, `mute` not
+/// answering.
 struct Extension;
 
 impl hyscribe_model::hooks::Dispatch for Extension {
@@ -572,7 +580,9 @@ impl hyscribe_model::hooks::Dispatch for Extension {
     fn shortcode(&self, tag: &str, attr: Value, content: Value) -> Option<Value> {
         let count = attr.as_array().map_or(0, |attr| attr.len());
         let content = String::from_utf8_lossy(&content.to_php_string()).into_owned();
-        let answer = format!("({count}|{content})").into_bytes();
+        let global = crate::global::global().unwrap();
+        let (post, looped) = (global.post.unwrap(), global.in_the_loop);
+        let answer = format!("({count}|{content}|{post}|{looped})").into_bytes();
         match tag {
             "ext" => Some(Value::String(answer)),
             "gallery" => Some(Value::Int(7)),
@@ -587,13 +597,14 @@ fn extensions_answer_the_tags_they_added() {
     let request = Request::default();
     let mut renderer = Renderer::new(&theme, &Bare, &request);
     renderer.context.post_id = Some(1);
+    renderer.context.loading.in_the_loop = true;
     let text = b"[ext a=\"1\" b='2']in[/ext] [ext /] [gallery][audio] [mute x] [[ext]]";
     let dispatch: std::sync::Arc<dyn hyscribe_model::hooks::Dispatch> =
         std::sync::Arc::new(Extension);
     let out = hyscribe_model::hooks::scoped(&dispatch, || renderer.the_content_filters(text));
     assert_eq!(
         String::from_utf8(out).unwrap().trim(),
-        "<p>(2|in) (0|) 7 [mute x] [ext]</p>"
+        "<p>(2|in|1|true) (0||1|true) 7 [mute x] [ext]</p>"
     );
     // Without the extension its tags stay as written.
     let out = renderer.the_content_filters(b"[ext] [mute]");

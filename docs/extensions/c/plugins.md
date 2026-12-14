@@ -9,7 +9,7 @@ You should know how WordPress plugins work and a little C. There is no C SDK: yo
 - A C or C++ plugin is a first class citizen of the host: the `.hyx` is installed, approved, activated and run exactly as a Rust one is, with the same grants, limits and fault handling
 - The host links no WASI. A component may import only `hyscribe:sdk` interfaces, and a component that imports `wasi:*` is refused at load. wasi-sdk's libc imports WASI when you call stdio, clocks and a few more. [Section 4](#4-keeping-wasi-out) shows how to link the libc for `malloc` and the string functions with nothing imported, and what to do when a C++ library pulls WASI in
 - The example uses every kind of call a typical plugin needs: hooks, shortcodes, options, the settings API, REST routes, `dbDelta()`, prepared statements and the lifecycle exports
-- Limit of the host as built from this repository: a settings page whose form saves through `options.php` answers "The hello_settings options page is not in the allowed options list." The example therefore also saves its option through a REST route, as the Rust guide's example does on the same build. See [section 9](#9-options-and-a-settings-page)
+- Limit of the host as of v0.2.5, lifted since v0.2.6: a settings page whose form saves through `options.php` answers "The hello_settings options page is not in the allowed options list." The example therefore also saves its option through a REST route, as the Rust guide's example does on the same build. See [section 9](#9-options-and-a-settings-page)
 - Limit of this guide: C has no SDK test host, so the helpers are tested natively and the rest is tested against a running HyScribe, see [section 13](#13-testing)
 
 ## 1. Prerequisites
@@ -273,6 +273,10 @@ A post containing `[hello name="Ada <b>"]` and `[hello]` renders:
 
 When a shortcode has no attributes the host sends an empty JSON array, and `json_get` answers `NULL` for anything that is not an object, so the default name is used.
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped beyond the conditionals: `hs_is("is_embed")` is `context::conditional`, and the values (`REQUEST_URI`, `get_locale`, `home_url`) are `hyscribe_sdk_context_get` with the name as its first argument. The `rewrite` interface that ends a request is not wrapped; call the generated `hyscribe_sdk_rewrite_respond`.
+
 ## 9. Options and a settings page
 
 `hs_get_option_text` is `get_option()` for a name the manifest lists. It answers a new C string, or `NULL` when the option is not set or is not text:
@@ -312,7 +316,13 @@ The page as served, after saving a greeting through the REST route of the next s
 <p>The note added below every post.</p><table class="form-table" role="presentation"><tr><th scope="row"><label for="hello_greeting">Greeting</label></th><td><input type="text" class="regular-text" id="hello_greeting" name="hello_greeting" value="Hi i&amp; bye"></td></tr></table>...</form></div>
 ```
 
-On the HyScribe this guide was run with, posting the form to `options.php` answers `Error: The hello_settings options page is not in the allowed options list.`: saving an extension's settings group is a feature of builds after this one, as the [Rust guide](../rust/plugins.md#6-options-and-a-settings-page) notes. The page renders and has its nonce, and the option is saved by the REST route below.
+On the HyScribe this guide was run with, posting the form to `options.php` answers `Error: The hello_settings options page is not in the allowed options list.`: saving an extension's settings group works since v0.2.6, as the [Rust guide](../rust/plugins.md#6-options-and-a-settings-page) notes. The page renders and has its nonce, and the option is saved by the REST route below.
+
+### Options in `init` and cron
+
+Not wrapped yet: `hs.h` has no cron helper, so call the generated binding. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). `wit-bindgen c` writes them as `hyscribe_sdk_cron_schedule`, `hyscribe_sdk_cron_unschedule` and `hyscribe_sdk_cron_next`, with the shapes of section 5's table: the `option` recurrence is a pointer that is `NULL` for none, `args` a list of `value`s (an empty list for no arguments), `schedule` and `unschedule` return `bool` with the error through the trailing pointer, and `next` answers an `option` of the timestamp. Read their exact prototypes in `gen/plugin.h`, and free what they return as section 5 says. The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
+
+`hs_get_option_text`, and any other call of the host, is also served in `init`, where the host loads the package again once an option read there changes.
 
 ## 10. REST routes, a table and the lifecycle
 
@@ -463,7 +473,7 @@ sha256sum "$hyx" >&2
 - `-Os` and `--strip-all` keep the component small. `-Wall -Wextra` is on: the build has no warnings, and the helpers are `static inline` so the ones a plugin does not use cost nothing
 - `mktemp -d` follows `TMPDIR`; set it to a folder in memory (`/dev/shm` on Linux) to keep intermediate files off the disk
 - The zip rules are the Rust guide's: stored or deflate entries, no folder entries, no extra attributes, at most 64 MiB for one entry
-- The plugin has no `public/` folder. The Rust guide notes that v0.2.5 serves a theme's `public/` files but not a plugin's, which was not retested here, so the example uses no stylesheet file
+- The plugin has no `public/` folder. The Rust guide notes that the host serves a theme's `public/` files but not a plugin's (as of v0.2.6), which was not retested here, so the example uses no stylesheet file
 
 ```
 $ ./build.sh out
@@ -678,7 +688,7 @@ The path to a full theme is the Rust guide's, with each `template::print` call t
 | `error: no signature ... beside it` | Install with `--unsigned`, or sign the package as in [the Rust guide](../rust/plugins.md#what-signing-means-for-you) |
 | A login answers a bare 500 | The eight authentication keys and salts are missing from `.env` |
 | `.env has mode 664` | `chmod 600 .env`; it holds secrets |
-| The options form answers `not in the allowed options list` | The limit of section 9. Save the option through a REST route |
+| The options form answers `not in the allowed options list` | A HyScribe older than v0.2.6 (section 9). Update it, or save the option through a REST route |
 | The `wasm32-wasip2` target of wasi-sdk | It is built to link the WASI worlds, which the host refuses, and this guide did not use it. Use `wasm32-wasip1` and `wasm-tools component new`, as in section 2 |
 
 ## 19. Where to go next

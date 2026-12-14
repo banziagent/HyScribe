@@ -3,8 +3,9 @@
 -- What reference/plugins/content-golden.sh adds to the default install and
 -- deletes after: a post of classic text and one of blocks holding the
 -- shortcode of the plugin the test extension stands in for, escaped,
--- nested in text and among tags of no one's, and a text attachment whose
--- description holds it, with the file size its metadata keeps.
+-- nested in text and among tags of no one's, a text attachment whose
+-- description holds it, with the file size its metadata keeps, and a post
+-- and a page whose shortcode prints where it runs.
 INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status,
   comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt,
   post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES
@@ -18,7 +19,14 @@ INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, p
     '2026-10-02 10:00:00', '', 0, 'http://127.0.0.1:8081/?p=7402', 0, 'post', '', 0),
   (7403, 1, '2026-10-03 10:00:00', '2026-10-03 10:00:00', 'Described [ext id="9" /].', 'notes', '', 'inherit',
     'closed', 'closed', '', 'notes', '', '', '2026-10-03 10:00:00', '2026-10-03 10:00:00', '', 0,
-    'http://127.0.0.1:8081/wp-content/uploads/2026/10/notes.txt', 0, 'attachment', 'text/plain', 0);
+    'http://127.0.0.1:8081/wp-content/uploads/2026/10/notes.txt', 0, 'attachment', 'text/plain', 0),
+  (7404, 1, '2026-10-04 10:00:00', '2026-10-04 10:00:00',
+    '<!-- wp:paragraph -->\n<p>Where [ext ctx="1" /] runs.</p>\n<!-- /wp:paragraph -->',
+    'Shortcode context', '', 'publish', 'closed', 'closed', '', 'shortcode-context', '', '', '2026-10-04 10:00:00',
+    '2026-10-04 10:00:00', '', 0, 'http://127.0.0.1:8081/?p=7404', 0, 'post', '', 0),
+  (7405, 1, '2026-10-05 10:00:00', '2026-10-05 10:00:00', 'A page where [ext ctx="1"] runs.', 'Context page', '',
+    'publish', 'closed', 'closed', '', 'context-page', '', '', '2026-10-05 10:00:00', '2026-10-05 10:00:00', '', 0,
+    'http://127.0.0.1:8081/?page_id=7405', 0, 'page', '', 0);
 INSERT INTO wp_postmeta (meta_id, post_id, meta_key, meta_value) VALUES
   (7401, 7403, '_wp_attached_file', '2026/10/notes.txt'),
   (7402, 7403, '_wp_attachment_metadata', 'a:1:{s:8:"filesize";i:12;}');

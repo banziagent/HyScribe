@@ -53,8 +53,14 @@ pub(super) fn support_styles(block: &Block<'_>) -> (String, Vec<u8>) {
         }
     }
     // A preset border colour has its own attribute.
-    let color = match block.attributes.get_str("borderColor").filter(|v| isset(Some(v))) {
-        Some(preset) => Value::String([&b"var:preset|color|"[..], &preset.to_php_string()].concat()),
+    let color = match block
+        .attributes
+        .get_str("borderColor")
+        .filter(|v| isset(Some(v)))
+    {
+        Some(preset) => {
+            Value::String([&b"var:preset|color|"[..], &preset.to_php_string()].concat())
+        }
         None => border("color"),
     };
     border_styles.push(("color", color));

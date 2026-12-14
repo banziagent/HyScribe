@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use super::{Unwritten, folder, names, place, relative};
+use super::{Unwritten, folder, place, read_plain, relative};
 
 /// Why a store could not take a file.
 #[derive(Debug, PartialEq)]
@@ -96,11 +96,9 @@ impl Local {
     /// plain file inside the uploads.
     pub(crate) fn object(&self, file: &str) -> Option<Object> {
         let dir = self.dir.canonicalize().ok()?;
-        let file = dir.join(file).canonicalize().ok()?;
-        let meta = std::fs::metadata(&file)
-            .ok()
-            .filter(|_| file.starts_with(&dir))?;
-        let bytes = std::fs::read(&file).ok().filter(|_| meta.is_file())?;
+        let file = dir.join(file).canonicalize().ok();
+        let file = file.filter(|file| file.starts_with(&dir))?;
+        let (bytes, meta) = read_plain(&file, u64::MAX)?;
         let since = meta
             .modified()
             .ok()
@@ -113,11 +111,13 @@ impl Local {
 impl Store for Local {
     fn names(&self, subdir: &str) -> Result<Vec<String>, Fault> {
         let folder = folder(&self.dir, subdir).ok_or(Fault::Folder)?;
-        names(&folder).map_err(|_| Fault::File)
+        folder.names().map_err(|_| Fault::File)
     }
 
     fn put(&self, subdir: &str, name: &str, bytes: &[u8], replace: bool) -> Result<(), Fault> {
         let folder = folder(&self.dir, subdir).ok_or(Fault::Folder)?;
+        #[cfg(all(test, unix))]
+        super::tests::before_writing(&self.dir.join(subdir.trim_start_matches('/')));
         place(&folder, name, bytes, replace).map_err(|_| Fault::File)
     }
 
@@ -142,15 +142,15 @@ impl Store for Local {
     }
 
     fn remove(&self, file: &str) {
-        let _ = std::fs::remove_file(self.dir.join(file));
+        // Through the folder walked and checked as when the file was written.
+        let (subdir, name) = file.rsplit_once('/').unwrap_or(("", file));
+        if let Some(folder) = folder(&self.dir, subdir) {
+            folder.delete(name);
+        }
     }
 
     fn read(&self, file: &str, limit: u64) -> Option<Vec<u8>> {
-        use std::io::Read as _;
-        let mut bytes = Vec::new();
-        let opened = std::fs::File::open(self.dir.join(file)).ok()?;
-        opened.take(limit).read_to_end(&mut bytes).ok()?;
-        Some(bytes)
+        read_plain(&self.dir.join(file), limit).map(|(bytes, _)| bytes)
     }
 
     fn basedir(&self) -> Vec<u8> {

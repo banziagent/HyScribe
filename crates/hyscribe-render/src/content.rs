@@ -16,6 +16,7 @@ use crate::blocks::Block;
 use crate::content_tags::wp_filter_content_tags;
 use crate::core_blocks::prepared;
 use crate::formatting::{capital_p_dangit, contains, wptexturize};
+use crate::global::publishing;
 use crate::post::{the_title, wp_post};
 use crate::shortcode::shortcode_unautop;
 use crate::shortcodes::Tags;
@@ -106,6 +107,7 @@ impl Renderer<'_> {
     /// `priorities` in order, with those extensions added among them.
     pub(crate) fn apply_the_content(&mut self, content: &[u8], priorities: &[i32]) -> Vec<u8> {
         let (mut stage, mut blocks) = (0, false);
+        let global = self.global();
         let mut run = |upto: Option<i32>, mut value: Vec<u8>| {
             while let Some(&priority) = priorities.get(stage) {
                 if upto.is_some_and(|upto| priority > upto) {
@@ -121,7 +123,9 @@ impl Renderer<'_> {
             }
             value
         };
-        let filtered = hooks::apply_filters_core("the_content", content.to_vec(), &mut run);
+        let filtered = publishing(global, || {
+            hooks::apply_filters_core("the_content", content.to_vec(), &mut run)
+        });
         // `_restore_wpautop_hook()` puts wpautop() back last, for the content after.
         self.autop_restored |= blocks;
         filtered

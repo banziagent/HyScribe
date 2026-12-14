@@ -100,7 +100,8 @@ fn the_same_custom_css_is_added_once() {
     let site = DefaultInstall {
         home: b"http://127.0.0.1:8081".to_vec(),
     };
-    let block = r#"<!-- wp:paragraph {"style":{"css":"color: red"}} --><p>a</p><!-- /wp:paragraph -->"#;
+    let block =
+        r#"<!-- wp:paragraph {"style":{"css":"color: red"}} --><p>a</p><!-- /wp:paragraph -->"#;
     let mut renderer = Renderer::new(&theme, &site, &request);
     renderer.render(format!("{block}{block}").as_bytes());
     assert_eq!(renderer.assets.custom_css.len(), 1);

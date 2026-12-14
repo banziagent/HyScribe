@@ -464,3 +464,20 @@ async fn a_public_address_that_is_no_header_is_not_a_redirect() {
     let got = ask(&site, "/wp-content/uploads/a.jpg", &[]).await;
     assert_eq!(got.status(), StatusCode::NOT_FOUND);
 }
+
+/// A FIFO in the uploads is not found, and not waited on.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fifo_is_not_served() {
+    let dir = tempfile::tempdir().unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(dir.path().join("pipe.txt"))
+        .status();
+    assert!(made.unwrap().success());
+    let site = serving(dir.path()).await;
+    let secs = std::time::Duration::from_secs(5);
+    let headers = HeaderMap::new();
+    let asked = serve(&site, "/wp-content/uploads/pipe.txt", &headers, 0);
+    let served = tokio::time::timeout(secs, asked).await;
+    assert!(served.unwrap().is_none());
+}

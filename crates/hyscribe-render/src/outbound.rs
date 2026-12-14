@@ -209,7 +209,11 @@ pub trait Hooks: std::fmt::Debug {
     /// `wp_feed_namespaces`: the namespaces of a feed's root element, keyed
     /// by prefix, for the feed type `kind`.
     fn wp_feed_namespaces(&self, namespaces: Value, kind: &str) -> Value {
-        apply_filters("wp_feed_namespaces", namespaces, &[&kind.as_bytes().to_vec()])
+        apply_filters(
+            "wp_feed_namespaces",
+            namespaces,
+            &[&kind.as_bytes().to_vec()],
+        )
     }
 
     /// `pre_do_shortcode_tag`: the output that replaces a shortcode, `None`

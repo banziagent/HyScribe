@@ -13,7 +13,6 @@ use std::ffi::OsStr;
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::body::Bytes;
 use hyscribe_image::codec::Limits;
@@ -427,60 +426,152 @@ fn relative(file: &[u8]) -> Option<&Path> {
     names.all(portable).then(|| Path::new(text))
 }
 
-/// File names (not paths) directly in `folder`, lossy UTF-8; one unreadable entry fails the listing.
-fn names(folder: &Path) -> std::io::Result<Vec<String>> {
-    std::fs::read_dir(folder)?
-        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
-        .collect()
+/// An uploads folder once walked and checked, which every later step works
+/// in. On Unix it is the folder's open descriptor, so a link put in its
+/// place afterwards is never followed.
+#[cfg(unix)]
+pub(crate) struct Folder(std::os::fd::OwnedFd);
+
+/// An uploads folder once checked, by its path: Windows's way.
+#[cfg(not(unix))]
+pub(crate) type Folder = ByPath;
+
+/// An uploads folder by its path, each name joined to the folder's: a
+/// junction put in place of a folder of that path after the check is
+/// followed. Windows's way; Unix tests it too.
+#[cfg(any(test, not(unix)))]
+pub(crate) struct ByPath(PathBuf);
+
+#[cfg(unix)]
+impl Folder {
+    /// File names (not paths) in the folder, lossy UTF-8; one unreadable
+    /// entry fails the listing.
+    fn names(&self) -> std::io::Result<Vec<String>> {
+        let named = |entry: rustix::io::Result<rustix::fs::DirEntry>| {
+            let name = entry.map(|entry| entry.file_name().to_string_lossy().into_owned());
+            match name.as_deref() {
+                Ok("." | "..") => None,
+                _ => Some(name.map_err(std::io::Error::from)),
+            }
+        };
+        let entries = rustix::fs::Dir::read_from(&self.0).map_err(std::io::Error::from);
+        entries.and_then(|entries| entries.filter_map(named).collect())
+    }
+
+    /// The new file `name`, for its owner only, made only where no file or
+    /// link has that name.
+    fn create(&self, name: &str) -> std::io::Result<std::fs::File> {
+        let owner = rustix::fs::Mode::from_raw_mode(0o600);
+        let file = rustix::fs::openat(&self.0, name, NEW_FILE, owner);
+        file.map(std::fs::File::from).map_err(std::io::Error::from)
+    }
+
+    /// The file `from` linked to the name `to` when it is not taken, or
+    /// renamed over it with `replace`.
+    fn put(&self, from: &str, to: &str, replace: bool) -> std::io::Result<()> {
+        let put = match replace {
+            true => rustix::fs::renameat(&self.0, from, &self.0, to),
+            false => rustix::fs::linkat(&self.0, from, &self.0, to, rustix::fs::AtFlags::empty()),
+        };
+        put.map_err(std::io::Error::from)
+    }
+
+    /// Deletes the file `name` while it is still `file`, never one another
+    /// writer put under that name.
+    fn remove(&self, name: &str, file: &std::fs::File) {
+        use rustix::fs::{AtFlags, fstat, statat, unlinkat};
+        let key = |stat: rustix::fs::Stat| (stat.st_dev, stat.st_ino);
+        let there = statat(&self.0, name, AtFlags::SYMLINK_NOFOLLOW).map(key);
+        if there.ok() == fstat(file).map(key).ok() {
+            let _ = unlinkat(&self.0, name, AtFlags::empty());
+        }
+    }
+
+    /// Deletes the file `name`.
+    fn delete(&self, name: &str) {
+        let _ = rustix::fs::unlinkat(&self.0, name, rustix::fs::AtFlags::empty());
+    }
+
+    /// `_wp_handle_upload()`'s mode for `file`: the folder's own without
+    /// execute bits, whatever the umask.
+    fn give_mode(&self, file: &std::fs::File) -> std::io::Result<()> {
+        use rustix::fs::{Mode, fchmod, fstat};
+        let mode =
+            fstat(&self.0).and_then(|stat| fchmod(file, Mode::from_raw_mode(stat.st_mode & 0o666)));
+        mode.map_err(std::io::Error::from)
+    }
+}
+
+#[cfg(any(test, not(unix)))]
+impl ByPath {
+    fn names(&self) -> std::io::Result<Vec<String>> {
+        std::fs::read_dir(&self.0)?
+            .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+            .collect()
+    }
+
+    fn create(&self, name: &str) -> std::io::Result<std::fs::File> {
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true).open(self.0.join(name))
+    }
+
+    fn put(&self, from: &str, to: &str, replace: bool) -> std::io::Result<()> {
+        let (from, to) = (self.0.join(from), self.0.join(to));
+        match replace {
+            true => std::fs::rename(from, to),
+            false => std::fs::hard_link(from, to),
+        }
+    }
+
+    /// Deletes the file `name`: Windows has no stable way to tell it is
+    /// still `file`, and the name's random part keeps it apart.
+    fn remove(&self, name: &str, _: &std::fs::File) {
+        self.delete(name);
+    }
+
+    fn delete(&self, name: &str) {
+        let _ = std::fs::remove_file(self.0.join(name));
+    }
+
+    /// Windows keeps the folder's permissions.
+    fn give_mode(&self, _: &std::fs::File) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// `folder/name` with `bytes`, written under a temporary name first: linked
 /// to a name not taken, or renamed over one with `replace`.
-fn place(folder: &Path, name: &str, bytes: &[u8], replace: bool) -> std::io::Result<()> {
-    static TEMPORARY: AtomicU64 = AtomicU64::new(0);
+fn place(folder: &Folder, name: &str, bytes: &[u8], replace: bool) -> std::io::Result<()> {
     if !stays(name) {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
-    let n = TEMPORARY.fetch_add(1, Ordering::Relaxed);
-    let temporary = folder.join(format!(".hyscribe-upload-{}-{n}", std::process::id()));
-    let mut options = std::fs::OpenOptions::new();
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.write(true).create_new(true).open(&temporary)?;
+    // Random, so no other writer of the folder picks it, not even one with
+    // the same process id in another container.
+    let made = hyscribe_auth::generate_password(16, false).and_then(|random| {
+        let temporary = format!(".hyscribe-upload-{random}");
+        folder.create(&temporary).map(|file| (temporary, file))
+    });
+    let (temporary, mut file) = made?;
     let written = file
         .write_all(bytes)
-        .and_then(|()| folder_mode(folder, &file))
+        .and_then(|()| folder.give_mode(&file))
         .and_then(|()| file.sync_all());
-    let placed = written.and_then(|()| match replace {
-        true => std::fs::rename(&temporary, folder.join(name)),
-        false => std::fs::hard_link(&temporary, folder.join(name)),
-    });
-    // Renamed, the temporary name is gone already.
-    let _ = std::fs::remove_file(&temporary);
+    let placed = written.and_then(|()| folder.put(&temporary, name, replace));
+    #[cfg(all(test, unix))]
+    tests::after_placing(Path::new(&temporary));
+    // Renamed, the temporary name is gone, or another file's by now.
+    folder.remove(&temporary, &file);
     placed
 }
 
-/// `_wp_handle_upload()`'s mode for a file of `folder`: the folder's own
-/// without execute bits, whatever the umask.
-#[cfg(unix)]
-fn folder_mode(folder: &Path, file: &std::fs::File) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = std::fs::metadata(folder).map(|meta| meta.permissions().mode() & 0o666);
-    mode.and_then(|mode| file.set_permissions(std::fs::Permissions::from_mode(mode)))
-}
-
-/// Windows keeps the folder's permissions.
-#[cfg(not(unix))]
-fn folder_mode(_: &Path, _: &std::fs::File) -> std::io::Result<()> {
-    Ok(())
-}
-
-/// `wp_upload_dir()`'s folder for `subdir`, made if missing: `None` when
-/// it cannot be made or leads outside `base`. Only `base` and the folders
-/// above it are followed when they are links: a `..`, a root or a name the
-/// system cannot keep in `subdir` is refused before anything is made, and
-/// so is a link or a file in place of any folder below `base`.
-pub(crate) fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
+/// `wp_upload_dir()`'s folder for `subdir`, made if missing and opened for
+/// the writes into it. `None`, with nothing made, for a `..`, a root or a
+/// name the system cannot keep in `subdir` or in the part of `base` not
+/// there yet; `None` too when a folder cannot be made or opened, when a link
+/// or a file stands in place of any folder below `base` (on Windows, a link
+/// that leads outside it), or when the folder does not resolve inside
+/// `base`. Only `base` and the folders above it are followed as links.
+pub(crate) fn folder(base: &Path, subdir: &str) -> Option<Folder> {
     let anchor = base.ancestors().find(|path| path.is_dir())?;
     let below = base.strip_prefix(anchor).unwrap_or(base);
     let subdir: Vec<&str> = subdir
@@ -496,22 +587,47 @@ pub(crate) fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
         return None;
     }
     #[cfg(unix)]
-    let made = walk(anchor, &parts).ok()?;
+    let (made, path) = walk(anchor, &parts).ok()?;
     #[cfg(not(unix))]
-    let made = make_checked(anchor, &parts).ok()?;
-    match (made.canonicalize(), base.canonicalize()) {
-        (Ok(made), Ok(base)) if made.starts_with(&base) => Some(made),
+    let (made, path) = make_checked(anchor, &parts)
+        .and_then(|path| path.canonicalize())
+        .map(|path| (ByPath(path.clone()), path))
+        .ok()?;
+    match (path.canonicalize(), base.canonicalize()) {
+        (Ok(path), Ok(base)) if path.starts_with(&base) => Some(made),
         _ => None,
     }
 }
 
-/// `anchor/parts...`, each folder of `parts` made if missing and opened
-/// from the one above it without following a link.
+/// Up to `limit` bytes of the file at `path` and its metadata, `None` unless
+/// it is a regular file: a FIFO or a device is opened without waiting on it.
+pub(crate) fn read_plain(path: &Path, limit: u64) -> Option<(Vec<u8>, std::fs::Metadata)> {
+    use std::io::Read as _;
+    #[cfg(unix)]
+    let file = rustix::fs::open(path, NOT_WAITING, rustix::fs::Mode::empty())
+        .ok()
+        .map(std::fs::File::from)?;
+    #[cfg(not(unix))]
+    let file = std::fs::File::open(path).ok()?;
+    let meta = file.metadata().ok().filter(std::fs::Metadata::is_file)?;
+    let mut bytes = Vec::new();
+    let read = file.take(limit).read_to_end(&mut bytes);
+    read.ok().map(|_| (bytes, meta))
+}
+
+/// Flags that open a file to read without waiting on a FIFO.
 #[cfg(unix)]
-fn walk(anchor: &Path, parts: &[&OsStr]) -> rustix::io::Result<PathBuf> {
+const NOT_WAITING: rustix::fs::OFlags = rustix::fs::OFlags::RDONLY
+    .union(rustix::fs::OFlags::NONBLOCK)
+    .union(rustix::fs::OFlags::CLOEXEC);
+
+/// `anchor/parts...` open, and its path, each folder of `parts` made if
+/// missing and opened from the one above it without following a link.
+#[cfg(unix)]
+fn walk(anchor: &Path, parts: &[&OsStr]) -> rustix::io::Result<(Folder, PathBuf)> {
     let start = rustix::fs::open(anchor, FOLDER, rustix::fs::Mode::empty());
     let walk = |start| parts.iter().try_fold((start, anchor.to_path_buf()), step);
-    start.and_then(walk).map(|(_, path)| path)
+    start.and_then(walk).map(|(dir, path)| (Folder(dir), path))
 }
 
 /// Flags that open a folder, and nothing else.
@@ -523,6 +639,14 @@ const FOLDER: rustix::fs::OFlags = rustix::fs::OFlags::RDONLY
 /// Flags that open a folder that is not a link.
 #[cfg(unix)]
 const NOT_A_LINK: rustix::fs::OFlags = FOLDER.union(rustix::fs::OFlags::NOFOLLOW);
+
+/// Flags that make a new file to write, never over a file or link there.
+#[cfg(unix)]
+const NEW_FILE: rustix::fs::OFlags = rustix::fs::OFlags::WRONLY
+    .union(rustix::fs::OFlags::CREATE)
+    .union(rustix::fs::OFlags::EXCL)
+    .union(rustix::fs::OFlags::NOFOLLOW)
+    .union(rustix::fs::OFlags::CLOEXEC);
 
 /// The folder `part` of the open folder `dir` at `path`, made if missing,
 /// opened only if it is a folder and not a link. As `wp_mkdir_p()` does, a
@@ -551,6 +675,9 @@ fn step(
 /// `anchor/parts...`, made if missing once the deepest folder there already
 /// is lies inside `anchor`, links followed: Windows's way, where the
 /// folders keep the permissions Windows gives them. Unix tests it too.
+/// A junction put in place of a folder between the check and the making
+/// leads the making outside `anchor`, where it leaves only empty folders:
+/// `folder()`'s check then refuses the folder.
 #[cfg(any(test, not(unix)))]
 fn make_checked(anchor: &Path, parts: &[&OsStr]) -> std::io::Result<PathBuf> {
     let folder = parts

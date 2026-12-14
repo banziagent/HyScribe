@@ -116,6 +116,7 @@ state() {
     x28admin) active="a:1:{i:0;s:31:\"$file\";}" hooks=admin ;;
     x29die | x29die-plain | x29redirect | x29away) active="a:1:{i:0;s:31:\"$file\";}" hooks=${1#x29} ;;
     x13fail) hooks=trap ;;
+    x32refuse) hooks=refuse ;;
     x13missing) active="a:2:{i:0;s:31:\"$file\";i:1;s:19:\"missing/missing.php\";}" ;;
     x13other) active="a:1:{i:0;s:23:\"wordfence/wordfence.php\";}" ;;
     x13both) active="a:2:{i:0;s:31:\"$file\";i:1;s:23:\"wordfence/wordfence.php\";}" ;;

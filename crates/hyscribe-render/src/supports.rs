@@ -83,7 +83,13 @@ pub fn get_block_wrapper_attributes_in(
     attributes: &[(Key, Value)],
     extra: &[(&str, Value)],
 ) -> String {
-    wrapper_attributes(name, theme.block_type(name), attributes, extra, &theme.global)
+    wrapper_attributes(
+        name,
+        theme.block_type(name),
+        attributes,
+        extra,
+        &theme.global,
+    )
 }
 
 /// [`get_block_wrapper_attributes`] for a given block type.

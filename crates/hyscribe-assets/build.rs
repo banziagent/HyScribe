@@ -279,8 +279,14 @@ fn theme_zip(out: &Path, slug: &str, version: &str, sha: &str) -> io::Result<Pat
 
 /// Unpacks a verified archive into a new folder of `themes`, in UTC as
 /// `reference/themes/pin.sh` does, so file times agree with the oracle's.
+/// Windows has no `unzip`; its own `tar` (bsdtar, in System32) reads zip
+/// archives, as it reads WordPress's tarball above.
 fn unpack_theme(zip: &Path, slug: &str, themes: &Path) -> io::Result<()> {
-    let listing = Command::new("unzip").arg("-Z1").arg(zip).output()?;
+    let listing = if cfg!(windows) {
+        Command::new("tar").arg("-tf").arg(zip).output()?
+    } else {
+        Command::new("unzip").arg("-Z1").arg(zip).output()?
+    };
     if !listing.status.success()
         || String::from_utf8_lossy(&listing.stdout)
             .lines()
@@ -292,11 +298,20 @@ fn unpack_theme(zip: &Path, slug: &str, themes: &Path) -> io::Result<()> {
         )));
     }
     std::fs::create_dir_all(themes)?;
-    run(Command::new("unzip")
-        .env("TZ", "UTC")
-        .args(["-q", "-d"])
-        .arg(themes)
-        .arg(zip))
+    if cfg!(windows) {
+        run(Command::new("tar")
+            .env("TZ", "UTC")
+            .arg("-xf")
+            .arg(zip)
+            .arg("-C")
+            .arg(themes))
+    } else {
+        run(Command::new("unzip")
+            .env("TZ", "UTC")
+            .args(["-q", "-d"])
+            .arg(themes)
+            .arg(zip))
+    }
 }
 
 fn run(command: &mut Command) -> io::Result<()> {

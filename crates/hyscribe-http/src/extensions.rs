@@ -1039,8 +1039,9 @@ impl hyscribe_ext::Site for Live {
             Box::pin(async move {
                 let per_page = get_option(write, "posts_per_page").await?;
                 let sticky = get_option(write, "sticky_posts").await?;
+                let tree = get_option(write, "category_children").await?;
                 let per_page = per_page.to_php_string();
-                match query::wp_query(&args, &asker, (&per_page, &sticky)) {
+                match query::wp_query(&args, &asker, (&per_page, &sticky, &tree)) {
                     Some(asked) => found_posts(write, asked).await.map(Some),
                     None => Ok(None),
                 }
@@ -1527,9 +1528,15 @@ fn file((_, entry): &(Key, Value)) -> Option<String> {
 }
 
 /// Logs what went wrong in the extensions to `out`, the error output as
-/// the database error page's errors are logged.
+/// the database error page's errors are logged: each fault once.
 pub(crate) fn log(reports: &[Report], out: &mut dyn std::io::Write) {
-    let _ = out.write_all(reports.iter().map(line).collect::<String>().as_bytes());
+    let mut lines: Vec<String> = Vec::new();
+    for line in reports.iter().map(line) {
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    let _ = out.write_all(lines.concat().as_bytes());
 }
 
 /// A report's line in the log.

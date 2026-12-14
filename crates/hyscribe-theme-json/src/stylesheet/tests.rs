@@ -234,9 +234,12 @@ fn a_state_base_layer_is_the_node_without_the_state_key() {
     let path: Vec<String> = ["styles", "@mobile", "blocks", "core/button"]
         .map(String::from)
         .into();
-    let without = json(r#"{"styles": {"@mobile": {"blocks": {"core/button": {"color": {"text": "red"}}}}}}"#);
+    let without =
+        json(r#"{"styles": {"@mobile": {"blocks": {"core/button": {"color": {"text": "red"}}}}}}"#);
     assert!(plain_tree(&without).state_base_styles(&path).is_empty());
-    let with = json(r#"{"styles": {"blocks": {"core/button": {"color": {"text": "blue"}}}, "@mobile": {"blocks": {"core/button": {}}}}}"#);
+    let with = json(
+        r#"{"styles": {"blocks": {"core/button": {"color": {"text": "blue"}}}, "@mobile": {"blocks": {"core/button": {}}}}}"#,
+    );
     assert_eq!(
         plain_tree(&with).state_base_styles(&path),
         [json(r#"{"color": {"text": "blue"}}"#)]
@@ -249,7 +252,9 @@ fn a_state_base_layer_is_the_node_without_the_state_key() {
 fn a_box_background_clip_resets_the_text_fill() {
     let data = Value::Null;
     for clip in ["border-box", "padding-box", "content-box"] {
-        let styles = json(&format!(r#"{{"background": {{"backgroundClip": "{clip}"}}}}"#));
+        let styles = json(&format!(
+            r#"{{"background": {{"backgroundClip": "{clip}"}}}}"#
+        ));
         let names: Vec<(String, String)> = plain_tree(&data)
             .compute(&styles, None, false)
             .into_iter()
@@ -259,7 +264,10 @@ fn a_box_background_clip_resets_the_text_fill() {
             names,
             [
                 ("background-clip".to_string(), clip.to_string()),
-                ("-webkit-text-fill-color".to_string(), "currentColor".to_string())
+                (
+                    "-webkit-text-fill-color".to_string(),
+                    "currentColor".to_string()
+                )
             ]
         );
     }

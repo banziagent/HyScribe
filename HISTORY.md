@@ -10,6 +10,14 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Built: the store clients and their signing in the `hyscribe-storage` crate (S3 API and Azure Blob, tested against MinIO and Azurite pinned by digest, started by `db.sh up` with `HYSCRIBE_MINIO=on`), the uploads over a store trait with the folder and the bucket behind it, public URL mode (a 301 for the old paths, `upload_url_path` for every URL made) and proxy mode (chunked ranges, bounded reads), `storage check`, `push`, `pull` and `verify`, the host's role as credentials, the read only status in Settings, Media, and a page cache flush when the public URL changes
 - Hardened after review: a read from the bucket holds one of 32 permits only while it runs and a client that stops reading is cut off; a size that cannot be put is left out of the metadata and the original and its row stay, as PHP does for a size it cannot write; an image's size is read from the first 64 KiB of the original; `storage check` puts its probe twice and fails when the store ignores `If-None-Match`; personal data exports stay in the uploads folder and are served from it in both modes; `storage pull` makes folders one at a time without following a link and writes to a new file with a name of its own; text a store supplies is written out before it is printed, and a request's debug output holds no credential or signature
 
+## 2026-12-14: Uploads written into the folder that was checked
+
+- On Unix, an upload is written into the folder that was checked: the folder is kept open once it is made and checked, and the listing that numbers the file's name, the temporary file, its mode and its final name all work in that open folder, never by path again
+- On Unix, an image's sizes are written into its upload's folder, opened and checked again the same way, and an upload discarded after a later step fails is deleted from it the same way; a link in that folder's place stops both
+- The temporary file's name has a random part, and the name is removed only while it still names the file written, never another writer's file
+- A file in the uploads that is not a regular file, a FIFO among them, is neither served nor read for an image's size, and is opened without waiting on it
+- The uploads folder itself, and the folders above it, may still be links
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
@@ -218,6 +226,15 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Extensions schedule, clear and read WP-Cron events over the `cron` option as PHP's functions do, and the service's cron runs the due events of hooks an active extension names as actions, each in an action of its own with no user, bounded by the extension's limits (ADR 0017 amendment); a faulting callback counts in the fault record and its event counts as run, as in PHP
 - An extension's `init` reads granted options, and the extension loads again once an option it read there changes, as PHP registers what an option holds on the next request (ADR 0022 amendment); where it loads on no site, as at install, the reads answer none
 - Actions that load extensions (activation, deactivation, upgrade, uninstall, cron) now run the database calls of their `init` in the action
+
+## 2026-12-11: Extensions' request context
+
+- Extensions' `context` calls answer on `template_redirect`, before a page renders, and in REST requests, over the request's main query as PHP's do there: a plugin's maintenance page or sitemap reads the conditionals, the request URI and the locale where it answers. Nothing enqueues and no template prints on that request's own page
+- A shortcode or `the_content` callback of an extension reads the global post and `in_the_loop()` where the renderer is, in a block template's loop, a query loop, a feed and the REST API's content, as PHP's loops set them
+- `remove_action( 'wp_head', 'adjacent_posts_rel_link_wp_head' )` answers false, as WordPress 7.1 no longer adds the callback
+- A request logs each extension fault once, with the extension's id and the hook. An `activate` export that refuses with a reason answers PHP's `wp_die()` page with the reason escaped, status 500, as a plugin calling `wp_die()` in its activation hook
+- An extension's `WP_Query` serves `cat` (categories by ID with their children) and `tag_id`, as a category or tag archive queries them, and `get_terms()` takes `parent`, so a plugin's head on a category or tag page reads its term and posts; `meta::get` of a user's meta reads under the manifest's `[users] meta` too, and a profile's key under `profiles`, as `get_user_meta()` does. Checked against PHP in `reference/rest/extension.list` (`/ext/v1/query/cat` and `tag`) and `reference/reads/golden.sh` (`children`, `top`)
+- Each checked against PHP through the plugin the test extension stands in for: new `ext_ctx` requests in `reference/front-routes/requests.list`, `[ext ctx]` on page views, a feed and REST answers in `reference/plugins/content-golden.sh`, and `activate-refuses` in `reference/plugins/actions.list`
 
 ## 2026-12-11: Plugin settings saved from hs-admin
 

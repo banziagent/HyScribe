@@ -92,8 +92,12 @@ add_action(
 register_activation_hook(
 	__FILE__,
 	function () {
-		if ( in_array( get_option( 'ext_hooks' ), array( 'trap', 'refuse' ), true ) ) {
+		if ( 'trap' === get_option( 'ext_hooks' ) ) {
 			throw new Error( 'HyScribe Test does not activate.' );
+		}
+		// Refused with its reason, as a plugin refuses when its requirements are not met.
+		if ( 'refuse' === get_option( 'ext_hooks' ) ) {
+			wp_die( esc_html( 'HyScribe Test refuses: <b>no</b> & stop.' ) );
 		}
 		add_option( 'ext_active', true );
 		if ( 'posts' === get_option( 'ext_hooks' ) ) {
@@ -693,10 +697,16 @@ add_action(
 	}
 );
 
-// `[ext]`: its attributes, content and tag as JSON.
+// `[ext]`: its attributes, content and tag as JSON; with `ctx`, the
+// global post and loop where it renders, and the request's URI.
 add_shortcode(
 	'ext',
 	function ( $atts, $content, $tag ) {
+		if ( isset( $atts['ctx'] ) ) {
+			$id = get_the_ID();
+			return '<i class="ext-ctx">in_the_loop=' . var_export( in_the_loop(), true ) . ';get_the_ID=' . var_export( $id, true )
+				. ';is_singular=' . var_export( is_singular(), true ) . ';REQUEST_URI=' . esc_html( wp_unslash( $_SERVER['REQUEST_URI'] ) ) . '</i>';
+		}
 		return '<b class="ext-code">' . wp_json_encode( $atts ) . '|' . wp_json_encode( $content ) . '|' . wp_json_encode( $tag ) . '</b>';
 	}
 );
@@ -717,6 +727,9 @@ foreach ( array( 0, 1, 10 ) as $hyscribe_test_priority ) {
 				remove_action( 'wp_head', 'rel_canonical' );
 				remove_action( 'wp_head', '_wp_render_title_tag', 1 );
 				remove_action( 'wp_head', '_block_template_render_title_tag', 1 );
+				// As Rank Math takes it off, which WordPress no longer adds.
+				$adjacent = remove_action( 'wp_head', 'adjacent_posts_rel_link_wp_head' );
+				echo '<meta name="ext-adjacent" content="' . var_export( $adjacent, true ) . "\" />\n";
 			}
 			if ( $on ) {
 				echo "<meta name=\"ext-head\" content=\"$hyscribe_test_priority\" />\n";
@@ -1243,6 +1256,8 @@ add_action(
 			'trash'       => '{"post_type":"page","post_status":"trash"}',
 			'bogus'       => '{"post_status":"bogus","posts_per_page":"2"}',
 			'nopaging'    => '{"nopaging":true,"posts_per_page":1,"post_status":["publish","PRIVATE"]}',
+			'cat'         => '{"cat":"1,x","post_status":"any","orderby":"ID","order":"ASC"}',
+			'tag'         => '{"tag_id":"7"}',
 		);
 		$post    = function ( $post ) {
 			return array( $post->ID, $post->post_type, $post->post_status, (int) $post->post_author, $post->post_parent, $post->menu_order, $post->post_name, $post->post_title, $post->post_content, $post->post_excerpt, $post->post_date_gmt, $post->post_modified_gmt );
@@ -1371,7 +1386,7 @@ add_action(
 add_filter(
 	'query_vars',
 	function ( $vars ) {
-		return array_merge( $vars, array( 'ext_map', 'ext_n', 'ext_style', 'ext_late', 'ext_early' ) );
+		return array_merge( $vars, array( 'ext_map', 'ext_n', 'ext_style', 'ext_late', 'ext_early', 'ext_ctx' ) );
 	}
 );
 
@@ -1430,6 +1445,46 @@ add_action(
 		}
 		$wp_query->set_404();
 		status_header( 404 );
+	},
+	1
+);
+
+// The request's context on template_redirect, before the template, as
+// maintenance mode and sitemap plugins read it: `ext_ctx` is `maint` for a
+// visitor's maintenance page, `map` for a sitemap, anything else for the
+// context, a line each.
+add_action(
+	'template_redirect',
+	function () {
+		$ctx = get_query_var( 'ext_ctx' );
+		if ( '' === $ctx ) {
+			return;
+		}
+		$uri = wp_unslash( $_SERVER['REQUEST_URI'] );
+		if ( 'maint' === $ctx ) {
+			if ( is_user_logged_in() ) {
+				return;
+			}
+			status_header( 503 );
+			header( 'Content-Type: text/html; charset=UTF-8' );
+			echo '<h1>Under maintenance</h1><p>' . esc_html( $uri ) . "</p>\n";
+			exit;
+		}
+		status_header( 200 );
+		if ( 'map' === $ctx ) {
+			header( 'Content-Type: text/xml; charset=UTF-8' );
+			echo '<?xml version="1.0" encoding="UTF-8"?><urlset lang="' . get_locale() . '"><url><loc>' . home_url( '/' ) . "</loc></url></urlset>\n";
+			exit;
+		}
+		header( 'Content-Type: text/plain; charset=UTF-8' );
+		$lines = array( "REQUEST_URI=$uri", 'get_locale=' . get_locale() );
+		foreach ( array( 'is_front_page', 'is_home', 'is_singular', 'is_single', 'is_page', 'is_archive', 'is_category', 'is_search', 'is_404', 'is_feed', 'is_embed', 'in_the_loop' ) as $tag ) {
+			$lines[] = $tag . '=' . var_export( $tag(), true );
+		}
+		$lines[] = 'get_the_ID=' . var_export( get_the_ID(), true );
+		$lines[] = 'get_queried_object_id=' . get_queried_object_id();
+		echo implode( "\n", $lines ) . "\n";
+		exit;
 	},
 	1
 );
@@ -1753,6 +1808,23 @@ function hyscribe_test_reads( $group ) {
 						'hide_empty' => 0,
 						'number'     => 1,
 						'offset'     => 1,
+						'fields'     => 'ids',
+					)
+				),
+				'children'   => $listed(
+					array(
+						'taxonomy' => 'category',
+						'parent'   => 811,
+						'number'   => 1,
+						'fields'   => 'ids',
+					)
+				),
+				'top'        => $listed(
+					array(
+						'taxonomy'   => 'category',
+						'parent'     => 0,
+						'hide_empty' => false,
+						'number'     => 10,
 						'fields'     => 'ids',
 					)
 				),

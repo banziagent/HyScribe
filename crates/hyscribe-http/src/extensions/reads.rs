@@ -439,6 +439,7 @@ fn term_args(asked: &[(Key, Value)]) -> Result<(TermArgs, bool), &'static str> {
         "orderby",
         "order",
         "fields",
+        "parent",
     ];
     only(asked, &served)?;
     let get = |name| lookup(asked, name);
@@ -459,9 +460,17 @@ fn term_args(asked: &[(Key, Value)]) -> Result<(TermArgs, bool), &'static str> {
         Some(b"ids") => true,
         Some(_) => return Err(UNSERVED),
     };
+    // `'' !== $parent` sets one; an ID only.
+    let parent = match get("parent") {
+        None => None,
+        Some(Value::String(parent)) if parent.is_empty() => None,
+        Some(Value::Int(parent)) => Some(*parent),
+        Some(_) => return Err(UNSERVED),
+    };
     let (number, offset) = page(asked)?;
     let args = TermArgs {
         taxonomy,
+        parent,
         number,
         offset,
         order: get("order")

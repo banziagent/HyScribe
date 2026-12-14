@@ -334,6 +334,14 @@ impl<'a> Renderer<'a> {
         }
     }
 
+    /// The global post and `in_the_loop()` where the renderer is.
+    pub(crate) fn global(&self) -> crate::global::Global {
+        crate::global::Global {
+            post: self.context.post_id,
+            in_the_loop: self.context.loading.in_the_loop,
+        }
+    }
+
     /// `render_block_core_widget_group()` outside a classic sidebar, which a
     /// block theme has none of: the title, then the inner blocks alone.
     fn widget_group(&mut self, block: &Block) -> Vec<u8> {
@@ -729,10 +737,11 @@ impl Renderer<'_> {
         let attributes = Value::Array(block.attrs.clone().unwrap_or_default());
         let global = &self.context.theme.global;
         let mut counter = self.unique_id;
-        let (html, rules) = crate::position::render(html, &attributes, block_type, global, &mut || {
-            counter += 1;
-            format!("wp-container-{counter}")
-        });
+        let (html, rules) =
+            crate::position::render(html, &attributes, block_type, global, &mut || {
+                counter += 1;
+                format!("wp-container-{counter}")
+            });
         self.unique_id = counter;
         self.assets.rules.extend(rules);
         html

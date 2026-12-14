@@ -349,13 +349,21 @@ pub fn pull(job: &Job<'_>, dry_run: bool) -> Result<Report, String> {
 fn download(job: &Job<'_>, relative: &str, size: u64) -> Result<(), String> {
     let key = key(job, relative)?;
     let (subdir, name) = relative.rsplit_once('/').unwrap_or(("", relative));
-    // The folders are made one at a time, none followed if it is a link.
+    // The folders are made one at a time, none followed if it is a link, and
+    // the writes go through the folder's own descriptor.
     let folder = super::folder(job.dir, subdir).ok_or("not a folder uploads keep")?;
-    let (path, temporary) = (folder.join(name), folder.join(temporary_name()));
-    let written = write_parts(job, &key, &temporary, size);
+    let temporary = temporary_name();
+    // A name that exists, a link included, is refused rather than followed.
+    let mut file = folder.create(&temporary).map_err(io)?;
+    let written = copy_parts(job, &key, &mut file, size).and_then(|()| {
+        folder
+            .give_mode(&file)
+            .and_then(|()| file.sync_all())
+            .map_err(io)
+    });
     // A hard link fails where the name exists, so nothing is replaced.
-    let linked = written.and_then(|()| std::fs::hard_link(&temporary, &path).map_err(io));
-    let _ = std::fs::remove_file(&temporary);
+    let linked = written.and_then(|()| folder.put(&temporary, name, false).map_err(io));
+    folder.remove(&temporary, &file);
     linked
 }
 
@@ -366,16 +374,6 @@ fn temporary_name() -> String {
         .build_hasher()
         .finish();
     format!(".pull-{drawn:016x}.part")
-}
-
-fn write_parts(job: &Job<'_>, key: &Key, temporary: &Path, size: u64) -> Result<(), String> {
-    // A name that exists, a link included, is refused rather than followed.
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(temporary)
-        .map_err(io)?;
-    copy_parts(job, key, &mut std::io::BufWriter::new(file), size)
 }
 
 /// The object `key` in chunks into `out`.
