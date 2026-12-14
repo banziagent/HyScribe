@@ -275,6 +275,11 @@ impl<'w> Write<'w> {
         self.budget = Some(statements);
     }
 
+    /// The error of the action's first failed statement, if one failed.
+    pub fn failure(&self) -> Result<(), DbError> {
+        self.failed.clone().map_or(Ok(()), Err)
+    }
+
     /// Counts a statement against the budget [`Write::fail_after`] set.
     pub(crate) fn spend(&mut self) -> Result<(), DbError> {
         match &mut self.budget {

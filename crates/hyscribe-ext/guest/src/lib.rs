@@ -211,6 +211,9 @@ fn core_round(_: Vec<Value>) -> Answer {
         &hooks::restore_core("the_content", "wpautop", 10),
         &hooks::restore_core("the_content", "wpautop", 10),
         &hooks::restore_core("the_title", "wpautop", 10),
+        &hooks::remove_core("wp_head", "adjacent_posts_rel_link_wp_head", 10),
+        &hooks::remove_core("wp_head", "adjacent_posts_rel_link_wp_head", 5),
+        &hooks::restore_core("wp_head", "adjacent_posts_rel_link_wp_head", 10),
     ])
 }
 
@@ -315,6 +318,9 @@ fn nest(args: Vec<Value>) -> Answer {
 /// The page hooks' calls in this instance: a fresh instance per request
 /// starts again at one, whatever other requests ran.
 static CALLS: AtomicU32 = AtomicU32::new(0);
+
+/// Why its activation refuses with `refuse`, as the PHP plugin's `wp_die()` says.
+const REFUSED: &str = "HyScribe Test refuses: <b>no</b> & stop.";
 
 /// What the option `ext_hooks` holds: whether the page hooks change the
 /// page, and `trap` or `refuse` to misbehave, activation included.
@@ -767,18 +773,24 @@ fn head_meta(priority: u32) -> Answer {
 }
 
 /// `wp_head` at 0, which with `remove` takes core's canonical link and
-/// title tags off first, as Yoast SEO does.
+/// title tags off first, as Yoast SEO does, and the adjacent posts' links,
+/// as Rank Math does, printing what that answered.
 fn head_zero(_: Vec<Value>) -> Answer {
-    if head_on().as_deref() == Some("remove") {
-        for (function, priority) in [
-            ("rel_canonical", 10),
-            ("_wp_render_title_tag", 1),
-            ("_block_template_render_title_tag", 1),
-        ] {
-            hooks::remove_core("wp_head", function, priority).map_err(why)?;
-        }
+    if head_on().as_deref() != Some("remove") {
+        return head_meta(0);
     }
-    head_meta(0)
+    for (function, priority) in [
+        ("rel_canonical", 10),
+        ("_wp_render_title_tag", 1),
+        ("_block_template_render_title_tag", 1),
+    ] {
+        hooks::remove_core("wp_head", function, priority).map_err(why)?;
+    }
+    let adjacent = hooks::remove_core("wp_head", "adjacent_posts_rel_link_wp_head", 10);
+    let adjacent = adjacent.map_err(why)?;
+    text(format!(
+        "<meta name=\"ext-adjacent\" content=\"{adjacent}\" />\n<meta name=\"ext-head\" content=\"0\" />\n"
+    ))
 }
 
 fn head_one(_: Vec<Value>) -> Answer {
@@ -1683,7 +1695,9 @@ fn current(_: Vec<Value>) -> Answer {
     ))
 }
 
-/// `[ext]`: its attributes, content and tag as JSON, as the PHP plugin prints them.
+/// `[ext]`: its attributes, content and tag as JSON, as the PHP plugin
+/// prints them; with `ctx`, the global post and loop where it renders, and
+/// the request's URI.
 fn shortcode(args: Vec<Value>) -> Answer {
     let json = |value: Option<&Value>| match value {
         Some(Value::Json(json)) => json.clone(),
@@ -1691,7 +1705,22 @@ fn shortcode(args: Vec<Value>) -> Answer {
         _ => "null".into(),
     };
     let [atts, content, tag] = [0, 1, 2].map(|n| json(args.get(n)));
+    if atts.contains("\"ctx\":") {
+        return shortcode_context().map_err(why);
+    }
     text(format!("<b class=\"ext-code\">{atts}|{content}|{tag}</b>"))
+}
+
+/// `[ext ctx]`: what a shortcode reads of where it renders, as contact
+/// form plugins read it.
+fn shortcode_context() -> Result<Value, SdkError> {
+    let id = context::get_the_id()?.map_or("false".into(), |id| id.to_string());
+    Ok(Value::Text(format!(
+        "<i class=\"ext-ctx\">in_the_loop={};get_the_ID={id};is_singular={};REQUEST_URI={}</i>",
+        context::in_the_loop()?,
+        context::is_singular(&[])?,
+        format::esc_html(&context::request_uri()?)
+    )))
 }
 
 fn route(args: Vec<Value>) -> Answer {
@@ -1764,7 +1793,7 @@ fn made(args: Vec<Value>) -> Answer {
 
 /// The queries of `/query/<case>`, as the plugin it stands in for runs
 /// them: the same query variables, as JSON.
-const QUERIES: [(&str, &str); 14] = [
+const QUERIES: [(&str, &str); 16] = [
     ("empty", "{}"),
     ("default", r#"{"post_type":"post"}"#),
     ("any-page", r#"{"post_type":"page","post_status":"any","posts_per_page":1,"offset":0,"orderby":"ID","order":"ASC"}"#),
@@ -1779,6 +1808,8 @@ const QUERIES: [(&str, &str); 14] = [
     ("trash", r#"{"post_type":"page","post_status":"trash"}"#),
     ("bogus", r#"{"post_status":"bogus","posts_per_page":"2"}"#),
     ("nopaging", r#"{"nopaging":true,"posts_per_page":1,"post_status":["publish","PRIVATE"]}"#),
+    ("cat", r#"{"cat":"1,x","post_status":"any","orderby":"ID","order":"ASC"}"#),
+    ("tag", r#"{"tag_id":"7"}"#),
 ];
 
 /// A post as the plugin answers it: its fields in `WP_Post`'s order.
@@ -1897,6 +1928,11 @@ fn int(value: &str) -> u64 {
 /// `template_redirect` at 1, before `redirect_canonical()`: each map's
 /// answer, as the plugin it stands in for gives it; the 404 page otherwise.
 fn front(_: Vec<Value>) -> Answer {
+    let ctx = var("ext_ctx");
+    if !ctx.is_empty() {
+        request_context(&ctx).map_err(why)?;
+        return Ok(Value::Null);
+    }
     if truthy(&var("ext_style")) {
         let headers = [
             ("X-Robots-Tag", "noindex, follow"),
@@ -1930,6 +1966,51 @@ fn front(_: Vec<Value>) -> Answer {
     };
     answered.map_err(why)?;
     Ok(Value::Null)
+}
+
+/// `ext_ctx` on `template_redirect`: `maint` a visitor's maintenance page,
+/// `map` a sitemap, anything else the request's context, a line each.
+fn request_context(ctx: &str) -> Result<(), SdkError> {
+    let uri = context::request_uri()?;
+    if ctx == "maint" {
+        if context::is_user_logged_in()? {
+            return Ok(());
+        }
+        let html = [("Content-Type", "text/html; charset=UTF-8")];
+        let body = format!("<h1>Under maintenance</h1><p>{}</p>\n", format::esc_html(&uri));
+        return rewrite::respond(503, &html, body.as_bytes());
+    }
+    let locale = context::get_locale()?;
+    if ctx == "map" {
+        let xml = [("Content-Type", "text/xml; charset=UTF-8")];
+        let body = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset lang=\"{locale}\"><url><loc>{}</loc></url></urlset>\n",
+            context::home_url("/")?
+        );
+        return rewrite::respond(200, &xml, body.as_bytes());
+    }
+    let mut lines = vec![format!("REQUEST_URI={uri}"), format!("get_locale={locale}")];
+    for (name, is) in [
+        ("is_front_page", context::is_front_page()),
+        ("is_home", context::is_home()),
+        ("is_singular", context::is_singular(&[])),
+        ("is_single", context::is_single()),
+        ("is_page", context::is_page()),
+        ("is_archive", context::is_archive()),
+        ("is_category", context::is_category()),
+        ("is_search", context::is_search()),
+        ("is_404", context::is_404()),
+        ("is_feed", context::is_feed()),
+        ("is_embed", context::is_embed()),
+        ("in_the_loop", context::in_the_loop()),
+    ] {
+        lines.push(format!("{name}={}", is?));
+    }
+    let id = context::get_the_id()?.map_or("false".into(), |id| id.to_string());
+    lines.push(format!("get_the_ID={id}"));
+    lines.push(format!("get_queried_object_id={}", context::get_queried_object_id()?));
+    let plain = [("Content-Type", "text/plain; charset=UTF-8")];
+    rewrite::respond(200, &plain, format!("{}\n", lines.join("\n")).as_bytes())
 }
 
 /// What the host refuses on `template_redirect`, answered as text, and
@@ -2094,6 +2175,16 @@ fn reads_of(group: &str) -> Vec<(&'static str, Read)> {
                 "all_tags",
                 reads::get_terms(
                     r#"{"taxonomy":"post_tag","hide_empty":0,"number":1,"offset":1,"fields":"ids"}"#,
+                ),
+            ),
+            (
+                "children",
+                reads::get_terms(r#"{"taxonomy":"category","parent":811,"number":1,"fields":"ids"}"#),
+            ),
+            (
+                "top",
+                reads::get_terms(
+                    r#"{"taxonomy":"category","parent":0,"hide_empty":false,"number":10,"fields":"ids"}"#,
                 ),
             ),
         ],
@@ -2399,7 +2490,7 @@ fn front_routes() -> Result<(), SdkError> {
     for (regex, query, top) in rules {
         rewrite::add_rule(regex, query, top)?;
     }
-    for name in ["ext_map", "ext_n", "ext_style", "ext_late", "ext_early", "ext_reads"] {
+    for name in ["ext_map", "ext_n", "ext_style", "ext_late", "ext_early", "ext_reads", "ext_ctx"] {
         rewrite::add_query_var(name)?;
     }
     Ok(())
@@ -2576,6 +2667,10 @@ fn meta_round(_: Vec<Value>) -> Answer {
         &meta::get(ObjectKind::User, 3, "_ext_title"),
         &meta::update(post, 2, "_ext_title", &"p".into(), None),
         &meta::get(post, 2, "_ext_title"),
+        &meta::get(ObjectKind::User, 1, "ext_title"),
+        &meta::get(ObjectKind::User, 1, "facebook"),
+        &meta::get(post, 1, "ext_title"),
+        &meta::update(ObjectKind::User, 1, "ext_title", &"u".into(), None),
     ])
 }
 
@@ -3479,7 +3574,7 @@ impl Plugin for Guest {
     fn activate() -> Result<(), String> {
         match switched().as_deref() {
             Some("trap") => trap(Vec::new()).map(|_| ()),
-            Some("refuse") => Err("refused".into()),
+            Some("refuse") => Err(REFUSED.into()),
             hooks => {
                 options::add("ext_active", &Value::Bool(true), None).map_err(why)?;
                 match hooks {

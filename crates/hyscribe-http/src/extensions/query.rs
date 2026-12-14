@@ -2,15 +2,16 @@
 
 //! `new WP_Query( $args )` for an extension (ADR 0022): the query
 //! variables served, read as `WP_Query::get_posts()` reads them for a query
-//! that is not singular, a search or an archive. A query naming any other
-//! variable, or one these cannot answer as PHP does, is not served.
+//! that is not singular or a search, and of the archives those of a
+//! category or a tag by ID. A query naming any other variable, or one these
+//! cannot answer as PHP does, is not served.
 
-use hyscribe_model::{MetaClause, MetaCompare, MetaQuery, PostQuery, StatusFilter};
+use hyscribe_model::{MetaClause, MetaCompare, MetaQuery, PostQuery, StatusFilter, TermFilter};
 use hyscribe_phpser::{Key, Value, absint, lookup, php_trim, stripslashes};
 use hyscribe_render::order_by;
 
 /// The query variables served.
-const SERVED: [&str; 13] = [
+const SERVED: [&str; 15] = [
     "post_type",
     "post_status",
     "posts_per_page",
@@ -24,6 +25,8 @@ const SERVED: [&str; 13] = [
     "no_found_rows",
     "ignore_sticky_posts",
     "has_password",
+    "cat",
+    "tag_id",
 ];
 
 /// The statuses core registers, `get_post_stati()`.
@@ -88,12 +91,12 @@ pub(super) struct Asked {
     pub(super) counted: bool,
 }
 
-/// The query `args` asks for, the site's `posts_per_page` and
-/// `sticky_posts` options as stored; `None` when it is not served.
+/// The query `args` asks for, the site's `posts_per_page`, `sticky_posts`
+/// and `category_children` options as stored; `None` when it is not served.
 pub(super) fn wp_query(
     args: &Value,
     asker: &Asker,
-    (per_page, sticky): (&[u8], &Value),
+    (per_page, sticky, hierarchy): (&[u8], &Value, &Value),
 ) -> Option<Asked> {
     let entries = args.as_array().unwrap_or_default();
     let served = |(key, _): &(Key, Value)| matches!(key, Key::String(key) if SERVED.iter().any(|s| s.as_bytes() == key));
@@ -141,7 +144,10 @@ pub(super) fn wp_query(
     query.has_password = has_password.map(|has| !has.is_empty());
     query.meta = get("meta_query").map_or(Some(None), meta_query)?;
     query.order = order(get("orderby"), get("order"), &query)?;
-    let stuck = !asker.admin && page <= 1 && !truthy("ignore_sticky_posts");
+    query.terms = archive(get("cat"), get("tag_id"), hierarchy)?;
+    // A category or a tag makes the query an archive, never `is_home`.
+    let stuck =
+        !asker.admin && page <= 1 && !truthy("ignore_sticky_posts") && query.terms.is_empty();
     let stickies = sticky.as_array().unwrap_or_default();
     if stuck && !stickies.is_empty() {
         // `is_home`: an extension's post type with an archive would make it an archive.
@@ -160,6 +166,51 @@ pub(super) fn wp_query(
         per_page,
         counted: !truthy("no_found_rows"),
     })
+}
+
+/// `parse_tax_query()`'s clauses of `cat`, its categories by ID with their
+/// children, and `tag_id`, `absint()`ed. A category left out (a negative
+/// ID), which leaves the query `is_home`, is not served, nor an array.
+fn archive(cat: Option<&Value>, tag: Option<&Value>, hierarchy: &Value) -> Option<Vec<TermFilter>> {
+    let filter = |taxonomy: &str, terms| TermFilter {
+        taxonomy: taxonomy.into(),
+        terms,
+        exclude: false,
+    };
+    let mut clauses = Vec::new();
+    if [cat, tag]
+        .iter()
+        .flatten()
+        .any(|v| matches!(v, Value::Array(_)))
+    {
+        return None;
+    }
+    if let Some(cat) = cat.filter(|cat| !cat.is_empty()) {
+        // `preg_replace( '|[^0-9,-]|', '', $cat )`, then `intval()` of each
+        // part between commas.
+        let kept: Vec<u8> = cat
+            .to_php_string()
+            .into_iter()
+            .filter(|b| b.is_ascii_digit() || matches!(b, b',' | b'-'))
+            .collect();
+        let mut ids = Vec::new();
+        for part in kept.split(|&b| b == b',') {
+            match Value::String(part.to_vec()).to_int() {
+                id if id < 0 => return None,
+                0 => {}
+                id => ids.push(id.unsigned_abs()),
+            }
+        }
+        if !ids.is_empty() {
+            let ids = crate::query::with_children(hierarchy, ids);
+            clauses.push(filter("category", ids));
+        }
+    }
+    match tag.map(absint) {
+        None | Some(0) => {}
+        Some(id) => clauses.push(filter("post_tag", vec![id])),
+    }
+    Some(clauses)
 }
 
 /// The post types a query reads: `post` for none.

@@ -1738,7 +1738,12 @@ async fn outcome(
     // `template_redirect`, the extensions' callbacks before 10 running
     // before `redirect_canonical()`, the rest after it.
     let sent = || viewer.map_or_else(Vec::new, |_| login::nocache());
-    let outcome = match redirected(site, outcome, (i32::MIN, 9), sent()) {
+    let asked = Asked {
+        uri: (uri, original),
+        query,
+        viewer,
+    };
+    let outcome = match redirected(site, outcome, (i32::MIN, 9), (sent(), &asked)) {
         ControlFlow::Break(answered) => return Ok((answered, Vec::new())),
         ControlFlow::Continue(outcome) => outcome,
     };
@@ -1769,7 +1774,7 @@ async fn outcome(
     let outcome = if moved {
         outcome
     } else {
-        match redirected(site, outcome, (10, i32::MAX), sent()) {
+        match redirected(site, outcome, (10, i32::MAX), (sent(), &asked)) {
             ControlFlow::Break(answered) => return Ok((answered, Vec::new())),
             ControlFlow::Continue(outcome) => canonical::admin_locations(site, original, outcome),
         }
@@ -1783,15 +1788,48 @@ async fn outcome(
     Ok((outcome, if sent { links } else { Vec::new() }))
 }
 
-/// `template_redirect`'s extension callbacks of `priorities`: an answer
+/// What a front end request asked for: the URI it routes and the URI as
+/// requested, its query and who asks.
+struct Asked<'a> {
+    uri: (&'a Uri, &'a Uri),
+    query: &'a HashMap<String, String>,
+    viewer: Option<&'a Arc<viewer::Viewer>>,
+}
+
+/// `template_redirect`'s extension callbacks of `priorities`, their
+/// `context` calls answered over the main query `outcome` found: an answer
 /// that ends the request, or `outcome`, the 404 page for `set-404`.
 fn redirected(
-    site: &Site,
+    site: &Arc<Site>,
     outcome: Outcome,
     priorities: (i32, i32),
-    sent: Vec<(HeaderName, String)>,
+    (sent, asked): (Vec<(HeaderName, String)>, &Asked<'_>),
 ) -> ControlFlow<Outcome, Outcome> {
-    let Some(answer) = front::fire(site, "template_redirect", priorities) else {
+    let attached = site.running.as_ref();
+    let Some(running) = attached.filter(|r| r.request.attached("template_redirect")) else {
+        return ControlFlow::Continue(outcome);
+    };
+    let (feed, page) = match &outcome {
+        Outcome::Page(page) => (false, Some(page)),
+        Outcome::Feed(page, _) => (true, Some(page)),
+        _ => (false, None),
+    };
+    // `WP::handle_404()` sent `nocache_headers()` before the hook fires.
+    let missing = page.is_some_and(|page| page.request.not_found);
+    let sent = if missing { login::nocache() } else { sent };
+    if let Some(page) = page {
+        let (routed, original) = asked.uri;
+        let request = Request {
+            feed,
+            embed: embeds(asked.query, routed, page.request.singular),
+            ..as_requested(&page.request, original, routed)
+        };
+        let viewer = asked.viewer.cloned();
+        running.theme.begin_request((site, &request), viewer);
+    }
+    let answer = front::fire(site, "template_redirect", priorities);
+    running.theme.end_request();
+    let Some(answer) = answer else {
         return ControlFlow::Continue(outcome);
     };
     match front::response(site, answer, sent) {
@@ -2059,13 +2097,18 @@ fn with_query(base: &str, query: &str) -> String {
 /// for with what its path gives.
 fn requested(page: Page, uri: &Uri, vars: &Uri) -> Page {
     Page {
-        request: Request {
-            uri: request_uri(uri),
-            get: parse_str(uri.query().unwrap_or_default().as_bytes()),
-            vars: parse_str(vars.query().unwrap_or_default().as_bytes()),
-            ..page.request
-        },
+        request: as_requested(&page.request, uri, vars),
         ..page
+    }
+}
+
+/// `request` as made, `uri`, and `vars`, the query it stands for.
+fn as_requested(request: &Request, uri: &Uri, vars: &Uri) -> Request {
+    Request {
+        uri: request_uri(uri),
+        get: parse_str(uri.query().unwrap_or_default().as_bytes()),
+        vars: parse_str(vars.query().unwrap_or_default().as_bytes()),
+        ..request.clone()
     }
 }
 
@@ -2211,7 +2254,7 @@ fn render_page(
         // The extensions' `context` calls answer over the page (SDK 0.6).
         let theme = running.map(|running| &running.theme);
         if let Some(theme) = theme {
-            theme.begin_blocks((site, request), title);
+            theme.begin_blocks((site, request));
         }
         let (html, assets) = render_template(&site.theme, &reads, request, &template);
         if let Some(theme) = theme {
@@ -3822,7 +3865,7 @@ fn not_found(site: &Site, feed: bool) -> Page {
 }
 
 /// `$_SERVER['REQUEST_URI']`.
-fn request_uri(uri: &Uri) -> Vec<u8> {
+pub(crate) fn request_uri(uri: &Uri) -> Vec<u8> {
     uri.path_and_query()
         .map_or(uri.path(), |p| p.as_str())
         .as_bytes()

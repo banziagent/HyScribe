@@ -102,7 +102,7 @@ fn edit_and_add_pages_are_php_s() {
             Answer::Died(message) | Answer::Missing(message) | Answer::Conflict(message) => {
                 (recorded, die(500, message))
             }
-            Answer::Redirect(to) => (recorded, to),
+            Answer::Redirect(to) | Answer::DiedRedirecting(to, _) => (recorded, to),
         };
         if ours != php {
             failures.push(format!(

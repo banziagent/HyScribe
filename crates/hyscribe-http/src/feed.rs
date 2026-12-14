@@ -239,7 +239,7 @@ pub(crate) async fn respond(
                 feed: true,
                 ..request.clone()
             };
-            asked.begin_blocks((&rendering, &feed), &title);
+            asked.begin_blocks((&rendering, &feed));
         }
         let title = title.get();
         let (theme, title) = (&rendering.theme, &title[..]);

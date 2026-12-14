@@ -404,6 +404,11 @@ const CORE_FILTERS: [(&str, &str, i32); 12] = [
     ("the_content", "convert_smilies", 20),
 ];
 
+/// Core's callbacks (hook, function) WordPress no longer adds, which
+/// plugins still take off: `remove_filter()` answers false, and adding one
+/// back is not ported.
+const DETACHED: [(&str, &str); 1] = [("wp_head", "adjacent_posts_rel_link_wp_head")];
+
 /// `remove_filter()` and `add_filter()` of core's own callback, answered as
 /// PHP answers: whether it changed.
 fn core_filter(
@@ -416,6 +421,9 @@ fn core_filter(
         .grants
         .hook(&hook, hook == "wp_head")
         .map_err(denied)?;
+    if remove && DETACHED.contains(&(hook.as_str(), function.as_str())) {
+        return Ok(false);
+    }
     if !CORE_FILTERS.contains(&(hook.as_str(), function.as_str(), priority)) {
         return Err(SdkError::Invalid(format!(
             "{function} at {priority} is not a callback of core's on {hook} that an extension may change"
@@ -735,8 +743,10 @@ fn meta_grant(state: &State, kind: ObjectKind, key: &str, write: bool) -> Result
             return Err(denied(format!("{key} is WordPress's own user meta")));
         }
     }
+    // A user's meta reads under `[users] meta` too, as `get_user_meta()`.
     match write {
         true => state.grants.meta(key),
+        false if kind == ObjectKind::User && state.grants.user_meta(key).is_ok() => Ok(()),
         false => state.grants.meta_read(key),
     }
     .map_err(denied)

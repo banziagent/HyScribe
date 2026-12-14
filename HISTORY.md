@@ -211,6 +211,15 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - An extension's `init` reads granted options, and the extension loads again once an option it read there changes, as PHP registers what an option holds on the next request (ADR 0022 amendment); where it loads on no site, as at install, the reads answer none
 - Actions that load extensions (activation, deactivation, upgrade, uninstall, cron) now run the database calls of their `init` in the action
 
+## 2026-12-11: Extensions' request context
+
+- Extensions' `context` calls answer on `template_redirect`, before a page renders, and in REST requests, over the request's main query as PHP's do there: a plugin's maintenance page or sitemap reads the conditionals, the request URI and the locale where it answers. Nothing enqueues and no template prints on that request's own page
+- A shortcode or `the_content` callback of an extension reads the global post and `in_the_loop()` where the renderer is, in a block template's loop, a query loop, a feed and the REST API's content, as PHP's loops set them
+- `remove_action( 'wp_head', 'adjacent_posts_rel_link_wp_head' )` answers false, as WordPress 7.1 no longer adds the callback
+- A request logs each extension fault once, with the extension's id and the hook. An `activate` export that refuses with a reason answers PHP's `wp_die()` page with the reason escaped, status 500, as a plugin calling `wp_die()` in its activation hook
+- An extension's `WP_Query` serves `cat` (categories by ID with their children) and `tag_id`, as a category or tag archive queries them, and `get_terms()` takes `parent`, so a plugin's head on a category or tag page reads its term and posts; `meta::get` of a user's meta reads under the manifest's `[users] meta` too, and a profile's key under `profiles`, as `get_user_meta()` does. Checked against PHP in `reference/rest/extension.list` (`/ext/v1/query/cat` and `tag`) and `reference/reads/golden.sh` (`children`, `top`)
+- Each checked against PHP through the plugin the test extension stands in for: new `ext_ctx` requests in `reference/front-routes/requests.list`, `[ext ctx]` on page views, a feed and REST answers in `reference/plugins/content-golden.sh`, and `activate-refuses` in `reference/plugins/actions.list`
+
 ## 2026-12-11: Plugin settings saved from hs-admin
 
 - `options.php` saves the settings group of an extension's settings page (SDK 0.4) as PHP saves a plugin's `register_setting()` group: its capability through `option_page_capability_{$group}`, its nonce, its registered options alone, each through `sanitize_option()` and then the extension's sanitize callback on `sanitize_option_{$option}`, the notice kept and shown on the page sent back. Checked against PHP through the plugin the test extension stands in for

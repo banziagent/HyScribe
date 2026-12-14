@@ -11,6 +11,9 @@
 #   rest-content<TAB>route<TAB>hex(text)   a post's content.rendered,
 #   rest-excerpt<TAB>route<TAB>hex(text)   excerpt.rendered and an attachment's
 #   rest-description<TAB>route<TAB>hex  description.rendered
+#   context<TAB>path<TAB>hex(spans)     what [ext ctx] printed on a page view,
+#                                       a feed and in the REST API's rendered
+#                                       content, one a line
 #   styles<TAB>path<TAB>hex(tags)       with ext_hooks at scripts, the page's
 #                                       stylesheet links and style tags and its
 #                                       </head>, in order, one a line
@@ -29,7 +32,7 @@ OPTIONS=$(mktemp)
 sql() { "$DOCKER" exec -i "$DB" mariadb -uroot -preference-only wordpress "$@"; }
 "$DOCKER" exec "$DB" mariadb-dump -uroot -preference-only wordpress wp_options > "$OPTIONS"
 cleanup() {
-  echo "DELETE FROM wp_posts WHERE ID BETWEEN 7401 AND 7403; DELETE FROM wp_postmeta WHERE meta_id BETWEEN 7401 AND 7402;" | sql
+  echo "DELETE FROM wp_posts WHERE ID BETWEEN 7401 AND 7405; DELETE FROM wp_postmeta WHERE meta_id BETWEEN 7401 AND 7402;" | sql
   sql < "$OPTIONS"
   rm -f "$TMP" "$OPTIONS"
   "$DOCKER" exec "$NAME" rm -rf "$PLUGIN"
@@ -62,6 +65,15 @@ for id in 7401 7402; do
 done
 get "/?rest_route=/wp/v2/media/7403"
 printf 'rest-description\t%s\t%s\n' /wp/v2/media/7403 "$(rendered description)" >> "$OUT"
+for path in '/?p=7404' '/?page_id=7405' / '/?feed=rss2' '/?rest_route=/wp/v2/posts/7404' '/?rest_route=/wp/v2/pages/7405'; do
+  get "$path"
+  spans=$(php -r '$text = file_get_contents( $argv[1] );
+    $json = json_decode( $text, true );
+    if ( isset( $json["content"]["rendered"] ) ) { $text = $json["content"]["rendered"]; }
+    preg_match_all( "#<i class=\"ext-ctx\">.*?</i>#s", $text, $m );
+    echo implode( "\n", $m[0] );' "$TMP" | xxd -p | tr -d '\n')
+  printf 'context\t%s\t%s\n' "$path" "$spans" >> "$OUT"
+done
 printf "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('ext_hooks', 'scripts', 'auto');\n" | sql
 for path in / '/?p=1'; do
   get "$path"

@@ -1154,6 +1154,10 @@ fn core_callbacks_are_taken_off_by_the_listed_few() -> Result<(), Fault> {
         "Ok(true)".to_string(),
         "Ok(false)".to_string(),
         r#"Err(SdkError::Denied("the_title is not in the manifest"))"#.to_string(),
+        // One WordPress no longer adds: nothing to take off, nothing ported to put back.
+        "Ok(false)".to_string(),
+        "Ok(false)".to_string(),
+        invalid("adjacent_posts_rel_link_wp_head", 10, "wp_head"),
     ];
     assert_eq!(round(&request, "ext_core"), expected.join(" "));
     Ok(())
@@ -1195,6 +1199,11 @@ fn meta_is_checked_against_its_grant() -> Result<(), Fault> {
         r#"Ok(true) Ok([Text("u")]) Ok(true) Ok([])"#,
         failed,
         r#"Ok(true) Ok([Text("p")])"#,
+        // A user's meta reads under `[users] meta` and a profile's under
+        // `profiles`; a post's and every write keep to `[meta]`.
+        "Ok([]) Ok([])",
+        r#"Err(SdkError::Denied("meta key ext_title is not in the manifest"))"#,
+        r#"Err(SdkError::Denied("meta key ext_title is not in the manifest"))"#,
     ];
     assert_eq!(round(&request, "ext_meta"), expected.join(" "));
     Ok(())
@@ -1668,6 +1677,7 @@ fn answers_front_end_requests() -> Result<(), Fault> {
         "ext_late",
         "ext_early",
         "ext_reads",
+        "ext_ctx",
     ];
     assert_eq!(extension.query_vars(), added);
     let site = TestSite::new();
@@ -1984,7 +1994,8 @@ fn activates_and_deactivates_in_instances_of_their_own() -> Result<(), Fault> {
     assert_eq!(request.deactivate(0), Ok(()));
     assert_eq!(site.option("ext_active"), None);
     site.set_option("ext_hooks", "refuse");
-    assert_eq!(request.activate(0), Err(Fault::Guest("refused".into())));
+    let refused = "HyScribe Test refuses: <b>no</b> & stop.";
+    assert_eq!(request.activate(0), Err(Fault::Guest(refused.into())));
     site.set_option("ext_hooks", "trap");
     assert!(matches!(request.activate(0), Err(Fault::Trap(_))));
     assert!(matches!(request.deactivate(0), Err(Fault::Trap(_))));

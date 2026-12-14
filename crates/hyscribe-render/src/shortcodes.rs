@@ -19,6 +19,7 @@ use hyscribe_model::hooks;
 use hyscribe_phpser::{Key, Value, is_empty_string};
 
 use crate::formatting::{CORE_SHORTCODE_TAGS, find};
+use crate::global::{Global, publishing};
 use crate::kses::wp_kses_post;
 use crate::shortcode::{
     MAX_DEPTH, Shortcode, escape_brackets_in_elements, positions, replace_shortcodes,
@@ -71,11 +72,17 @@ impl Tags {
 /// `call_user_func( $shortcode_tags[ $tag ], $attr, $content, $tag )` for
 /// an extension's tag, its answer cast to a string; `None` when it did not
 /// answer, which leaves the shortcode as written.
-fn extension_shortcode(m: &Shortcode<'_>, attr: &[(Key, Value)]) -> Option<Vec<u8>> {
+fn extension_shortcode(
+    m: &Shortcode<'_>,
+    attr: &[(Key, Value)],
+    global: Global,
+) -> Option<Vec<u8>> {
     let tag = String::from_utf8_lossy(m.tag);
     // `$m[5]` is set, empty, for a tag without a closing one.
     let content = Value::String(m.content.unwrap_or_default().to_vec());
-    let answer = hooks::shortcode(&tag, Value::Array(attr.to_vec()), content);
+    let answer = publishing(global, || {
+        hooks::shortcode(&tag, Value::Array(attr.to_vec()), content)
+    });
     answer.map(|answer| answer.to_php_string())
 }
 
@@ -113,7 +120,7 @@ impl Renderer<'_> {
             return output;
         }
         let output = if registered.extension(m.tag) {
-            extension_shortcode(m, &attr)
+            extension_shortcode(m, &attr, self.global())
         } else {
             self.shortcode_output(m.tag, &attr, m.content)
         };

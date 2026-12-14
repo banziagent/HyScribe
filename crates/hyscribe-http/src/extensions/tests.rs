@@ -778,7 +778,8 @@ async fn no_extensions_without_a_plugins_folder() {
     assert!(request(&site, false).is_none());
 }
 
-/// A fault is logged with its extension, hook, callback and fault.
+/// A fault is logged with its extension, hook, callback and fault, once
+/// in a request however often it recurs.
 #[test]
 fn faults_are_logged() {
     let report = Report {
@@ -787,10 +788,15 @@ fn faults_are_logged() {
         callback: Some(3),
         fault: hyscribe_ext::Fault::Timeout,
     };
+    let other = Report {
+        hook: "wp_head".into(),
+        ..report.clone()
+    };
     let mut out = Vec::new();
-    log(&[report.clone(), report], &mut out);
-    let line = "extension ext: the_content Some(3): Timeout\n";
-    assert_eq!(String::from_utf8(out).unwrap(), line.repeat(2));
+    log(&[report.clone(), other, report], &mut out);
+    let lines =
+        "extension ext: the_content Some(3): Timeout\nextension ext: wp_head Some(3): Timeout\n";
+    assert_eq!(String::from_utf8(out).unwrap(), lines);
 }
 
 /// Posts written as the administrator of the test site.

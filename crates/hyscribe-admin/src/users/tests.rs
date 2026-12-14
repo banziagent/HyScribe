@@ -83,7 +83,9 @@ fn listed(f: &[&str]) -> (String, String) {
                 format!("403\t{}", String::from_utf8(page).unwrap()),
             )
         }
-        Answer::Redirect(to) => (hs_admin_page(&recorded), format!("302\t{to}")),
+        Answer::Redirect(to) | Answer::DiedRedirecting(to, _) => {
+            (hs_admin_page(&recorded), format!("302\t{to}"))
+        }
     }
 }
 

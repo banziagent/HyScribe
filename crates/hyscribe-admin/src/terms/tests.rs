@@ -62,7 +62,9 @@ fn pages_are_php_s() {
         let recorded = String::from_utf8(unhex(f[2])).unwrap();
         let (php, ours) = match ours {
             Answer::Page(page) => (hs_admin_page(&recorded), page),
-            Answer::Redirect(to) => (hs_admin_page(&recorded), format!("302\t{to}")),
+            Answer::Redirect(to) | Answer::DiedRedirecting(to, _) => {
+                (hs_admin_page(&recorded), format!("302\t{to}"))
+            }
             Answer::Denied(message)
             | Answer::Died(message)
             | Answer::Missing(message)

@@ -1208,7 +1208,8 @@ pub mod rewrite {
 /// What an extension reads of the page a request renders (SDK 0.6), as a
 /// theme's templates read it: the conditional tags and the values that
 /// name the request, by WordPress's names. They answer on a front end page
-/// view; elsewhere the host answers `SdkError::Failed`.
+/// view, on `template_redirect` before it and in a REST request, as PHP's
+/// main query answers there; elsewhere the host answers `SdkError::Failed`.
 pub mod context {
     use alloc::string::String;
     use alloc::vec::Vec;
@@ -1291,7 +1292,8 @@ pub mod context {
         Ok(id.int().and_then(|id| u64::try_from(id).ok()))
     }
 
-    /// `$_SERVER['REQUEST_URI']`: the path and query as requested.
+    /// `wp_unslash( $_SERVER['REQUEST_URI'] )`: the path and query as
+    /// requested.
     pub fn request_uri() -> Result<String, SdkError> {
         text("REQUEST_URI", &[])
     }
