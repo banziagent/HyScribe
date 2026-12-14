@@ -266,6 +266,10 @@ export function note(text: string): string {
 }
 ```
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `is("is_embed")` is `context.conditional`, and `wp("REQUEST_URI")` or `wp("get_locale")` is `context.get`, both from `hyscribe:sdk/context@0.8.0`. Ending the request is `rewrite.respond` from `hyscribe:sdk/rewrite@0.8.0`, which `src/sdk.ts` does not wrap; import it as the helper imports the others.
+
 ## 8. A shortcode
 
 `add_shortcode("hello_js", cb.shortcode)`. The tag must be in `[hooks] shortcodes`. The attributes arrive as `Json`:
@@ -320,7 +324,28 @@ field() {
 
 `do_settings_sections` prints the host's markup and runs the plugin's own section and field callbacks in place, as the Rust SDK's does. The page showed under Settings at `/hs-admin/options-general?page=hyscribe-hello-javascript`, with the group's hidden fields and nonce, the section text and the field holding the saved greeting, escaped.
 
-Saving through `options.php` is the host's work, the same for every language. On the build this guide was tested on it answered "The `hello_settings` options page is not in the allowed options list", which the [Rust guide, section 6](../rust/plugins.md#6-options-and-a-settings-page) describes and which a later HyScribe lifts. The REST route below saves the option meanwhile.
+Saving through `options.php` is the host's work, the same for every language. On the build this guide was tested on it answered "The `hello_settings` options page is not in the allowed options list", which the [Rust guide, section 6](../rust/plugins.md#6-options-and-a-settings-page) describes and which HyScribe since v0.2.6 lifts. The REST route below saves the option meanwhile.
+
+### Options in `init` and cron
+
+`get_option` is also served in `init`, where the host loads the package again once an option read there changes. Read it inside the `init` export, not at the module's top level, which runs once when the component is built.
+
+Cron is not wrapped in `src/sdk.ts`; import the interface as the helper imports the others. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). As generated for TypeScript, a `s64` is a `bigint`, an `option` is the value or `undefined`, and a failure is thrown as an `Error` whose `payload` is the `SdkError`:
+
+```ts
+import * as cron from "hyscribe:sdk/cron@0.8.0";
+
+export function schedule_event(timestamp: number, recurrence: string | undefined, hook: string): void {
+  cron.schedule(BigInt(timestamp), recurrence, hook, []);
+}
+
+export function next_scheduled(hook: string): number | undefined {
+  const at = cron.next(hook, []);
+  return at === undefined ? undefined : Number(at);
+}
+```
+
+The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them. The test host of section 13 answers only the interfaces `test/host.ts` implements, so a test of cron code adds a `cron` entry there.
 
 ## 10. A REST route
 

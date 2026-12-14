@@ -191,6 +191,10 @@ def note(text):
     return f'<p class="hello-note">{wp.esc_html(text)}</p>'
 ```
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `context.conditional("is_embed", [])` and `context.get("REQUEST_URI", [])` are the WIT imports, as the helper's `is_singular()` uses them. Ending the request is `wit_world.imports.rewrite.respond`, which `hyscribe.py` does not wrap.
+
 ## 5. A shortcode
 
 `add_shortcode` registers a tag the manifest lists. The callback gets the attributes (a `dict`, or an empty `list` when there are none, as PHP's empty array), the enclosed content and the tag:
@@ -248,6 +252,26 @@ def settings_page(*_):
 ```
 
 The page rendered with its heading, the section text, the field with the saved value escaped, and the hidden `option_page`, `action`, `_wpnonce` and `_wp_http_referer` fields. Saving through `options.php` answered "The hello_settings options page is not in the allowed options list" on the build tested, as the Rust guide's section 6 describes for v0.2.5; the example's REST route saves the option instead (section 7).
+
+### Options in `init` and cron
+
+`get_option` is also served in `init`, where the host loads the package again once an option read there changes. Read it inside `Guest.init`, not at import time, which the build snapshots.
+
+`hyscribe.py` has no cron helpers; the bindings have `wit_world.imports.cron`. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). Wrappers in the style of the module's other calls, with `_call` raising on an error:
+
+```python
+from wit_world.imports import cron as _cron
+
+
+def schedule_event(timestamp, recurrence, hook, args=()):
+    return _call(_cron.schedule, timestamp, recurrence, hook, [lower(a) for a in args])
+
+
+def next_scheduled(hook, args=()):
+    return _cron.next(hook, [lower(a) for a in args])
+```
+
+The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them. The `fakehost` of section 10 answers only what it implements, so a test of cron code adds `cron` to it.
 
 ## 7. A REST route
 

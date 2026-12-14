@@ -9,7 +9,7 @@ HyScribe is not yet production ready: it is an early release that has had no ext
 - Linux on amd64 or arm64. The binary is static, so any distribution works
 - Or macOS 11 or later, on Apple Silicon or Intel: see [On macOS](#on-macos) below
 - Or Windows 10, Windows Server 2016 or later, on amd64: see [On Windows](#on-windows) below
-- A MySQL or MariaDB database holding a WordPress 7.0 or 7.1 site (`db_version` 61833). Older sites: upgrade with PHP WordPress first
+- A MySQL or MariaDB database holding a WordPress 7.0, 7.1 or 7.2 site (`db_version` 61833 or 64486). Older sites: upgrade with PHP WordPress first
 - An unprivileged user account to run it: HyScribe refuses to run as root
 - A reverse proxy (nginx, Caddy, Traefik) for HTTPS. HyScribe serves plain HTTP
 

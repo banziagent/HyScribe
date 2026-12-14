@@ -213,6 +213,26 @@ pub fn note(greeting: &str) -> String {
 }
 ```
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. A maintenance page for visitors, leaving embeds and logged in users alone, answers through `rewrite::respond`:
+
+```rust
+hooks::on_action("template_redirect", Callback::Maintenance, 1, 0)?;
+
+fn maintenance(_args: Vec<Value>) -> Answer {
+    if context::is_embed().map_err(why)? || context::is_user_logged_in().map_err(why)? {
+        return Ok(Value::Null);
+    }
+    let uri = context::request_uri().map_err(why)?;
+    let body = format!("<h1>Back soon</h1><p>{}</p>", fmt::esc_html(&uri));
+    rewrite::respond(503, &[], body.as_bytes()).map_err(why)?;
+    Ok(Value::Null)
+}
+```
+
+`rewrite` is imported from `hyscribe_sdk` beside `context`. `request_uri()` is `wp_unslash( $_SERVER['REQUEST_URI'] )`, and `context::get_locale()` and `context::home_url()` answer there too.
+
 ## 5. A shortcode
 
 `shortcodes::register` is `add_shortcode`. The tag must be in the manifest's `[hooks] shortcodes`. The callback gets the attributes as JSON, the enclosed content and the tag:
@@ -289,7 +309,34 @@ fn field(_: Vec<Value>) -> Answer {
 
 The markup of the host's pieces is the host's; the markup your callbacks print is yours to escape, as in PHP.
 
-Saving: the form posts to `options.php`, which saves the group as PHP saves a `register_setting()` group: the group's capability and nonce are checked, only the group's registered options are written, each through `sanitize_option()` and then the extension's sanitize callback, and the page comes back with its notice. An option the manifest does not grant is never saved. This needs a HyScribe built after v0.2.5; on v0.2.5 itself the save answers "not in the allowed options list", so the example also has a REST route that saves the option (section 7).
+Saving: the form posts to `options.php`, which saves the group as PHP saves a `register_setting()` group: the group's capability and nonce are checked, only the group's registered options are written, each through `sanitize_option()` and then the extension's sanitize callback, and the page comes back with its notice. An option the manifest does not grant is never saved. This needs a HyScribe since v0.2.6; on v0.2.5 the save answers "not in the allowed options list", so the example also has a REST route that saves the option (section 7).
+
+### Options in `init`
+
+`options::get` also answers in `init`, so a plugin can register something that depends on an option, such as a post type whose name is stored. The host keeps what `init` read and loads the package again once one of those options changes, so the registration follows the option without a restart. The option must be granted like any other. Where a package loads on no site, as at install, the read answers `Ok(None)`. Keep what `init` does with the answer deterministic: the same option values give the same registrations.
+
+### Cron
+
+`cron::schedule`, `cron::unschedule` and `cron::next` are `wp_schedule_event()` (or `wp_schedule_single_event()` when the recurrence is `None`), `wp_clear_scheduled_hook()` and `wp_next_scheduled()`. They write and read WordPress's `cron` option as PHP does, so switching back to PHP finds the same events. The hook must be in the manifest's `[hooks] actions` and must not be a core hook; the service's cron then fires each due event of that hook to your callback, in an action with no user, with the event's arguments, and counts it against your limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly` and any a plugin adds), a timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP.
+
+```rust
+// init
+hooks::on_action("hello_prune", Callback::Prune, 10, 0)?;
+
+fn activate() -> Result<(), String> {
+    if cron::next("hello_prune", &[]).is_none() {
+        let now = clock::time().map_err(why)?;
+        cron::schedule(now + 3600, Some("daily"), "hello_prune", &[]).map_err(why)?;
+    }
+    Ok(())
+}
+
+fn deactivate() -> Result<(), String> {
+    cron::unschedule("hello_prune", &[]).map(drop).map_err(why)
+}
+```
+
+`unschedule` answers the number of events removed. The native test host records the events a test schedules, in `events` of the state `Host::state` hands out, so this code is tested with plain `cargo test`.
 
 ## 7. A REST route
 
@@ -403,7 +450,7 @@ fn enqueue(_: Vec<Value>) -> Answer {
 - `src` is a file of the package's `public/` folder. The tag's URL is `/wp-content/plugins/<id>/css/hello.css?ver=0.1.0`, under the plugin's own id
 - `placement` is the style's media, or for a script `"true"` for the footer
 - `add_inline` printed `<style id="hello-style-inline-css">` with the rule after the link tag
-- Current limit in v0.2.5: the host serves the files of a classic theme's `public/` folder, but not yet a plugin's, so the link above answers 404. An inline script or style is printed and works. Check the version of HyScribe you target before relying on `public/` files
+- Current limit, as of v0.2.6: the host serves the files of a classic theme's `public/` folder, but not yet a plugin's, so the link above answers 404. An inline script or style is printed and works. Check the version of HyScribe you target before relying on `public/` files
 
 Admin pages enqueue on `admin_enqueue_scripts`, which needs to be in the manifest's actions.
 
@@ -666,7 +713,7 @@ Wall time bounds a call and a request at ten times the budget, so a call a busy 
 | A call answers `Denied` | The manifest lacks the grant for it, such as an option, a table or a transient |
 | `/wp-json/...` answers a redirect | On plain permalinks use `/index.php?rest_route=/ns/route` |
 | `cargo build` for `wasm32-wasip2` fails to find the target | `rustup target add wasm32-wasip2` |
-| A stylesheet in `public/` answers 404 | Plugin `public/` files are not served yet in v0.2.5 (section 9); use an inline style or script |
+| A stylesheet in `public/` answers 404 | Plugin `public/` files are not served yet, as of v0.2.6 (section 9); use an inline style or script |
 
 ## 16. Where to go next
 

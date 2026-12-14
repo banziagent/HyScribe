@@ -67,7 +67,7 @@ A built in `hyscribe update` command does not exist yet.
 
 ## When WordPress itself changes
 
-- Each HyScribe release supports a fixed set of WordPress database versions (`db_version`), today WordPress 7.0 and 7.1
+- Each HyScribe release supports a fixed set of WordPress database versions (`db_version`), today WordPress 7.0, 7.1 and 7.2
 - If the database is upgraded by a newer PHP WordPress, HyScribe refuses every write until a release that supports it, and logs `writes refused:` at start. Reads go on
 - Upgrade HyScribe before or together with PHP WordPress, never after a schema change it does not know
 

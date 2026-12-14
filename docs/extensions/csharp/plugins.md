@@ -185,6 +185,10 @@ public static string Note(string greeting) => $"<p class=\"hello-cs-note\">{Wp.E
 - `Wp.EscHtml` is a port of `esc_html()` in C#, which keeps an entity already in the text as WordPress does. The host does not offer `esc_html` through `context.get`; the Rust SDK also escapes in the guest
 - The other hook calls (`remove`, `chain` and `run-step` for `apply_filters`, `remove-core`) are in `IHooksImports` with the same meaning as in the Rust guide
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `IContextImports.Conditional("is_embed", [])` and `IContextImports.Get("REQUEST_URI", [])` are the WIT imports, as `Wp.IsSingular()` uses the first. Ending the request is `IRewriteImports.Respond`, which `Sdk.cs` does not wrap.
+
 ## 5. A shortcode
 
 `Wp.AddShortcode` is `add_shortcode`; the tag must be in `[hooks] shortcodes`. The attributes arrive as JSON, read here with `System.Text.Json`'s `JsonDocument`, which needs no reflection and works under NativeAOT:
@@ -248,6 +252,22 @@ static Value SettingsPage(List<Value> _)
 `Wp.DoSettingsSections` walks `IAdminImports.Sections(page)`: a `Markup` piece is the host's markup, a `Call` piece is one of your own section or field callbacks, which the helper runs with its argument and prints, as the Rust SDK's `do_settings_sections` does.
 
 The page rendered at `/hs-admin/options-general?page=hyscribe-hello-csharp` with the group's hidden fields and nonce, the section text and the field holding the escaped option value. Saving the form through `options.php` answered "The hello_csharp_settings options page is not in the allowed options list." on the HyScribe this was tested on, the same limit the Rust guide notes; the REST route of section 7 saves the option instead.
+
+### Options in `init` and cron
+
+`Wp.GetOption` is also served in `init`, where the host loads the package again once an option read there changes.
+
+`Sdk.cs` has no cron helpers; the generated `ICronImports` has the calls. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). In the style of the helper layer:
+
+```csharp
+public static void Schedule(long timestamp, string? recurrence, string hook, List<Value>? args = null) =>
+    ICronImports.Schedule(timestamp, recurrence, hook, args ?? []);
+
+public static long? NextScheduled(string hook, List<Value>? args = null) =>
+    ICronImports.Next(hook, args ?? []);
+```
+
+The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
 
 ## 7. REST routes
 

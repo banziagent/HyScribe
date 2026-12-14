@@ -117,6 +117,10 @@ add_action('wp_head', function () {
 
 **Registration hooks run at build time.** HyScribe registers everything when a package loads, never per request. So the prelude does not send `init`, `plugins_loaded`, `widgets_init`, `rest_api_init`, `admin_menu` and `admin_init` to the host: it runs their callbacks itself, in that order and by priority, right after your file has loaded. Your code keeps its WordPress shape, but these callbacks may only register things. Reading an option there, or anything else that asks the host, throws `get_option() is not available while the plugin file loads at build time; call it from a hook`, and the build stops.
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped: the prelude's conditional tags do not include `is_embed()`. Call the host through `__hyscribe_is(['is_embed'])`, which answers `false` where no page is served, or add a `dispatch()` arm for `context::get` and a PHP function over `__hyscribe()`, as section 10 describes for cron.
+
 ## 6. A shortcode
 
 `add_shortcode()` takes the tag and a callable that gets the attributes, the enclosed content and the tag. The tag must be in `[hooks] shortcodes`.
@@ -183,6 +187,10 @@ function hello_php_settings_page() {
 - The sanitize callback is a filter on `sanitize_option_{$option}`
 
 The page rendered as WordPress's does, with the group's nonce and the saved value escaped in the field. Saving: the form posts to `options.php`, and on the HyScribe this guide was tested with, the save answered "The `hello_php` options page is not in the allowed options list" (the same limit the Rust guide's section 6 describes). The example therefore also saves the option through a REST route (section 8), which works.
+
+### Options at load and cron
+
+Neither is available to a PHP plugin yet. The `init` callbacks run at build time (section 5), so `get_option()` there throws and the build stops; read an option in a hook that runs per request. The prelude has no cron function: `wp_schedule_event()`, `wp_schedule_single_event()`, `wp_clear_scheduled_hook()` and `wp_next_scheduled()` are not defined. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). To add them, give the Rust guest a `dispatch()` arm for each and a PHP function over `__hyscribe()` in `prelude.php`, as section 10 describes. The manifest side is the same for every language: the hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
 
 ## 8. A REST route
 
@@ -488,7 +496,7 @@ The rules of the [Rust guide's section 14](../rust/plugins.md#14-security-rules-
 | `error: the component does not load: Refused("the_content is not in the manifest")` | Add the hook to `[hooks]` in the manifest |
 | A callback's change does not show | Look for its line in the log (section 17) |
 | `Call to undefined function` in the log | The function is not in the prelude (section 10) |
-| The settings form answers "not in the allowed options list" | The limit in section 7; save through a REST route |
+| The settings form answers "not in the allowed options list" | A HyScribe older than v0.2.6 (section 7). Update it, or save through a REST route |
 | `docker: permission denied` | Your user cannot reach the Docker daemon; set `DOCKER_HOST` for rootless Docker |
 
 ## Themes in PHP

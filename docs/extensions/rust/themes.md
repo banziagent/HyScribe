@@ -482,7 +482,7 @@ The binary embeds the themes of `themes/` and, with the `fixture-themes` feature
 hyscribe-render = { path = "crates/hyscribe-render", features = ["fixture-themes"] }
 ```
 
-then `cargo build --release -p hyscribe`. The binary now holds `hyscribe-hello-block`. Two things do not work, and each failed in testing: a folder in `themes/` is expected to be a theme bundled with WordPress 7.1.5 or pinned in `themes/pinned.tsv`, so a new folder there stops the `hyscribe-assets` build; and `cargo build -p hyscribe --features hyscribe-render/fixture-themes` does not switch the feature on, as `hyscribe` does not depend on `hyscribe-render` directly.
+then `cargo build --release -p hyscribe`. The binary now holds `hyscribe-hello-block`. Two things do not work, and each failed in testing: a folder in `themes/` is expected to be a theme bundled with WordPress 7.2 or pinned in `themes/pinned.tsv`, so a new folder there stops the `hyscribe-assets` build; and `cargo build -p hyscribe --features hyscribe-render/fixture-themes` does not switch the feature on, as `hyscribe` does not depend on `hyscribe-render` directly.
 
 ### 4. Activate and check
 

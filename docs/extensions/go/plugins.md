@@ -213,6 +213,10 @@ func EscHTML(s string) string { return escaper.Replace(s) }
 
 For WordPress's own text functions, `hs.Get(name, args...)` reaches the host by their WordPress names, as the SDK's `context::get` does; the example's `hs.StripAllTags` is one.
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `hs.Is("is_embed")` is `context::conditional`, and `hs.Get("REQUEST_URI")` or `hs.Get("get_locale")` is `context::get`, in the generated `internal/hyscribe/sdk/context` package. Ending the request is `rewrite.Respond` from the generated `internal/hyscribe/sdk/rewrite` package, which `hs` does not wrap and which needs the `set-404` rename of section 3.
+
 ## 7. A shortcode
 
 `hs.AddShortcode` is `add_shortcode`. The tag must be in the manifest's `[hooks] shortcodes`. The callback gets the attributes as JSON, the enclosed content and the tag. The standard library's `encoding/json` parses it:
@@ -279,7 +283,37 @@ func settingsPage([]hs.Value) (hs.Value, error) {
 }
 ```
 
-`DoSettingsSections` is a small loop over the host's `sections` pieces, which are either markup or the number of one of your callbacks with its argument; see `hs/hs.go`. The page shows under Settings at `/hs-admin/options-general?page=hyscribe-hello-go`, and the host checks the capability before your callback runs. Saving works as the [Rust guide](../rust/plugins.md#6-options-and-a-settings-page) describes, and needs a HyScribe that includes the change "options.php saves All Settings and extensions' settings groups": on a build without it, the save answers "The hello_settings options page is not in the allowed options list", and the REST route in section 9 saves the option instead.
+`DoSettingsSections` is a small loop over the host's `sections` pieces, which are either markup or the number of one of your callbacks with its argument; see `hs/hs.go`. The page shows under Settings at `/hs-admin/options-general?page=hyscribe-hello-go`, and the host checks the capability before your callback runs. Saving works as the [Rust guide](../rust/plugins.md#6-options-and-a-settings-page) describes, and needs a HyScribe since v0.2.6: on v0.2.5 and earlier the save answers "The hello_settings options page is not in the allowed options list", and the REST route in section 9 saves the option instead.
+
+### Options in `init` and cron
+
+`hs.GetOption` is also served in `init`, where the host loads the package again once an option read there changes.
+
+`hs` has no cron helpers; the `cron` package is generated in `internal/hyscribe/sdk/cron` and called as section 15 says. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). Wrappers in the style of `hs.RegisterSetting`:
+
+```go
+func Schedule(timestamp int64, recurrence, hook string, args ...Value) error {
+	rec := cm.None[string]()
+	if recurrence != "" {
+		rec = cm.Some(recurrence)
+	}
+	r := cron.Schedule(timestamp, rec, hook, cm.ToList(args))
+	if e := r.Err(); e != nil {
+		return Why(*e)
+	}
+	return nil
+}
+
+func NextScheduled(hook string, args ...Value) (int64, bool) {
+	next := cron.Next(hook, cm.ToList(args))
+	if at := next.Some(); at != nil {
+		return *at, true
+	}
+	return 0, false
+}
+```
+
+They import `example.com/hyscribe-hello-go/internal/hyscribe/sdk/cron` beside the other generated packages. `Some` has a pointer receiver, so the `cm.Option` that `cron.Next` returns goes into a variable first; calling `.Some()` on the call itself does not compile. The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
 
 ## 9. REST routes
 

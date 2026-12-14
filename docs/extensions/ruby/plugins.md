@@ -12,7 +12,7 @@ You should know how WordPress plugins work and some Ruby. There is no Ruby SDK i
 - The host links no WASI. ruby.wasm's interpreter is built for WASI, so the WASI functions it calls are defined inside the module as stubs: no files, no network, no environment, output dropped. [Section 4](#4-keeping-wasi-out) shows how, and what it costs
 - Ruby's core classes work (String, Hash, Array, Integer, Struct, Regexp, blocks, exceptions). The standard library does not: there is no filesystem, so `require` finds nothing, and the minimal build has no C extensions (no `json`, no `strscan`). The prelude brings its own small JSON reader and writer
 - The example uses every kind of call a typical plugin needs: hooks, shortcodes, options, the settings API, REST routes, `dbDelta()`, prepared statements and the lifecycle exports. The bridge exposes those calls; the rest of `sdk.wit` (meta, transients, mail, cron and so on) is reached the same way but is not wired in the sample
-- Limit of the host as built from this repository: a settings page whose form saves through `options.php` answers "The hello_settings options page is not in the allowed options list." The example therefore also saves its option through a REST route, as the Rust and C guides do on the same build
+- Limit of the host as of v0.2.5, lifted since v0.2.6: a settings page whose form saves through `options.php` answers "The hello_settings options page is not in the allowed options list." The example therefore also saves its option through a REST route, as the Rust and C guides do on the same build
 
 ## 1. Prerequisites
 
@@ -245,6 +245,10 @@ end
 - The host calls `the_content` in REST requests too, where no page is being rendered. There `conditional` answers `false`, so the filter changes nothing
 - A block takes the arguments it names: `|content|` gets the first, `||` none. `accepted_args` tells the host how many to send, as in PHP
 
+### Page context on `template_redirect`
+
+The page context answers on `template_redirect` as well, before any template renders, and in a REST request, over the request's main query as PHP answers there. On `template_redirect` the conditional tags (`is_embed()`, `is_singular()`, `is_404()` and the rest), the request URI, the locale and `is_user_logged_in()` are what PHP's are at that point, `get_the_ID()` is the main query's first post and `in_the_loop()` is false. In a REST request, which PHP serves before its main query runs, the conditional tags are false. Nothing enqueues or prints on `template_redirect`, and a database read that fails there fails its call, not the request. The hook goes in the manifest's `[hooks] actions`. Not wrapped as a call of its own: `conditional(:is_embed)` and `conditional(:is_user_logged_in)` ask the host as they do in a filter, and `wp(:REQUEST_URI)` and `wp(:get_locale)` reach `context::get`. Ending the request from the hook (`rewrite::respond`) is not in the bridge yet; bind it as the cron note in section 9 binds `cron`.
+
 ## 9. Options and a settings page
 
 ```ruby
@@ -275,6 +279,12 @@ end
 - `settings_fields` answers the host's hidden fields with the group's nonce, and `do_settings_sections` the host's markup with this plugin's own section and field blocks run in place, as PHP's functions print them
 - The block given to `register_setting` is the `sanitize_callback`
 - The form renders under Settings with the saved value, escaped. Saving it through `options.php` answers the error of [What works today](#what-works-today) on this build, which is the host's limit and not Ruby's; the REST route of the next section saves the same option
+
+### Options in `init` and cron
+
+Not wrapped yet. The prelude has no cron call, and the bridge (`hyscribe.c`) binds only the interfaces its imports list in section 4 shows. `cron` in `sdk.wit` has three functions: `schedule(timestamp, recurrence, hook, args)` (`wp_schedule_event()`, or `wp_schedule_single_event()` without a recurrence), `unschedule(hook, args)` (`wp_clear_scheduled_hook()`, answering the number of events removed) and `next(hook, args)` (`wp_next_scheduled()`). To use it, add the `cron` import to the bridge beside the others, bind the three functions as methods of `HyScribe::Native` the way `option_get` is bound, and define `schedule_event`, `clear_scheduled_hook` and `next_scheduled` over them in `prelude.rb` as `get_option` is. The hook must be in the manifest's `[hooks] actions` and must not be a core hook. The service's cron then fires each due event of that hook to the callback registered for it, in an action with no user, with the event's arguments, and counts the run against the extension's limits. A recurrence is one `wp_get_schedules()` knows (`hourly`, `twicedaily`, `daily`, `weekly`), the timestamp is in seconds, and a duplicate single event is left out without an error, as in PHP. The events are WordPress's own `cron` option, so switching back to PHP finds them.
+
+`get_option` is also served in `init`, where the host loads the package again once an option read there changes. In a pre-initialized build `plugin.rb`'s top level runs with no host (section 5), so it cannot read an option, and the registrations it makes are replayed as they were numbered at build time. This guide did not try an option read in a plain build's `init`.
 
 ## 10. REST routes, a table and the lifecycle
 
@@ -618,7 +628,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18471/wp-content/the
 | The first request takes seconds | The host compiles the 6 MiB component at the first request after each start; later requests do not |
 | `NoMethodError` for `JSON`, `require` fails | No standard library in the component. Use `HyScribe::Json.encode` and `HyScribe::Json.decode`, and keep the code in one file |
 | A login answers a bare 500 | The eight authentication keys and salts are missing from `.env` |
-| The options form answers `not in the allowed options list` | The limit of section 9. Save the option through a REST route |
+| The options form answers `not in the allowed options list` | A HyScribe older than v0.2.6 (section 9). Update it, or save the option through a REST route |
 
 ## 19. Where to go next
 
