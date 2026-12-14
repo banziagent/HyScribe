@@ -9,8 +9,9 @@
 //! video getID3 reads in depth, a type libmagic gives two ways) is answered
 //! 501, and the file it wrote is deleted.
 
+use std::ffi::OsStr;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -403,71 +404,93 @@ fn folder_mode(_: &Path, _: &std::fs::File) -> std::io::Result<()> {
 }
 
 /// `wp_upload_dir()`'s folder for `subdir`, made if missing: `None` when
-/// it cannot be made or leads outside `base`. As `wp_mkdir_p()` does, the
-/// folders it makes take the mode of the folder above them, whatever the
-/// umask: they are made with that mode, never wider, then set to it.
+/// it cannot be made or leads outside `base`. Only `base` and the folders
+/// above it are followed when they are links: a `..`, a root or a name the
+/// system cannot keep in `subdir` is refused before anything is made, and
+/// so is a link or a file in place of any folder below `base`.
 fn folder(base: &Path, subdir: &str) -> Option<PathBuf> {
-    let folder = base.join(subdir.trim_start_matches('/'));
-    let made: Vec<&Path> = folder
-        .ancestors()
-        .take_while(|path| !path.is_dir())
+    let anchor = base.ancestors().find(|path| path.is_dir())?;
+    let below = base.strip_prefix(anchor).unwrap_or(base);
+    let subdir: Vec<&str> = subdir
+        .split(['/', '\\'])
+        .filter(|part| !matches!(*part, "" | "."))
         .collect();
-    let mode = make(&folder, &made).ok()?;
-    match (base.canonicalize(), folder.canonicalize()) {
-        (Ok(base), Ok(folder)) if folder.starts_with(&base) => {
-            set_modes(&made, mode).ok().map(|()| folder)
-        }
+    let parts: Vec<&OsStr> = below.iter().chain(subdir.iter().map(OsStr::new)).collect();
+    let named = |part: &&OsStr| {
+        let components = Path::new(part).components().collect::<Vec<_>>();
+        matches!(components[..], [Component::Normal(_)])
+    };
+    if !(parts.iter().all(named) && subdir.iter().all(|part| portable(part))) {
+        return None;
+    }
+    #[cfg(unix)]
+    let made = walk(anchor, &parts).ok()?;
+    #[cfg(not(unix))]
+    let made = make_checked(anchor, &parts).ok()?;
+    match (made.canonicalize(), base.canonicalize()) {
+        (Ok(made), Ok(base)) if made.starts_with(&base) => Some(made),
         _ => None,
     }
 }
 
-/// The mode of the folder at `path` (`0` on Windows, which has none), none
-/// if it cannot be read.
-fn mode_of(path: &Path) -> Option<u32> {
-    #[cfg(unix)]
-    let mode = |metadata: std::fs::Metadata| {
-        use std::os::unix::fs::PermissionsExt;
-        metadata.permissions().mode() & 0o7777
-    };
-    #[cfg(not(unix))]
-    let mode = |_: std::fs::Metadata| 0;
-    std::fs::metadata(path).ok().map(mode)
+/// `anchor/parts...`, each folder of `parts` made if missing and opened
+/// from the one above it without following a link.
+#[cfg(unix)]
+fn walk(anchor: &Path, parts: &[&OsStr]) -> rustix::io::Result<PathBuf> {
+    let start = rustix::fs::open(anchor, FOLDER, rustix::fs::Mode::empty());
+    let walk = |start| parts.iter().try_fold((start, anchor.to_path_buf()), step);
+    start.and_then(walk).map(|(_, path)| path)
 }
 
-/// Makes `folder` and its missing parents `made`, nearest first, with the
-/// mode of the folder above them less the umask: that mode, which they are
-/// then set to, or none when nothing was missing. An error, and nothing
-/// made, when that mode cannot be read. On Windows the folders take their
-/// parent's permissions.
-fn make(folder: &Path, made: &[&Path]) -> std::io::Result<Option<u32>> {
-    let Some(top) = made.last() else {
-        return Ok(None);
-    };
-    let Some(mode) = top.parent().and_then(mode_of) else {
-        return Err(std::io::ErrorKind::NotFound.into());
-    };
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, mode);
-    builder.create(folder).map(|()| Some(mode))
+/// Flags that open a folder, and nothing else.
+#[cfg(unix)]
+const FOLDER: rustix::fs::OFlags = rustix::fs::OFlags::RDONLY
+    .union(rustix::fs::OFlags::DIRECTORY)
+    .union(rustix::fs::OFlags::CLOEXEC);
+
+/// Flags that open a folder that is not a link.
+#[cfg(unix)]
+const NOT_A_LINK: rustix::fs::OFlags = FOLDER.union(rustix::fs::OFlags::NOFOLLOW);
+
+/// The folder `part` of the open folder `dir` at `path`, made if missing,
+/// opened only if it is a folder and not a link. As `wp_mkdir_p()` does, a
+/// folder made takes the mode of the folder above it, whatever the umask:
+/// it is made with that mode, never wider, then set to it.
+#[cfg(unix)]
+fn step(
+    (dir, path): (std::os::fd::OwnedFd, PathBuf),
+    part: &&OsStr,
+) -> rustix::io::Result<(std::os::fd::OwnedFd, PathBuf)> {
+    use rustix::fs::{Mode, fchmod, fstat, mkdirat, openat};
+    let path = path.join(part);
+    #[cfg(test)]
+    tests::before_making(&path);
+    let made = fstat(&dir).and_then(|stat| {
+        let mode = Mode::from_raw_mode(stat.st_mode);
+        mkdirat(&dir, *part, mode).map(|()| mode)
+    });
+    let next = openat(&dir, *part, NOT_A_LINK, Mode::empty())?;
+    match made {
+        Ok(mode) => fchmod(&next, mode).map(|()| (next, path)),
+        Err(_) => Ok((next, path)),
+    }
 }
 
-/// Sets the folders `made` to `mode` exactly, as `wp_mkdir_p()` chmods them.
-fn set_modes(made: &[&Path], mode: Option<u32>) -> std::io::Result<()> {
-    #[cfg(unix)]
-    let set = |mode| {
-        use std::os::unix::fs::PermissionsExt;
-        let to =
-            |path: &&Path| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
-        made.iter().try_for_each(to)
-    };
-    #[cfg(not(unix))]
-    let set = |_: u32| {
-        let _ = made;
-        Ok(())
-    };
-    mode.map_or(Ok(()), set)
+/// `anchor/parts...`, made if missing once the deepest folder there already
+/// is lies inside `anchor`, links followed: Windows's way, where the
+/// folders keep the permissions Windows gives them. Unix tests it too.
+#[cfg(any(test, not(unix)))]
+fn make_checked(anchor: &Path, parts: &[&OsStr]) -> std::io::Result<PathBuf> {
+    let folder = parts
+        .iter()
+        .fold(anchor.to_path_buf(), |path, part| path.join(part));
+    let deepest = folder.ancestors().find(|path| path.is_dir());
+    match (deepest.map(Path::canonicalize), anchor.canonicalize()) {
+        (Some(Ok(deepest)), Ok(anchor)) if deepest.starts_with(&anchor) => {
+            std::fs::create_dir_all(&folder).map(|()| folder)
+        }
+        _ => Err(std::io::ErrorKind::PermissionDenied.into()),
+    }
 }
 
 impl Uploads {

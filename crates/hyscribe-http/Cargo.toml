@@ -36,6 +36,10 @@ miniz_oxide = { version = "0.8", default-features = false, features = ["with-all
 sha2.workspace = true
 tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
+# Upload folders made one by one from the uploads folder, links not followed.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", default-features = false, features = ["std", "fs"] }
+
 [dev-dependencies]
 hyscribe-render = { workspace = true, features = ["fixture-themes"] }
 hyscribe-model = { workspace = true, features = ["hook-log"] }
