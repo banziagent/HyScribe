@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use hyscribe_config::storage::{Bucket, Credentials, Storage};
 use hyscribe_config::Config;
+use hyscribe_config::storage::{Bucket, Credentials, Storage};
 use hyscribe_fetch::{System, host_roots};
 use hyscribe_storage::http::{Limits, Transport};
 use hyscribe_storage::s3::{S3, endpoint};
@@ -36,7 +36,12 @@ pub(crate) fn client(bucket: &Bucket) -> Result<S3, String> {
         .map_err(|_| "STORAGE_ENDPOINT cannot be used".to_string())?;
     let transport = Transport::new(at, host_roots(), Arc::new(System), Limits::default());
     let names = (bucket.name.clone(), bucket.region.clone());
-    Ok(S3::new(transport, names, bucket.path_style, Arc::new(credentials)))
+    Ok(S3::new(
+        transport,
+        names,
+        bucket.path_style,
+        Arc::new(credentials),
+    ))
 }
 
 /// `hyscribe storage check`: the probe object put, read, listed and
@@ -44,12 +49,16 @@ pub(crate) fn client(bucket: &Bucket) -> Result<S3, String> {
 pub(crate) fn check(config: &Config, stamp: u64) -> Result<Reply, String> {
     let Storage::S3(bucket) = &config.storage else {
         return Ok(Reply::text(
-            "STORAGE is local: the uploads are kept in the uploads folder, nothing to check.\n".into(),
+            "STORAGE is local: the uploads are kept in the uploads folder, nothing to check.\n"
+                .into(),
         ));
     };
     let store = client(bucket)?;
     let asked = |path: &str| {
-        let given = (host_roots(), Arc::new(System) as Arc<dyn hyscribe_fetch::Net>);
+        let given = (
+            host_roots(),
+            Arc::new(System) as Arc<dyn hyscribe_fetch::Net>,
+        );
         let base = bucket.public_url.as_deref().unwrap_or_default();
         public::fetch(base, path, given, bucket.allow_private_endpoint)
     };

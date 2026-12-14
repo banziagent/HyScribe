@@ -36,14 +36,38 @@ fn endpoints_are_parsed_strictly() {
         port,
         tls,
     };
-    assert_eq!(ok("https://s3.example.com", false), Ok(host("s3.example.com", 443, true)));
-    assert_eq!(ok("https://s3.example.com/", false), Ok(host("s3.example.com", 443, true)));
-    assert_eq!(ok("https://s3.example.com:8443", false), Ok(host("s3.example.com", 8443, true)));
-    assert_eq!(ok("https://[2001:db8::1]:9000", false), Ok(host("2001:db8::1", 9000, true)));
-    assert_eq!(ok("http://127.0.0.1:9000", true), Ok(host("127.0.0.1", 9000, false)));
-    assert_eq!(ok("http://localhost", true), Ok(host("localhost", 80, false)));
-    assert_eq!(ok("http://LocalHost:81", true), Ok(host("LocalHost", 81, false)));
-    assert_eq!(ok("http://10.1.2.3:9000", true), Ok(host("10.1.2.3", 9000, false)));
+    assert_eq!(
+        ok("https://s3.example.com", false),
+        Ok(host("s3.example.com", 443, true))
+    );
+    assert_eq!(
+        ok("https://s3.example.com/", false),
+        Ok(host("s3.example.com", 443, true))
+    );
+    assert_eq!(
+        ok("https://s3.example.com:8443", false),
+        Ok(host("s3.example.com", 8443, true))
+    );
+    assert_eq!(
+        ok("https://[2001:db8::1]:9000", false),
+        Ok(host("2001:db8::1", 9000, true))
+    );
+    assert_eq!(
+        ok("http://127.0.0.1:9000", true),
+        Ok(host("127.0.0.1", 9000, false))
+    );
+    assert_eq!(
+        ok("http://localhost", true),
+        Ok(host("localhost", 80, false))
+    );
+    assert_eq!(
+        ok("http://LocalHost:81", true),
+        Ok(host("LocalHost", 81, false))
+    );
+    assert_eq!(
+        ok("http://10.1.2.3:9000", true),
+        Ok(host("10.1.2.3", 9000, false))
+    );
     assert_eq!(ok("http://[::1]:9000", true), Ok(host("::1", 9000, false)));
     for plain in [
         "http://127.0.0.1:9000",
@@ -53,7 +77,11 @@ fn endpoints_are_parsed_strictly() {
     ] {
         assert_eq!(ok(plain, false), Err(EndpointError::Plain), "{plain}");
     }
-    for plain in ["http://minio:9000", "http://8.8.8.8", "http://s3.example.com"] {
+    for plain in [
+        "http://minio:9000",
+        "http://8.8.8.8",
+        "http://s3.example.com",
+    ] {
         assert_eq!(ok(plain, true), Err(EndpointError::Plain), "{plain}");
     }
     for bad in [
@@ -113,7 +141,11 @@ fn a_request_is_sent_and_its_answer_read() {
     assert_eq!(response.header("etag"), Some("\"abc\""));
     assert_eq!(response.header("missing"), None);
     let seen = server.seen();
-    assert!(seen[0].starts_with("PUT /bucket/key?x=1 HTTP/1.1\r\n"), "{}", seen[0]);
+    assert!(
+        seen[0].starts_with("PUT /bucket/key?x=1 HTTP/1.1\r\n"),
+        "{}",
+        seen[0]
+    );
     assert!(seen[0].contains("x-test: 1\r\n") && seen[0].contains("user-agent: HyScribe\r\n"));
     assert!(seen[0].contains("accept-encoding: identity") && seen[0].ends_with("payload"));
 }
@@ -121,7 +153,11 @@ fn a_request_is_sent_and_its_answer_read() {
 #[test]
 fn a_redirect_is_an_answer_never_followed() {
     let server = serve(
-        vec![Reply::answer(307, &[("Location", "http://169.254.169.254/")], b"")],
+        vec![Reply::answer(
+            307,
+            &[("Location", "http://169.254.169.254/")],
+            b"",
+        )],
         None,
     );
     let response = plain(server.address, Limits::default())
@@ -148,7 +184,12 @@ fn a_broken_exchange_is_an_error() {
     let transport = plain(closed.address, Limits::default());
     assert_eq!(transport.send(get("/", 10)), Err(Error::Protocol));
     // A body cut short, and a header that is not one.
-    let cut = serve(vec![Reply::Bytes(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc".to_vec())], None);
+    let cut = serve(
+        vec![Reply::Bytes(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc".to_vec(),
+        )],
+        None,
+    );
     let transport = plain(cut.address, Limits::default());
     assert_eq!(transport.send(get("/", 10)), Err(Error::Protocol));
     let mut bad = get("/", 10);
@@ -188,7 +229,12 @@ fn a_store_that_cannot_be_reached_is_an_error() {
     }
     for kind in 0..3 {
         let net = Arc::new(Nowhere(kind));
-        let transport = Transport::new(endpoint(false), RootCertStore::empty(), net, Limits::default());
+        let transport = Transport::new(
+            endpoint(false),
+            RootCertStore::empty(),
+            net,
+            Limits::default(),
+        );
         assert_eq!(transport.send(get("/", 10)), Err(Error::Connect), "{kind}");
     }
 }
@@ -210,7 +256,12 @@ fn a_connect_that_hangs_times_out() {
         connect: Duration::from_millis(200),
         total: Duration::from_secs(5),
     };
-    let transport = Transport::new(endpoint(false), RootCertStore::empty(), Arc::new(Hang), limits);
+    let transport = Transport::new(
+        endpoint(false),
+        RootCertStore::empty(),
+        Arc::new(Hang),
+        limits,
+    );
     assert_eq!(transport.send(get("/", 10)), Err(Error::Timeout));
 }
 
@@ -219,9 +270,17 @@ fn tls_verifies_the_name_and_the_chain() {
     let (config, roots) = tls_config();
     let server = serve(vec![Reply::answer(200, &[], b"secure")], Some(config));
     let net = Arc::new(Fixed(server.address));
-    let trusting = Transport::new(endpoint(true), roots, Arc::clone(&net) as _, Limits::default());
+    let trusting = Transport::new(
+        endpoint(true),
+        roots,
+        Arc::clone(&net) as _,
+        Limits::default(),
+    );
     let response = trusting.send(get("/", 10)).unwrap();
-    assert_eq!((response.status, response.body.as_slice()), (200, &b"secure"[..]));
+    assert_eq!(
+        (response.status, response.body.as_slice()),
+        (200, &b"secure"[..])
+    );
     // The certificate names pages.test only, and an address names nothing.
     let other = Endpoint {
         host: "other.test".into(),
@@ -238,7 +297,12 @@ fn tls_verifies_the_name_and_the_chain() {
     let by_address = Transport::new(address, roots, Arc::clone(&net) as _, Limits::default());
     assert_eq!(by_address.send(get("/", 10)), Err(Error::Tls));
     // No certificates to trust, and a name that is none.
-    let none = Transport::new(endpoint(true), RootCertStore::empty(), Arc::clone(&net) as _, Limits::default());
+    let none = Transport::new(
+        endpoint(true),
+        RootCertStore::empty(),
+        Arc::clone(&net) as _,
+        Limits::default(),
+    );
     assert_eq!(none.send(get("/", 10)), Err(Error::Tls));
     let (_, roots) = tls_config();
     let nameless = Endpoint {

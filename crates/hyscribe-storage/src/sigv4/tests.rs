@@ -30,7 +30,12 @@ fn s3_get_object_with_a_range() {
         region: "us-east-1",
         service: "s3",
     };
-    let header = authorization(("AKIAIOSFODNN7EXAMPLE", &secret), scope, &request, 1_369_353_600);
+    let header = authorization(
+        ("AKIAIOSFODNN7EXAMPLE", &secret),
+        scope,
+        &request,
+        1_369_353_600,
+    );
     assert_eq!(
         header,
         "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request, \
@@ -66,7 +71,12 @@ fn s3_put_object_with_a_body_and_extra_headers() {
         region: "us-east-1",
         service: "s3",
     };
-    let header = authorization(("AKIAIOSFODNN7EXAMPLE", &secret), scope, &request, 1_369_353_600);
+    let header = authorization(
+        ("AKIAIOSFODNN7EXAMPLE", &secret),
+        scope,
+        &request,
+        1_369_353_600,
+    );
     assert_eq!(
         signature(&header),
         "98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd"
@@ -92,7 +102,12 @@ fn s3_get_with_a_valueless_query_parameter() {
         region: "us-east-1",
         service: "s3",
     };
-    let header = authorization(("AKIAIOSFODNN7EXAMPLE", &secret), scope, &request, 1_369_353_600);
+    let header = authorization(
+        ("AKIAIOSFODNN7EXAMPLE", &secret),
+        scope,
+        &request,
+        1_369_353_600,
+    );
     assert_eq!(
         signature(&header),
         "fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"
@@ -118,7 +133,12 @@ fn s3_list_objects_sorts_its_query() {
         region: "us-east-1",
         service: "s3",
     };
-    let header = authorization(("AKIAIOSFODNN7EXAMPLE", &secret), scope, &request, 1_369_353_600);
+    let header = authorization(
+        ("AKIAIOSFODNN7EXAMPLE", &secret),
+        scope,
+        &request,
+        1_369_353_600,
+    );
     assert_eq!(
         signature(&header),
         "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"
@@ -132,7 +152,10 @@ fn the_suite_get_vanilla() {
         method: "GET",
         path: "/",
         query: &[],
-        headers: &[("Host", "example.amazonaws.com"), ("X-Amz-Date", "20150830T123600Z")],
+        headers: &[
+            ("Host", "example.amazonaws.com"),
+            ("X-Amz-Date", "20150830T123600Z"),
+        ],
         payload_hash: EMPTY,
     };
     let secret = Secret::new("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".into());
@@ -188,7 +211,10 @@ fn an_s3_request_carries_its_own_signed_headers() {
         method: "GET",
         path: "/test.txt",
         query: &[],
-        headers: &[("host", "examplebucket.s3.amazonaws.com"), ("range", "bytes=0-9")],
+        headers: &[
+            ("host", "examplebucket.s3.amazonaws.com"),
+            ("range", "bytes=0-9"),
+        ],
         payload_hash: EMPTY,
     };
     let headers = s3_headers(&credentials, scope, &request, 1_369_353_600);
@@ -205,9 +231,9 @@ fn an_s3_request_carries_its_own_signed_headers() {
     };
     assert_eq!(value("x-amz-date"), Some("20130524T000000Z"));
     assert!(
-        value("authorization")
-            .unwrap()
-            .ends_with("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
+        value("authorization").unwrap().ends_with(
+            "Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"
+        )
     );
 
     // A session token is sent and signed.
@@ -224,9 +250,9 @@ fn an_s3_request_carries_its_own_signed_headers() {
     };
     assert_eq!(value("x-amz-security-token"), Some("token"));
     assert!(
-        value("authorization")
-            .unwrap()
-            .contains("SignedHeaders=host;range;x-amz-content-sha256;x-amz-date;x-amz-security-token")
+        value("authorization").unwrap().contains(
+            "SignedHeaders=host;range;x-amz-content-sha256;x-amz-date;x-amz-security-token"
+        )
     );
 }
 

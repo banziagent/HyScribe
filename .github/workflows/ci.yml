@@ -146,6 +146,8 @@ jobs:
           ln -sfn "$HYSCRIBE_CI_FIXTURES/theme-test-data" target/fixtures/theme-test-data
           test -f target/fixtures/theme-test-data/7.2-twentytwentyfive/database.sql
       - name: Default install fixture in MariaDB (hyscribe-db tests)
+        env:
+          HYSCRIBE_MINIO: on
         run: |
           scripts/ci-net.sh up "$HYSCRIBE_REF_NETWORK" "$HYSCRIBE_DB_PORT=db:3306"
           reference/default-install/db.sh up

@@ -78,12 +78,18 @@ impl Memory {
 
     /// What is stored, by key.
     pub fn objects(&self) -> BTreeMap<String, Held> {
-        self.objects.lock().map(|objects| objects.clone()).unwrap_or_default()
+        self.objects
+            .lock()
+            .map(|objects| objects.clone())
+            .unwrap_or_default()
     }
 
     /// The calls made so far, in order, with their keys or prefixes.
     pub fn calls(&self) -> Vec<(Call, String)> {
-        self.calls.lock().map(|calls| calls.clone()).unwrap_or_default()
+        self.calls
+            .lock()
+            .map(|calls| calls.clone())
+            .unwrap_or_default()
     }
 
     /// Records a call and fails it when told to.

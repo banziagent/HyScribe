@@ -272,7 +272,12 @@ pub fn failure(input: &[u8]) -> Failure {
             Event::End(_) => {
                 path.pop();
             }
-            Event::Text(text) => match path.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+            Event::Text(text) => match path
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
                 ["Error", "Code"] => found.code = text,
                 ["Error", "Message"] => found.message = text,
                 _ => {}

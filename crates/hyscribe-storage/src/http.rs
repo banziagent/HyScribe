@@ -48,7 +48,10 @@ impl Endpoint {
     pub fn parse(url: &str, allow_plain: bool) -> Result<Endpoint, EndpointError> {
         let (tls, rest) = match url.strip_prefix("https://") {
             Some(rest) => (true, rest),
-            None => (false, url.strip_prefix("http://").ok_or(EndpointError::Syntax)?),
+            None => (
+                false,
+                url.strip_prefix("http://").ok_or(EndpointError::Syntax)?,
+            ),
         };
         let rest = rest.strip_suffix('/').unwrap_or(rest);
         let (host, port) = match rest.strip_prefix('[') {
@@ -56,7 +59,10 @@ impl Endpoint {
                 let (host, after) = inner.split_once(']').ok_or(EndpointError::Syntax)?;
                 match after {
                     "" => (host, None),
-                    _ => (host, Some(after.strip_prefix(':').ok_or(EndpointError::Syntax)?)),
+                    _ => (
+                        host,
+                        Some(after.strip_prefix(':').ok_or(EndpointError::Syntax)?),
+                    ),
                 }
             }
             None => match rest.split_once(':') {

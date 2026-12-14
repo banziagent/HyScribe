@@ -4,9 +4,9 @@
 
 use std::collections::HashMap;
 
+use hyscribe_storage::Prefix;
 use hyscribe_storage::http::{Endpoint, EndpointError};
 use hyscribe_storage::s3::valid_bucket;
-use hyscribe_storage::Prefix;
 
 use crate::{ConfigError, Secret, boolean, invalid};
 
@@ -131,7 +131,10 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
     let region = required("STORAGE_REGION")?;
     let region_name = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
     if region.len() > 32 || !region.bytes().all(region_name) {
-        return Err(invalid("STORAGE_REGION", "must be a region name such as us-east-1"));
+        return Err(invalid(
+            "STORAGE_REGION",
+            "must be a region name such as us-east-1",
+        ));
     }
     let prefix = get("STORAGE_PREFIX").unwrap_or("uploads");
     let prefix = Prefix::new(prefix).ok_or_else(|| {
@@ -158,7 +161,11 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
             ),
         })?;
     }
-    let path_style = boolean(get("STORAGE_PATH_STYLE"), "STORAGE_PATH_STYLE", endpoint.is_some())?;
+    let path_style = boolean(
+        get("STORAGE_PATH_STYLE"),
+        "STORAGE_PATH_STYLE",
+        endpoint.is_some(),
+    )?;
     let credentials = match get("STORAGE_CREDENTIALS") {
         None | Some("keys") => Credentials::Keys {
             access_key_id: secret("STORAGE_ACCESS_KEY_ID", required("STORAGE_ACCESS_KEY_ID")?)?,
@@ -172,9 +179,16 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
             },
         },
         Some("instance") => {
-            let keys = ["STORAGE_ACCESS_KEY_ID", "STORAGE_SECRET_ACCESS_KEY", "STORAGE_SESSION_TOKEN"];
+            let keys = [
+                "STORAGE_ACCESS_KEY_ID",
+                "STORAGE_SECRET_ACCESS_KEY",
+                "STORAGE_SESSION_TOKEN",
+            ];
             if let Some(key) = keys.into_iter().find(|key| get(key).is_some()) {
-                return Err(invalid(key, "is set with STORAGE_CREDENTIALS=instance, which uses the host's role"));
+                return Err(invalid(
+                    key,
+                    "is set with STORAGE_CREDENTIALS=instance, which uses the host's role",
+                ));
             }
             Credentials::Instance
         }
@@ -187,12 +201,20 @@ pub fn storage(values: &HashMap<String, String>) -> Result<Storage, ConfigError>
     let acl = match get("STORAGE_ACL") {
         None | Some("none") => None,
         Some(acl) if ACLS.contains(&acl) => Some(acl.to_string()),
-        Some(_) => return Err(invalid("STORAGE_ACL", "must be none, public-read, private, authenticated-read, bucket-owner-read or bucket-owner-full-control")),
+        Some(_) => {
+            return Err(invalid(
+                "STORAGE_ACL",
+                "must be none, public-read, private, authenticated-read, bucket-owner-read or bucket-owner-full-control",
+            ));
+        }
     };
     let cache_control = get("STORAGE_CACHE_CONTROL").unwrap_or(DEFAULT_CACHE_CONTROL);
     let header = |byte: u8| byte == b' ' || byte.is_ascii_graphic();
     if cache_control.len() > 256 || !cache_control.bytes().all(header) {
-        return Err(invalid("STORAGE_CACHE_CONTROL", "must be a Cache-Control value of printable characters"));
+        return Err(invalid(
+            "STORAGE_CACHE_CONTROL",
+            "must be a Cache-Control value of printable characters",
+        ));
     }
     Ok(Storage::S3(Bucket {
         name: name.to_string(),

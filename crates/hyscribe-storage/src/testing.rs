@@ -39,7 +39,8 @@ pub(crate) enum Reply {
 impl Reply {
     /// A complete answer with `status`, `headers` and `body`.
     pub(crate) fn answer(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Reply {
-        let mut bytes = format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\n", body.len()).into_bytes();
+        let mut bytes =
+            format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\n", body.len()).into_bytes();
         for (name, value) in headers {
             bytes.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
         }
@@ -86,7 +87,9 @@ pub(crate) fn tls_config() -> (Arc<rustls::ServerConfig>, rustls::RootCertStore)
         .with_single_cert(chain, key)
         .unwrap();
     let mut roots = rustls::RootCertStore::empty();
-    roots.add(CertificateDer::from_pem_slice(ca).unwrap()).unwrap();
+    roots
+        .add(CertificateDer::from_pem_slice(ca).unwrap())
+        .unwrap();
     (Arc::new(config), roots)
 }
 

@@ -160,13 +160,20 @@ pub fn s3_headers(
         ),
     ];
     if let Some(token) = &credentials.token {
-        added.push(("x-amz-security-token".to_string(), token.expose().to_string()));
+        added.push((
+            "x-amz-security-token".to_string(),
+            token.expose().to_string(),
+        ));
     }
     let all: Vec<(&str, &str)> = request
         .headers
         .iter()
         .copied()
-        .chain(added.iter().map(|(name, value)| (name.as_str(), value.as_str())))
+        .chain(
+            added
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_str())),
+        )
         .collect();
     let signed = Canonical {
         headers: &all,

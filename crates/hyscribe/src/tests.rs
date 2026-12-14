@@ -994,10 +994,22 @@ fn storage_check_reads_the_configuration() {
     let home = home.path();
     let none = run_with(&["storage", "check"], &[], home);
     assert_eq!(none.err, "error: no configuration: run ./hyscribe setup\n");
-    let local = run_as(&["storage", "check"], site_env(home), home, USER, child_server());
+    let local = run_as(
+        &["storage", "check"],
+        site_env(home),
+        home,
+        USER,
+        child_server(),
+    );
     assert_eq!(local.code, 0, "{}", local.err);
     assert!(local.out.starts_with("STORAGE is local"));
-    let root = run_as(&["storage", "check"], site_env(home), home, 0, child_server());
+    let root = run_as(
+        &["storage", "check"],
+        site_env(home),
+        home,
+        0,
+        child_server(),
+    );
     assert!(root.err.starts_with("error: refusing to run as root"));
     let mut broken = site_env(home);
     broken.insert("STORAGE".into(), "s3".into());

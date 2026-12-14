@@ -14,22 +14,41 @@ fn objects_are_put_read_listed_and_deleted() {
         content_type: "text/plain".into(),
         ..PutOptions::default()
     };
-    let put = |name: &str, bytes: &[u8], condition| store.put(&key(name), bytes, &options, condition);
-    assert_eq!(put("a.txt", b"0123456789", Condition::Absent), Ok(Stored::Done));
+    let put =
+        |name: &str, bytes: &[u8], condition| store.put(&key(name), bytes, &options, condition);
+    assert_eq!(
+        put("a.txt", b"0123456789", Condition::Absent),
+        Ok(Stored::Done)
+    );
     assert_eq!(put("a.txt", b"other", Condition::Absent), Ok(Stored::Taken));
     assert_eq!(put("b/c.txt", b"xyz", Condition::Replace), Ok(Stored::Done));
-    assert_eq!(put("a.txt", b"0123456789", Condition::Replace), Ok(Stored::Done));
+    assert_eq!(
+        put("a.txt", b"0123456789", Condition::Replace),
+        Ok(Stored::Done)
+    );
     assert_eq!(store.objects()["uploads/a.txt"].options, options);
 
     let whole = store.get(&key("a.txt"), None, 100).unwrap().unwrap();
     assert_eq!((whole.bytes.len(), whole.meta.size), (10, 10));
-    let part = store.get(&key("a.txt"), Some((2, 4)), 100).unwrap().unwrap();
+    let part = store
+        .get(&key("a.txt"), Some((2, 4)), 100)
+        .unwrap()
+        .unwrap();
     assert_eq!((part.bytes.as_slice(), part.meta.size), (&b"234"[..], 10));
-    let tail = store.get(&key("a.txt"), Some((8, 99)), 100).unwrap().unwrap();
+    let tail = store
+        .get(&key("a.txt"), Some((8, 99)), 100)
+        .unwrap()
+        .unwrap();
     assert_eq!(tail.bytes, b"89");
-    let past = store.get(&key("a.txt"), Some((20, 30)), 100).unwrap().unwrap();
+    let past = store
+        .get(&key("a.txt"), Some((20, 30)), 100)
+        .unwrap()
+        .unwrap();
     assert!(past.bytes.is_empty());
-    assert_eq!(store.get(&key("a.txt"), None, 5), Err(Error::Transport(crate::http::Error::TooLarge)));
+    assert_eq!(
+        store.get(&key("a.txt"), None, 5),
+        Err(Error::Transport(crate::http::Error::TooLarge))
+    );
     assert_eq!(store.get(&key("none"), None, 5), Ok(None));
     assert_eq!(store.head(&key("a.txt")).unwrap().unwrap().size, 10);
     assert_eq!(store.head(&key("none")), Ok(None));
@@ -55,7 +74,10 @@ fn a_call_can_be_made_to_fail_and_is_recorded() {
     let options = PutOptions::default();
     let put = |name: &str| store.put(&key(name), b"x", &options, Condition::Absent);
     assert_eq!(put("ok.jpg"), Ok(Stored::Done));
-    assert_eq!(put("bad.jpg"), Err(Error::Transport(crate::http::Error::Timeout)));
+    assert_eq!(
+        put("bad.jpg"),
+        Err(Error::Transport(crate::http::Error::Timeout))
+    );
     assert!(!store.objects().contains_key("uploads/bad.jpg"));
     store.recover();
     assert_eq!(put("bad.jpg"), Ok(Stored::Done));

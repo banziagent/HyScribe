@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use hyscribe_fetch::{Net, RootCertStore};
 
+use crate::Error;
 use crate::http::{Endpoint, Limits, Request, Transport};
 use crate::util::encode;
-use crate::Error;
 
 /// The most bytes of a public file read.
 const MAX_BODY: usize = 1 << 20;

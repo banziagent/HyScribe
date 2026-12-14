@@ -103,7 +103,10 @@ fn limits_hold() {
 
 #[test]
 fn keys_are_percent_decoded() {
-    assert_eq!(percent_decode("a%20b+c%2F%C3%A9%2B").as_deref(), Some("a b c/é+"));
+    assert_eq!(
+        percent_decode("a%20b+c%2F%C3%A9%2B").as_deref(),
+        Some("a b c/é+")
+    );
     assert_eq!(percent_decode("plain").as_deref(), Some("plain"));
     for bad in ["%", "%4", "%zz", "%ff", "%c3"] {
         assert_eq!(percent_decode(bad), None, "{bad}");
@@ -172,5 +175,8 @@ fn an_error_body_gives_its_code_and_message() {
     );
     assert_eq!(failure(b"not xml"), Failure::default());
     assert_eq!(failure(b""), Failure::default());
-    assert_eq!(failure(b"<Other><Code>x</Code></Other>"), Failure::default());
+    assert_eq!(
+        failure(b"<Other><Code>x</Code></Other>"),
+        Failure::default()
+    );
 }

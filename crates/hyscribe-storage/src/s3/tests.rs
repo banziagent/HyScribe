@@ -29,7 +29,12 @@ fn key(relative: &str) -> Key {
 /// A bucket on `server`, addressed as `path_style` says, signing at `NOW`.
 fn bucket(server: &Server, path_style: bool) -> S3 {
     let (bucket, region) = ("my-bucket", "us-east-1");
-    let endpoint = endpoint(Some("http://127.0.0.1:9000"), (bucket, region), path_style, true);
+    let endpoint = endpoint(
+        Some("http://127.0.0.1:9000"),
+        (bucket, region),
+        path_style,
+        true,
+    );
     let endpoint = endpoint.unwrap();
     let net = Arc::new(Fixed(server.address));
     let transport = Transport::new(endpoint, RootCertStore::empty(), net, Limits::default());
@@ -75,7 +80,10 @@ fn verified(request: &Seen) -> bool {
             (percent(name), percent(value))
         })
         .collect();
-    let pairs: Vec<(&str, &str)> = pairs.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+    let pairs: Vec<(&str, &str)> = pairs
+        .iter()
+        .map(|(n, v)| (n.as_str(), v.as_str()))
+        .collect();
     let given = &request.headers["authorization"];
     let signed = given
         .split("SignedHeaders=")
@@ -99,7 +107,8 @@ fn verified(request: &Seen) -> bool {
     };
     let secret = Secret::new(SECRET.into());
     let again = authorization(("AKIAIOSFODNN7EXAMPLE", &secret), scope, &canonical, NOW);
-    again == *given && request.headers["x-amz-content-sha256"] == sha256_hex(request.body.as_bytes())
+    again == *given
+        && request.headers["x-amz-content-sha256"] == sha256_hex(request.body.as_bytes())
 }
 
 fn percent(text: &str) -> String {
@@ -115,15 +124,26 @@ fn a_put_is_signed_over_what_it_sends() {
         cache_control: Some("public, max-age=31536000, immutable".into()),
         acl: Some("public-read".into()),
     };
-    let done = store.put(&key("2026/12/a b$c.jpg"), b"JPEG", &options, Condition::Absent);
+    let done = store.put(
+        &key("2026/12/a b$c.jpg"),
+        b"JPEG",
+        &options,
+        Condition::Absent,
+    );
     assert_eq!(done, Ok(Stored::Done));
     let request = seen(&server, 0);
-    assert_eq!(request.line, "PUT /my-bucket/uploads/2026/12/a%20b%24c.jpg HTTP/1.1");
+    assert_eq!(
+        request.line,
+        "PUT /my-bucket/uploads/2026/12/a%20b%24c.jpg HTTP/1.1"
+    );
     assert_eq!(request.headers["host"], "127.0.0.1:9000");
     assert_eq!(request.headers["content-type"], "image/jpeg");
     assert_eq!(request.headers["if-none-match"], "*");
     assert_eq!(request.headers["x-amz-acl"], "public-read");
-    assert_eq!(request.headers["cache-control"], "public, max-age=31536000, immutable");
+    assert_eq!(
+        request.headers["cache-control"],
+        "public, max-age=31536000, immutable"
+    );
     assert_eq!(request.headers["x-amz-date"], "20130524T000000Z");
     assert_eq!(request.body, "JPEG");
     assert!(request.headers["authorization"].starts_with(
@@ -136,10 +156,15 @@ fn a_put_is_signed_over_what_it_sends() {
         content_type: "text/plain".into(),
         ..PutOptions::default()
     };
-    store.put(&key("a.txt"), b"", &plain, Condition::Replace).unwrap();
+    store
+        .put(&key("a.txt"), b"", &plain, Condition::Replace)
+        .unwrap();
     let request = seen(&server, 1);
     assert!(!request.headers.contains_key("if-none-match"));
-    assert!(!request.headers.contains_key("x-amz-acl") && !request.headers.contains_key("cache-control"));
+    assert!(
+        !request.headers.contains_key("x-amz-acl")
+            && !request.headers.contains_key("cache-control")
+    );
     assert!(verified(&request));
 }
 
@@ -178,7 +203,19 @@ fn bucket_names_are_s3s() {
     for good in ["abc", "my-bucket", "a.b.c", "0a9", &"a".repeat(63)] {
         assert!(valid_bucket(good), "{good}");
     }
-    for bad in ["", "ab", "My-Bucket", "-abc", "abc-", ".abc", "abc.", "a_c", "a/c", "a c", &"a".repeat(64)] {
+    for bad in [
+        "",
+        "ab",
+        "My-Bucket",
+        "-abc",
+        "abc-",
+        ".abc",
+        "abc.",
+        "a_c",
+        "a/c",
+        "a c",
+        &"a".repeat(64),
+    ] {
         assert!(!valid_bucket(bad), "{bad}");
     }
 }
@@ -208,7 +245,10 @@ fn an_object_is_read_whole_or_by_range() {
         vec![
             Reply::answer(
                 200,
-                &[("ETag", "\"abc\""), ("Last-Modified", "Fri, 24 May 2013 00:00:00 GMT")],
+                &[
+                    ("ETag", "\"abc\""),
+                    ("Last-Modified", "Fri, 24 May 2013 00:00:00 GMT"),
+                ],
                 b"0123456789",
             ),
             Reply::answer(206, &[("Content-Range", "bytes 2-4/10")], b"234"),
@@ -231,7 +271,10 @@ fn an_object_is_read_whole_or_by_range() {
         }
     );
     assert!(!seen(&server, 0).headers.contains_key("range"));
-    let part = store.get(&key("a.jpg"), Some((2, 4)), 100).unwrap().unwrap();
+    let part = store
+        .get(&key("a.jpg"), Some((2, 4)), 100)
+        .unwrap()
+        .unwrap();
     assert_eq!(part.bytes, b"234");
     assert_eq!(part.meta.size, 10);
     let ranged = seen(&server, 1);
@@ -265,9 +308,17 @@ fn an_object_is_described_by_its_head() {
     // The answer to a HEAD names a length with no body; the fake server's
     // `Content-Length` stands for the object's.
     let found = store.head(&key("a.jpg"));
-    assert_eq!(found.as_ref().map(|meta| meta.as_ref().map(|m| m.etag.clone())), Ok(Some(Some("\"e\"".into()))));
+    assert_eq!(
+        found
+            .as_ref()
+            .map(|meta| meta.as_ref().map(|m| m.etag.clone())),
+        Ok(Some(Some("\"e\"".into())))
+    );
     assert_eq!(store.head(&key("a.jpg")), Ok(None));
-    assert_eq!(store.head(&key("a.jpg")), Err(Error::Status(500, String::new())));
+    assert_eq!(
+        store.head(&key("a.jpg")),
+        Err(Error::Status(500, String::new()))
+    );
     assert_eq!(store.head(&key("a.jpg")), Err(Error::Malformed));
     let request = seen(&server, 0);
     assert!(request.line.starts_with("HEAD /my-bucket/uploads/a.jpg"));
@@ -280,7 +331,9 @@ fn page(keys: &[(&str, u64)], next: Option<&str>) -> Reply {
         .map(|(key, size)| format!("<Contents><Key>{key}</Key><Size>{size}</Size></Contents>"))
         .collect();
     let more = match next {
-        Some(token) => format!("<IsTruncated>true</IsTruncated><NextContinuationToken>{token}</NextContinuationToken>"),
+        Some(token) => format!(
+            "<IsTruncated>true</IsTruncated><NextContinuationToken>{token}</NextContinuationToken>"
+        ),
         None => "<IsTruncated>false</IsTruncated>".to_string(),
     };
     let body = format!("<ListBucketResult>{objects}{more}</ListBucketResult>");
@@ -299,14 +352,21 @@ fn a_listing_follows_its_pages() {
     let store = bucket(&server, true);
     let found = store.list("uploads/2026/", 10).unwrap();
     let keys: Vec<(&str, u64)> = found.iter().map(|e| (e.key.as_str(), e.size)).collect();
-    assert_eq!(keys, [("uploads/2026/a b.jpg", 1), ("uploads/2026/c.jpg", 2)]);
+    assert_eq!(
+        keys,
+        [("uploads/2026/a b.jpg", 1), ("uploads/2026/c.jpg", 2)]
+    );
     let first = seen(&server, 0);
     assert_eq!(
         first.line,
         "GET /my-bucket?encoding-type=url&list-type=2&prefix=uploads%2F2026%2F HTTP/1.1"
     );
     let second = seen(&server, 1);
-    assert!(second.line.contains("continuation-token=tok%2Ben%2F%3D"), "{}", second.line);
+    assert!(
+        second.line.contains("continuation-token=tok%2Ben%2F%3D"),
+        "{}",
+        second.line
+    );
     assert!(verified(&first) && verified(&second));
 }
 
@@ -319,7 +379,14 @@ fn a_listing_is_bounded_and_checked() {
     assert_eq!(bucket(&server, true).list("p/", 10), Err(Error::Malformed));
     let server = serve(vec![Reply::answer(200, &[], b"<ListBucketResult>")], None);
     assert_eq!(bucket(&server, true).list("p/", 10), Err(Error::Malformed));
-    let server = serve(vec![Reply::answer(404, &[], b"<Error><Code>NoSuchBucket</Code></Error>")], None);
+    let server = serve(
+        vec![Reply::answer(
+            404,
+            &[],
+            b"<Error><Code>NoSuchBucket</Code></Error>",
+        )],
+        None,
+    );
     assert_eq!(
         bucket(&server, true).list("p/", 10),
         Err(Error::Status(404, "NoSuchBucket".into()))
@@ -396,7 +463,13 @@ fn credentials_that_cannot_be_had_stop_the_call() {
 fn a_store_that_does_not_answer_is_a_transport_error() {
     let server = serve(vec![Reply::Silence(Duration::from_secs(5))], None);
     let (bucket_name, region) = ("my-bucket", "us-east-1");
-    let endpoint = endpoint(Some("http://127.0.0.1:9000"), (bucket_name, region), true, true).unwrap();
+    let endpoint = endpoint(
+        Some("http://127.0.0.1:9000"),
+        (bucket_name, region),
+        true,
+        true,
+    )
+    .unwrap();
     let limits = Limits {
         connect: Duration::from_secs(5),
         total: Duration::from_millis(200),

@@ -13,11 +13,11 @@
 # wordpress_saves nothing until a test loads the install into it, and
 # wordpress_ttd the Theme Test Data fixture when it has been built
 # (reference/theme-test-data/build.sh).
-# A MinIO container (an S3 compatible store with the test keys in
-# MINIO_ACCESS_KEY and MINIO_SECRET_KEY below, and no bucket) listens on a
-# port Docker picks on 127.0.0.1, and its URL is written to
+# HYSCRIBE_MINIO=on also starts a MinIO container (an S3 compatible store
+# with the test keys in MINIO_ACCESS_KEY and MINIO_SECRET_KEY below, and no
+# bucket) on a port Docker picks on 127.0.0.1, and writes its URL to
 # $TMPDIR/hyscribe-db-<port>/minio.endpoint, for the tests of the storage
-# client (ADR 0029). HYSCRIBE_MINIO=off leaves it out.
+# client (ADR 0029). Without it the storage tests that need MinIO skip.
 # Needs docker (or podman with DOCKER=podman).
 set -euo pipefail
 
@@ -116,7 +116,7 @@ case "${1:-}" in
         -e "CREATE DATABASE wordpress_ttd; GRANT ALL ON wordpress_ttd.* TO 'wordpress'@'%'"
       sql "$ttd" | "$DOCKER" exec -i "$NAME" "$CLIENT" -uroot -preference-only wordpress_ttd
     fi
-    if [ "${HYSCRIBE_MINIO:-on}" != off ]; then
+    if [ "${HYSCRIBE_MINIO:-off}" = on ]; then
       "$DOCKER" rm -fv "$NAME-minio" >/dev/null 2>&1 || true
       "$DOCKER" run -d --name "$NAME-minio" --network "$NETWORK" --network-alias minio \
         -p 127.0.0.1::9000 --tmpfs /data:rw,size=1g \

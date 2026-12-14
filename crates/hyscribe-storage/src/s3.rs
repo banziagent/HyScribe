@@ -97,7 +97,9 @@ impl S3 {
     ) -> S3 {
         let clock = Box::new(|| {
             let since = std::time::SystemTime::now().duration_since(UNIX_EPOCH);
-            since.map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or_default())
+            since.map_or(0, |since| {
+                i64::try_from(since.as_secs()).unwrap_or_default()
+            })
         });
         S3 {
             transport,
@@ -246,7 +248,10 @@ impl Objects for S3 {
         let optional = [
             ("cache-control", options.cache_control.as_deref()),
             ("x-amz-acl", options.acl.as_deref()),
-            ("if-none-match", (condition == Condition::Absent).then_some("*")),
+            (
+                "if-none-match",
+                (condition == Condition::Absent).then_some("*"),
+            ),
         ];
         extra.extend(
             optional
@@ -268,7 +273,10 @@ impl Objects for S3 {
         max: usize,
     ) -> Result<Option<Object>, Error> {
         let range = range.map(|(first, last)| format!("bytes={first}-{last}"));
-        let extra: Vec<(&str, &str)> = range.iter().map(|range| ("range", range.as_str())).collect();
+        let extra: Vec<(&str, &str)> = range
+            .iter()
+            .map(|range| ("range", range.as_str()))
+            .collect();
         let response = self.call("GET", (Some(key.as_str()), &[]), &extra, &[], max)?;
         match response.status {
             200 | 206 if response.body.len() > max => {

@@ -32,9 +32,17 @@ fn the_public_url_is_asked_for_the_probe() {
     assert!(report.text().contains("public URL: ok (serves the probe)"));
     let wrong = |_: &str| Ok(b"<html>".to_vec());
     let report = run(&store, &prefix(), 7, Some(&wrong));
-    assert!(report.text().contains("public URL: failed (does not serve the probe)"));
+    assert!(
+        report
+            .text()
+            .contains("public URL: failed (does not serve the probe)")
+    );
     let down = |_: &str| Err(Error::Transport(crate::http::Error::Connect));
-    assert!(run(&store, &prefix(), 7, Some(&down)).text().contains("public URL: failed (could not connect)"));
+    assert!(
+        run(&store, &prefix(), 7, Some(&down))
+            .text()
+            .contains("public URL: failed (could not connect)")
+    );
     assert!(store.objects().is_empty());
 }
 
@@ -72,7 +80,13 @@ fn a_store_that_loses_or_changes_the_probe_is_caught() {
     // A put that stores nothing: the head finds no object.
     struct Forgetful(Memory, u8);
     impl Objects for Forgetful {
-        fn put(&self, key: &Key, bytes: &[u8], options: &PutOptions, condition: Condition) -> Result<Stored, Error> {
+        fn put(
+            &self,
+            key: &Key,
+            bytes: &[u8],
+            options: &PutOptions,
+            condition: Condition,
+        ) -> Result<Stored, Error> {
             match self.1 {
                 0 => Ok(Stored::Done),
                 1 => self.0.put(key, b"short", options, condition),
@@ -80,7 +94,12 @@ fn a_store_that_loses_or_changes_the_probe_is_caught() {
             }
         }
 
-        fn get(&self, key: &Key, range: Option<(u64, u64)>, max: usize) -> Result<Option<crate::Object>, Error> {
+        fn get(
+            &self,
+            key: &Key,
+            range: Option<(u64, u64)>,
+            max: usize,
+        ) -> Result<Option<crate::Object>, Error> {
             match self.1 {
                 1 => self.0.get(key, range, max).map(|found| {
                     found.map(|mut object| {
@@ -121,9 +140,15 @@ fn a_store_that_loses_or_changes_the_probe_is_caught() {
 
 #[test]
 fn failures_are_told_without_secrets() {
-    assert_eq!(why(&Error::Status(403, "AccessDenied".into())), "status 403, AccessDenied");
+    assert_eq!(
+        why(&Error::Status(403, "AccessDenied".into())),
+        "status 403, AccessDenied"
+    );
     assert_eq!(why(&Error::Status(500, String::new())), "status 500");
-    assert_eq!(why(&Error::Malformed), "the answer was not what the API gives");
+    assert_eq!(
+        why(&Error::Malformed),
+        "the answer was not what the API gives"
+    );
     assert_eq!(why(&Error::Credentials), "no credentials");
     assert_eq!(why(&Error::TooMany), "too many objects");
     use crate::http::Error as Http;
