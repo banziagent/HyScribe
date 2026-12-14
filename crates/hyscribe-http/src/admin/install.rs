@@ -83,10 +83,13 @@ pub(super) fn live_search(admin: &Admin, asked: &Asked, (origin, base): (&str, &
     body.map_or_else(not_ported, |body| ajax_text(StatusCode::OK, JSON, body))
 }
 
+/// Names and values as `$_POST` holds them, slashed.
+type Slashed = Vec<(Vec<u8>, Vec<u8>)>;
+
 /// The search of an Ajax request and the arguments its list pages with,
 /// slashed as `$_POST` holds them and in its order; none for a request not
 /// from Add Plugins' search box or with another argument.
-fn live_args(asked: &Asked) -> Option<(Args, Vec<(Vec<u8>, Vec<u8>)>)> {
+fn live_args(asked: &Asked) -> Option<(Args, Slashed)> {
     if !asked.get.is_empty() {
         return None;
     }

@@ -171,7 +171,13 @@ fn the_live_search_answers_as_php() {
     ] {
         let args = Args {
             tab: "search".into(),
-            term: fields.split(' ').next().unwrap()[2..].into(),
+            term: fields
+                .split(' ')
+                .next()
+                .and_then(|s| s.split_once('='))
+                .unwrap()
+                .1
+                .into(),
             by: by.map(Into::into),
             paged: None,
         };

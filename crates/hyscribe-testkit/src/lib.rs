@@ -570,7 +570,9 @@ pub fn plugin_cards_cut(page: &str) -> String {
         rest.split_once("\t\t\t\t\t\t<div class=\"plugin-card-bottom\">")
     {
         out.push_str(before);
-        rest = after.split_once("\n\t\t\t</div>\n").unwrap().1;
+        rest = after
+            .split_once("\n\t\t\t</div>\n")
+            .map_or("", |(_, tail)| tail);
     }
     out + rest
 }
