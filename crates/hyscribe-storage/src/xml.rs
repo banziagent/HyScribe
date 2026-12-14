@@ -253,6 +253,50 @@ pub fn listing(input: &[u8]) -> Result<Listing, Error> {
     Ok(page)
 }
 
+/// The page of blobs in the body of a `List Blobs` answer: `NextMarker` is
+/// where the next page starts, not there on the last.
+pub fn azure_listing(input: &[u8]) -> Result<Listing, Error> {
+    let mut page = Listing::default();
+    let mut path: Vec<String> = Vec::new();
+    let (mut name, mut size) = (None, None);
+    for event in parse(input)? {
+        match event {
+            Event::Start(element) => path.push(element),
+            Event::End(element) => {
+                if element == "Blob" {
+                    let (key, size) = (name.take(), size.take());
+                    page.objects.push(Entry {
+                        key: key.ok_or(Error::Syntax)?,
+                        size: size.ok_or(Error::Syntax)?,
+                    });
+                }
+                path.pop();
+            }
+            Event::Text(text) => {
+                let names: Vec<&str> = path.iter().map(String::as_str).collect();
+                match names.as_slice() {
+                    ["EnumerationResults", "NextMarker"] => {
+                        page.truncated = true;
+                        page.next = Some(text);
+                    }
+                    ["EnumerationResults", "Blobs", "Blob", "Name"] => name = Some(text),
+                    [
+                        "EnumerationResults",
+                        "Blobs",
+                        "Blob",
+                        "Properties",
+                        "Content-Length",
+                    ] => {
+                        size = Some(text.parse().map_err(|_| Error::Syntax)?);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(page)
+}
+
 /// What a store's error body says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Failure {

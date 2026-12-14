@@ -27,3 +27,26 @@ fn dates_are_those_of_the_calendar() {
     assert_eq!(amz_date(-1), "19691231T235959Z");
     assert_eq!(amz_date(-86_400 * 365), "19690101T000000Z");
 }
+
+#[test]
+fn base64_round_trips_and_refuses_what_is_not_base64() {
+    for (plain, coded) in [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+        ("fooba", "Zm9vYmE="),
+        ("foobar", "Zm9vYmFy"),
+    ] {
+        assert_eq!(base64(plain.as_bytes()), coded);
+        assert_eq!(unbase64(coded), Some(plain.as_bytes().to_vec()), "{coded}");
+    }
+    let all: Vec<u8> = (0..=255).collect();
+    assert_eq!(unbase64(&base64(&all)), Some(all));
+    for bad in [
+        "Zg=", "Zg", "Z===", "Zm9v=", "Zm=v", "Zm9!", "Zm9 ", "====", "=Zg=",
+    ] {
+        assert_eq!(unbase64(bad), None, "{bad}");
+    }
+}

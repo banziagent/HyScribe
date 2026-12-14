@@ -180,3 +180,46 @@ fn an_error_body_gives_its_code_and_message() {
         Failure::default()
     );
 }
+
+#[test]
+fn a_blob_listing_gives_names_sizes_and_the_next_marker() {
+    let page = br#"<?xml version="1.0" encoding="utf-8"?>
+<EnumerationResults ServiceEndpoint="http://x/acct/" ContainerName="c">
+  <Prefix>uploads/</Prefix><MaxResults>2</MaxResults>
+  <Blobs>
+    <Blob><Name>uploads/a &amp; b.jpg</Name><Properties><Content-Length>12</Content-Length><Etag>0x1</Etag></Properties></Blob>
+    <Blob><Name>uploads/c.jpg</Name><Properties><Content-Length>0</Content-Length></Properties></Blob>
+  </Blobs>
+  <NextMarker>2!88!MDAwMDI4</NextMarker>
+</EnumerationResults>"#;
+    let listed = azure_listing(page).unwrap();
+    assert_eq!(
+        listed.objects,
+        [
+            Entry {
+                key: "uploads/a & b.jpg".into(),
+                size: 12
+            },
+            Entry {
+                key: "uploads/c.jpg".into(),
+                size: 0
+            },
+        ]
+    );
+    assert_eq!(
+        (listed.truncated, listed.next.as_deref()),
+        (true, Some("2!88!MDAwMDI4"))
+    );
+    // The last page has an empty marker, and an empty listing no blobs.
+    let last =
+        azure_listing(b"<EnumerationResults><Blobs/><NextMarker/></EnumerationResults>").unwrap();
+    assert_eq!(last, Listing::default());
+    for bad in [
+        &b"<EnumerationResults><Blobs><Blob><Properties><Content-Length>1</Content-Length></Properties></Blob></Blobs></EnumerationResults>"[..],
+        b"<EnumerationResults><Blobs><Blob><Name>a</Name></Blob></Blobs></EnumerationResults>",
+        b"<EnumerationResults><Blobs><Blob><Name>a</Name><Properties><Content-Length>x</Content-Length></Properties></Blob></Blobs></EnumerationResults>",
+        b"<EnumerationResults>",
+    ] {
+        assert_eq!(azure_listing(bad), Err(Error::Syntax));
+    }
+}

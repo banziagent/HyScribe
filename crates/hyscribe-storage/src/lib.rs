@@ -6,6 +6,7 @@
 
 #![warn(missing_docs)]
 
+pub mod azure;
 pub mod check;
 pub mod http;
 pub mod key;

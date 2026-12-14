@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Hex, percent encoding and the dates of signatures.
+//! Hex, base64, percent encoding and the dates of signatures.
 
 use std::fmt::Write as _;
 
@@ -10,6 +10,50 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
         let _ = write!(out, "{byte:02x}");
         out
     })
+}
+
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// `bytes` as padded base64 (RFC 4648).
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let at = |index: usize| u32::from(chunk.get(index).copied().unwrap_or(0));
+        let group = (at(0) << 16) | (at(1) << 8) | at(2);
+        for shift in [18, 12, 6, 0] {
+            let sextet = usize::try_from((group >> shift) & 63).unwrap_or(0);
+            out.push(char::from(ALPHABET.get(sextet).copied().unwrap_or(b'=')));
+        }
+        // A chunk of one byte leaves two characters, of two bytes three.
+        for _ in chunk.len()..3 {
+            out.pop();
+            out.push('=');
+        }
+    }
+    out
+}
+
+/// The bytes of padded base64 `text`, `None` for anything else.
+pub(crate) fn unbase64(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 4 != 0 {
+        return None;
+    }
+    let body = text.trim_end_matches('=');
+    if text.len() - body.len() > 2 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(body.len() / 4 * 3 + 2);
+    for group in body.as_bytes().chunks(4) {
+        let mut value = 0u32;
+        for &byte in group {
+            let sextet = ALPHABET.iter().position(|&letter| letter == byte)?;
+            value = (value << 6) | u32::try_from(sextet).ok()?;
+        }
+        let missing = 4 - group.len();
+        let triple = (value << (6 * missing)).to_be_bytes();
+        out.extend_from_slice(triple.get(1..group.len())?);
+    }
+    Some(out)
 }
 
 /// `text` percent encoded as Signature Version 4 asks: every byte but the
