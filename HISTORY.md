@@ -2,6 +2,11 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-12: Folders and lock files stay in place
+
+- Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
+- The object cache's writer lock and the plugin install lock are opened without following links, and are never replaced
+
 ## 2026-12-12: Goldens re-recorded from WordPress 7.2, getID3 1.9.28, random bases
 
 - The classic theme goldens (`classic-head-*`, `theme-tags-*`), the extension content reads over Theme Test Data and the extension REST routes are recorded again from PHP 7.2; the getID3 golden is recorded from the 1.9.28 that 7.2 ships

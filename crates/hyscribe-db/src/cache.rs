@@ -507,6 +507,13 @@ fn stamp_options() -> fs::OpenOptions {
     options
 }
 
+/// `O_NOFOLLOW`: opening a link fails, so a link planted at a lock's path
+/// neither makes a file at its target nor locks one already there.
+#[cfg(unix)]
+fn no_follow() -> i32 {
+    rustix::fs::OFlags::NOFOLLOW.bits().cast_signed()
+}
+
 /// The lock beside the stamp file that writers hold while they check and
 /// replace it; none if it cannot be taken, as on a read only folder. It is
 /// opened as it is, never removed and made new: a process holding the old
@@ -514,7 +521,11 @@ fn stamp_options() -> fs::OpenOptions {
 fn writers_turn(path: &Path) -> Option<fs::File> {
     let dir = stamp_folder(path);
     let lock = path.with_extension("lock");
-    let opened = dir.and_then(|()| stamp_options().truncate(false).open(lock));
+    let mut options = stamp_options();
+    options.truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, no_follow());
+    let opened = dir.and_then(|()| options.open(lock));
     let file = opened.ok()?;
     file.lock().ok().map(|()| file)
 }

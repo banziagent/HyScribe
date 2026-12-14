@@ -847,3 +847,23 @@ fn installs_one_at_a_time() {
     assert!(error.starts_with("cannot install into"), "{error}");
     assert!(!plugins.join("other").exists());
 }
+
+/// A link planted at the lock's path is not followed: no file is made at its
+/// target, and a file already there is not locked.
+#[cfg(unix)]
+#[test]
+fn the_install_lock_does_not_follow_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (plugins, packages) = folders(dir.path());
+    fs::create_dir_all(&plugins).unwrap();
+    let target = dir.path().join("target");
+    std::os::unix::fs::symlink(&target, plugins.join(LOCK)).unwrap();
+    let port = package(MANIFEST);
+    let error = install((&plugins, &packages), &port, Vouch::Unsigned).unwrap_err();
+    assert!(error.starts_with("cannot install into"), "{error}");
+    assert!(!target.exists());
+    fs::write(&target, "kept").unwrap();
+    assert!(install((&plugins, &packages), &port, Vouch::Unsigned).is_err());
+    assert_eq!(fs::read(&target).unwrap(), b"kept");
+    assert_eq!(entries(&plugins), [LOCK]);
+}

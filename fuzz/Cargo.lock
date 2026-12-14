@@ -1070,6 +1070,7 @@ dependencies = [
  "hyscribe-config",
  "hyscribe-model",
  "hyscribe-sqlcheck",
+ "rustix",
  "sha1",
  "sha2 0.11.1",
  "sqlx",
@@ -1170,6 +1171,7 @@ dependencies = [
  "hyscribe-service",
  "hyscribe-write",
  "miniz_oxide 0.8.9",
+ "rustix",
  "sha2 0.11.1",
  "tokio",
 ]
