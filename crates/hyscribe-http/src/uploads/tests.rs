@@ -719,7 +719,9 @@ fn bucket_config(public: Option<&str>) -> hyscribe_config::storage::Bucket {
     }
     match hyscribe_config::storage::storage(&values).unwrap() {
         hyscribe_config::storage::Storage::S3(bucket) => bucket,
-        hyscribe_config::storage::Storage::Local => unreachable!(),
+        hyscribe_config::storage::Storage::Local | hyscribe_config::storage::Storage::Azure(_) => {
+            unreachable!()
+        }
     }
 }
 

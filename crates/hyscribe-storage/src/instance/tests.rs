@@ -226,7 +226,7 @@ fn a_poisoned_cache_is_still_read() {
     let held = Arc::clone(&cache);
     let broken = std::thread::spawn(move || {
         let _guard = held.held.lock().unwrap();
-        None::<u8>.unwrap();
+        std::hint::black_box(None::<u8>).unwrap();
     });
     assert!(broken.join().is_err());
     assert_eq!(cache.get(0, || Ok((7, 1_000))), Ok(7));

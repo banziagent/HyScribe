@@ -34,7 +34,7 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
 
 /// The bytes of padded base64 `text`, `None` for anything else.
 pub(crate) fn unbase64(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 4 != 0 {
+    if !text.len().is_multiple_of(4) {
         return None;
     }
     let body = text.trim_end_matches('=');

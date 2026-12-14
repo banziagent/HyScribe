@@ -115,8 +115,11 @@ pub(crate) fn azure_client(bucket: &Bucket) -> Result<Azure, String> {
     ))
 }
 
+/// The objects of a bucket and the bucket's configuration.
+type Kept<'a> = (Arc<dyn Objects>, &'a Bucket);
+
 /// The objects of the bucket of `storage`, `None` for the uploads folder.
-pub(crate) fn objects(storage: &Storage) -> Result<Option<(Arc<dyn Objects>, &Bucket)>, String> {
+pub(crate) fn objects(storage: &Storage) -> Result<Option<Kept<'_>>, String> {
     Ok(match storage {
         Storage::Local => None,
         Storage::S3(bucket) => Some((Arc::new(client(bucket)?) as Arc<dyn Objects>, bucket)),
@@ -184,8 +187,7 @@ pub(crate) fn check(config: &Config, stamp: u64) -> Result<Reply, String> {
         let base = bucket.public_url.as_deref().unwrap_or_default();
         public::fetch(base, path, given, bucket.allow_private_endpoint)
     };
-    let fetch: Option<&dyn Fn(&str) -> Result<Vec<u8>, hyscribe_storage::Error>> =
-        bucket.public_url.as_ref().map(|_| &asked as _);
+    let fetch: Option<&check::Fetch<'_>> = bucket.public_url.as_ref().map(|_| &asked as _);
     let report = check::run(&*store, &bucket.prefix, stamp, fetch);
     let place = match &config.storage {
         Storage::Azure(_) => format!("azure: container {}", bucket.name),

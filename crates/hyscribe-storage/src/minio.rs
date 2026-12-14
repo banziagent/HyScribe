@@ -34,10 +34,7 @@ pub fn endpoint_url() -> String {
 /// `db.sh up` left MinIO out.
 pub fn with_minio(body: impl FnOnce()) {
     let up = std::path::Path::new(&endpoint_file()).exists();
-    Some(body)
-        .filter(|_| up)
-        .into_iter()
-        .for_each(|body| body());
+    up.then_some(body).into_iter().for_each(|body| body());
 }
 
 /// A client of the bucket `name` in the container, the bucket made if it is
@@ -76,10 +73,7 @@ pub const AZURE_KEY: &str =
 /// Runs `body` when Azurite is up, and skips it when `db.sh up` left it out.
 pub fn with_azurite(body: impl FnOnce()) {
     let up = std::path::Path::new(&endpoint_named("azurite")).exists();
-    Some(body)
-        .filter(|_| up)
-        .into_iter()
-        .for_each(|body| body());
+    up.then_some(body).into_iter().for_each(|body| body());
 }
 
 /// A client of the container `name` in Azurite, the container made if it is

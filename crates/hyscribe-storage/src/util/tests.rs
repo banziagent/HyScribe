@@ -79,14 +79,15 @@ fn credential_dates_are_read_as_the_calendar_gives_them() {
     }
     for unix in [0, 951_782_400, 1_797_233_400, 4_102_444_799] {
         let date = amz_date(unix);
+        let part = |from: usize, to: usize| date.get(from..to).unwrap();
         let iso = format!(
             "{}-{}-{}T{}:{}:{}Z",
-            &date[..4],
-            &date[4..6],
-            &date[6..8],
-            &date[9..11],
-            &date[11..13],
-            &date[13..15]
+            part(0, 4),
+            part(4, 6),
+            part(6, 8),
+            part(9, 11),
+            part(11, 13),
+            part(13, 15)
         );
         assert_eq!(iso_unix(&iso), Some(unix));
     }

@@ -66,6 +66,9 @@ fn step<T>(
     (name, outcome.map_err(|error| why(&error)).and_then(found))
 }
 
+/// How the public URL is asked: the path below it, the bytes served.
+pub type Fetch<'a> = dyn Fn(&str) -> Result<Vec<u8>, Error> + 'a;
+
 /// The check of `objects` under `prefix`, the probe named after `stamp`.
 /// `public` fetches the probe's path below the public URL, when there is
 /// one, and gives the bytes served.
@@ -73,7 +76,7 @@ pub fn run(
     objects: &dyn Objects,
     prefix: &Prefix,
     stamp: u64,
-    public: Option<&dyn Fn(&str) -> Result<Vec<u8>, Error>>,
+    public: Option<&Fetch<'_>>,
 ) -> Report {
     let name = probe_name(stamp);
     let key = Key::probe(prefix, stamp);
