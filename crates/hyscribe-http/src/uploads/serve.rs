@@ -9,8 +9,6 @@
 //! SVG among them, is sent as a download, so nothing uploaded runs as the
 //! site's own page.
 
-use std::time::UNIX_EPOCH;
-
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::Response;
 use hyscribe_image::upload::wp_check_filetype;
@@ -42,21 +40,12 @@ pub(crate) fn serve(site: &Site, path: &str, headers: &HeaderMap, now: u64) -> O
     if !decoded.split('/').all(super::stays) {
         return None;
     }
-    let dir = uploads.dir.canonicalize().ok()?;
-    let file = dir.join(&decoded).canonicalize().ok()?;
-    let meta = std::fs::metadata(&file)
-        .ok()
-        .filter(|_| file.starts_with(&dir))?;
-    let bytes = std::fs::read(&file).ok().filter(|_| meta.is_file())?;
-    let since = meta
-        .modified()
-        .ok()
-        .and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-    let modified = since.unwrap_or_default().as_secs();
-    let etag = format!("\"{:x}-{:x}\"", meta.len(), modified);
+    let object = uploads.object(&decoded)?;
+    let modified = object.modified;
+    let etag = format!("\"{:x}-{:x}\"", object.bytes.len(), modified);
     let name = decoded.rsplit('/').next().unwrap_or_default();
     let kind = shown(name);
-    let response = (kind.unwrap_or("application/octet-stream"), bytes);
+    let response = (kind.unwrap_or("application/octet-stream"), object.bytes);
     let mut response = crate::files::conditional(headers, response, (Some(modified), etag), now);
     if kind.is_none() {
         let download = HeaderValue::from_static("attachment");

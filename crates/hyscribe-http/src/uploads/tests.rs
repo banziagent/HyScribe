@@ -663,7 +663,7 @@ fn every_name_windows_would_misread_is_a_file_on_unix() {
     for name in ["CON", "nul.jpg", "COM1.png", "a:b.jpg", "a.jpg.", "a.jpg "] {
         assert!(stays(name), "{name:?}");
     }
-    let uploads = uploads(Path::new("u"));
+    let uploads = Local::new(PathBuf::from("u"));
     assert_eq!(
         uploads.path(b"2026/11/CON.jpg"),
         Some(Path::new("u/2026/11/CON.jpg").to_path_buf())
@@ -689,7 +689,7 @@ fn windows_names_stay_files() {
     ] {
         assert!(stays(name), "{name:?}");
     }
-    let uploads = uploads(Path::new("u"));
+    let uploads = Local::new(PathBuf::from("u"));
     assert_eq!(uploads.path(b"2026/11/CON.jpg"), None);
     assert_eq!(uploads.path(b"2026/11/a:b.jpg"), None);
     assert_eq!(uploads.path(b"2026/11/\xff.jpg"), None);

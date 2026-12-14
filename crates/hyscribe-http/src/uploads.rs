@@ -27,6 +27,9 @@ use crate::Site;
 
 pub(crate) mod attach;
 pub(crate) mod serve;
+mod store;
+
+use store::{Local, Object, Store};
 
 /// `UPLOAD_ERR_INI_SIZE`'s message: the file is over `UPLOAD_MAX_SIZE`.
 const TOO_LARGE: &str = "The uploaded file exceeds the upload_max_filesize directive in php.ini.";
@@ -97,7 +100,7 @@ impl UploadHooks for NoHooks {}
 
 /// The uploads folder and what uploads are held to.
 pub struct Uploads {
-    dir: PathBuf,
+    store: Arc<dyn Store>,
     max_size: u64,
     limits: Limits,
     pool: Pool,
@@ -106,7 +109,7 @@ pub struct Uploads {
 
 impl std::fmt::Debug for Uploads {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Uploads").field("dir", &self.dir).finish()
+        f.debug_struct("Uploads").field("dir", &String::from_utf8_lossy(&self.basedir())).finish()
     }
 }
 
@@ -116,7 +119,7 @@ impl Uploads {
     pub fn new(dir: PathBuf, max_size: u64, limits: hyscribe_config::ImageLimits) -> Uploads {
         let workers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         Uploads {
-            dir,
+            store: Arc::new(Local::new(dir)),
             max_size,
             limits: Limits {
                 bytes: limits.bytes,
@@ -130,9 +133,9 @@ impl Uploads {
         }
     }
 
-    /// The uploads folder.
-    pub(crate) fn dir(&self) -> &Path {
-        &self.dir
+    /// `wp_upload_dir()`'s `basedir`.
+    pub(crate) fn basedir(&self) -> Vec<u8> {
+        self.store.basedir()
     }
 
     /// `UPLOAD_MAX_SIZE`.
@@ -140,42 +143,22 @@ impl Uploads {
         self.max_size
     }
 
-    /// The uploads folder's path of `file`, an attachment's
-    /// `_wp_attached_file`: `None` for one that leaves the folder, as an
-    /// absolute path or `..` would.
-    pub(crate) fn path(&self, file: &[u8]) -> Option<PathBuf> {
-        let inside = |relative: &&Path| {
-            let mut parts = relative.components();
-            parts.all(|part| matches!(part, std::path::Component::Normal(_)))
-        };
-        relative(file)
-            .filter(inside)
-            .map(|relative| self.dir.join(relative))
-    }
-
     /// `wp_filesize()` of `file` when `is_readable()`, else none; `None`
     /// for a file outside the folder.
     pub(crate) fn file_size(&self, file: &[u8]) -> Option<Option<u64>> {
-        let path = self.path(file)?;
-        Some(std::fs::metadata(path).ok().map(|meta| meta.len()))
+        self.store.size(file)
     }
 
     /// `wp_delete_file_from_directory()` of each file within its folder:
     /// deleted when both resolve inside the uploads folder, the file
     /// below the folder.
     pub(crate) fn delete(&self, files: &[(Vec<u8>, Vec<u8>)]) {
-        for (file, folder) in files {
-            let (Some(path), Some(folder)) = (self.path(file), self.path(folder)) else {
-                continue;
-            };
-            let real = |path: &Path| std::fs::canonicalize(path).ok();
-            let (Some(real_file), Some(real_folder)) = (real(&path), real(&folder)) else {
-                continue;
-            };
-            if real_file != real_folder && real_file.starts_with(&real_folder) {
-                let _ = std::fs::remove_file(path);
-            }
-        }
+        self.store.delete(files);
+    }
+
+    /// The file at the checked path `file` within the uploads, to serve.
+    pub(crate) fn object(&self, file: &str) -> Option<Object> {
+        self.store.object(file)
     }
 
     /// The uploads with `hooks` attached, as a test attaches them until
@@ -577,13 +560,14 @@ impl Uploads {
             }
         };
         let shown = format!("wp-content/uploads{subdir}");
-        let folder = folder(&self.dir, &subdir).ok_or_else(|| Unwritten::Folder(shown.clone()))?;
-        let unique = names(&folder)
-            .and_then(|files| {
-                let unique = wp_unique_filename(name, &files, who.unfiltered_html);
-                place(&folder, &unique, bytes, false).map(|()| unique)
-            })
-            .map_err(|_| Unwritten::File(shown))?;
+        let files = self
+            .store
+            .names(&subdir)
+            .map_err(|fault| fault.at(shown.clone()))?;
+        let unique = wp_unique_filename(name, &files, who.unfiltered_html);
+        self.store
+            .put(&subdir, &unique, bytes, false)
+            .map_err(|fault| fault.at(shown))?;
         let base =
             hyscribe_render::attachment::upload_baseurl(&|name| site.raw_option(name).to_vec());
         let file = format!("{}/{unique}", subdir.trim_start_matches('/'));
@@ -621,7 +605,7 @@ impl Uploads {
 
     /// Deletes an upload `handle()` wrote, when what follows stops it.
     pub(crate) fn discard(&self, handled: &Handled) {
-        let _ = std::fs::remove_file(self.dir.join(&handled.file));
+        self.store.remove(&handled.file);
     }
 
     /// `wp_generate_attachment_metadata( $id, $file )` of the attachment
@@ -656,11 +640,11 @@ impl Uploads {
         let Some(Ok(generated)) = generated else {
             return Err(std::io::Error::other("no metadata was made"));
         };
-        let folder = self.dir.join(&handled.file);
-        let folder = folder.parent().unwrap_or(&self.dir);
+        let subdir = handled.file.rsplit_once('/').map_or("", |(subdir, _)| subdir);
         for saved in &generated.files {
             let name = saved.path.rsplit('/').next().unwrap_or_default();
-            place(folder, name, &saved.bytes, true)?;
+            let put = self.store.put(subdir, name, &saved.bytes, true);
+            put.map_err(|_| std::io::Error::other("a size was not written"))?;
         }
         Ok(generated)
     }
@@ -669,13 +653,7 @@ impl Uploads {
     /// read up to the image byte limit: `None` for a file that is missing,
     /// unreadable or not an image.
     pub(crate) fn image_size(&self, file: &str) -> Option<(u32, u32)> {
-        use std::io::Read as _;
-        let mut bytes = Vec::new();
-        let opened = std::fs::File::open(self.dir.join(file)).ok()?;
-        opened
-            .take(self.limits.bytes)
-            .read_to_end(&mut bytes)
-            .ok()?;
+        let bytes = self.store.read(file, self.limits.bytes)?;
         let size = hyscribe_image::header::getimagesize(&bytes)?;
         Some((size.width, size.height))
     }
