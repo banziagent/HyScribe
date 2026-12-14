@@ -1131,6 +1131,7 @@ dependencies = [
  "hyscribe-rest",
  "hyscribe-sdk",
  "hyscribe-sqlcheck",
+ "hyscribe-storage",
  "hyscribe-theme-json",
  "hyscribe-write",
  "libfuzzer-sys",
@@ -1281,6 +1282,21 @@ version = "0.2.5"
 dependencies = [
  "hyscribe-phpser",
  "sqlparser",
+]
+
+[[package]]
+name = "hyscribe-storage"
+version = "0.2.5"
+dependencies = [
+ "http-body-util",
+ "httpdate",
+ "hyper",
+ "hyper-util",
+ "hyscribe-fetch",
+ "ring",
+ "rustls",
+ "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

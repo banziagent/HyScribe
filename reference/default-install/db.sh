@@ -13,6 +13,11 @@
 # wordpress_saves nothing until a test loads the install into it, and
 # wordpress_ttd the Theme Test Data fixture when it has been built
 # (reference/theme-test-data/build.sh).
+# A MinIO container (an S3 compatible store with the test keys in
+# MINIO_ACCESS_KEY and MINIO_SECRET_KEY below, and no bucket) listens on a
+# port Docker picks on 127.0.0.1, and its URL is written to
+# $TMPDIR/hyscribe-db-<port>/minio.endpoint, for the tests of the storage
+# client (ADR 0029). HYSCRIBE_MINIO=off leaves it out.
 # Needs docker (or podman with DOCKER=podman).
 set -euo pipefail
 
@@ -29,6 +34,10 @@ case "${HYSCRIBE_DB_ENGINE:-mariadb}" in
     ;;
   *) echo "HYSCRIBE_DB_ENGINE is mariadb or mysql" >&2; exit 2 ;;
 esac
+# Chainguard's build of MinIO's source, the maker's own images being gone.
+MINIO_IMAGE="${MINIO_IMAGE:-cgr.dev/chainguard/minio@sha256:a5d54a78afeaed84a5e8b58e68bb19257945156cecf1ed3bf463e9301a514ac4}"
+MINIO_ACCESS_KEY=hyscribe-test
+MINIO_SECRET_KEY=reference-only-secret
 NAME="${HYSCRIBE_DB_CONTAINER:-hyscribe-default-install-db}"
 PORT="${HYSCRIBE_DB_PORT:-33061}"
 # php.sh joins this network to reach the database as "db".
@@ -49,7 +58,8 @@ case "${1:-}" in
     # user owns them, so the image removes them.
     if [ -n "$(ls -A "$SOCKETS")" ]; then
       "$DOCKER" run --rm -v "$SOCKETS:/run/mysqld" --entrypoint rm "$IMAGE" -f \
-        /run/mysqld/mysqld.sock /run/mysqld/mysqld.sock.lock /run/mysqld/mysqld.pid
+        /run/mysqld/mysqld.sock /run/mysqld/mysqld.sock.lock /run/mysqld/mysqld.pid \
+        /run/mysqld/minio.endpoint
     fi
     # A certificate authority and the server's certificate, made afresh for
     # each server and never kept: the tests of DB_SSL_MODE read ca.pem here.
@@ -106,14 +116,37 @@ case "${1:-}" in
         -e "CREATE DATABASE wordpress_ttd; GRANT ALL ON wordpress_ttd.* TO 'wordpress'@'%'"
       sql "$ttd" | "$DOCKER" exec -i "$NAME" "$CLIENT" -uroot -preference-only wordpress_ttd
     fi
+    if [ "${HYSCRIBE_MINIO:-on}" != off ]; then
+      "$DOCKER" rm -fv "$NAME-minio" >/dev/null 2>&1 || true
+      "$DOCKER" run -d --name "$NAME-minio" --network "$NETWORK" --network-alias minio \
+        -p 127.0.0.1::9000 --tmpfs /data:rw,size=1g \
+        -e "MINIO_ROOT_USER=$MINIO_ACCESS_KEY" -e "MINIO_ROOT_PASSWORD=$MINIO_SECRET_KEY" \
+        "$MINIO_IMAGE" server /data --address :9000 --console-address :9001 >/dev/null
+      minio_port="$("$DOCKER" port "$NAME-minio" 9000/tcp | head -n 1 | sed 's/.*://')"
+      tries=0
+      until curl -fsS "http://127.0.0.1:$minio_port/minio/health/ready" >/dev/null 2>&1; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 60 ]; then
+          "$DOCKER" logs --tail 20 "$NAME-minio" >&2 || true
+          echo "$NAME-minio did not start within 60 seconds" >&2
+          exit 1
+        fi
+        sleep 1
+      done
+      # The folder belongs to the database image's user by now.
+      "$DOCKER" run --rm -v "$SOCKETS:/run/mysqld" --entrypoint sh "$IMAGE" -c \
+        "echo http://127.0.0.1:$minio_port > /run/mysqld/minio.endpoint"
+    fi
     echo "default install $version on 127.0.0.1:$PORT (databases wordpress and wordpress_terms$([ -f "$ttd" ] && echo ' and wordpress_ttd'), user wordpress)"
     ;;
   down)
     "$DOCKER" rm -fv "$NAME" >/dev/null
+    "$DOCKER" rm -fv "$NAME-minio" >/dev/null 2>&1 || true
     # The image's user owns the certificate files once the server ran.
     if [ -e "$SOCKETS/ca.pem" ]; then
       "$DOCKER" run --rm -v "$SOCKETS:/run/mysqld" --entrypoint rm "$IMAGE" -f \
-        /run/mysqld/ca.pem /run/mysqld/server-cert.pem /run/mysqld/server-key.pem
+        /run/mysqld/ca.pem /run/mysqld/server-cert.pem /run/mysqld/server-key.pem \
+        /run/mysqld/minio.endpoint
     fi
     "$DOCKER" network rm "$NETWORK" >/dev/null 2>&1 || true
     ;;

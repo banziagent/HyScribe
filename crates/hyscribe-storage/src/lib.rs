@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Object storage for uploads (ADR 0029): Signature Version 4 signing, the
+//! S3 API's requests and the XML of its answers, over a small HTTP client
+//! that talks to one configured endpoint and nothing else. No cloud SDK.
+
+#![warn(missing_docs)]
+
+pub mod http;
+pub mod key;
+#[cfg(any(test, feature = "memory"))]
+pub mod memory;
+pub mod s3;
+pub mod sigv4;
+pub mod xml;
+
+mod util;
+
+#[cfg(test)]
+mod testing;
+
+#[cfg(test)]
+mod tests;
+
+pub use key::{Key, Prefix};
+pub use sigv4::{Credentials, Secret};
+
+/// An object's description.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Meta {
+    /// Its size in bytes.
+    pub size: u64,
+    /// Its `ETag`, quotes included.
+    pub etag: Option<String>,
+    /// Its last change, in seconds since the epoch.
+    pub modified: Option<u64>,
+}
+
+/// An object, or a range of one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Object {
+    /// The object's description, its whole size included.
+    pub meta: Meta,
+    /// The bytes read.
+    pub bytes: Vec<u8>,
+}
+
+/// What a put may do when the key is taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Condition {
+    /// Replace the object.
+    Replace,
+    /// Store only if there is no object, as `If-None-Match: *` asks.
+    Absent,
+}
+
+/// What a put did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stored {
+    /// The object is stored.
+    Done,
+    /// The key was taken, and the object is as it was.
+    Taken,
+}
+
+/// How an object is stored.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PutOptions {
+    /// `Content-Type`.
+    pub content_type: String,
+    /// `Cache-Control`, none to leave it out.
+    pub cache_control: Option<String>,
+    /// A canned ACL such as `public-read`, none for the bucket's default.
+    pub acl: Option<String>,
+}
+
+/// Why a store call failed. Nothing here holds a secret or a header.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// The exchange failed.
+    Transport(http::Error),
+    /// The store answered with a status it gives for a failure, and its
+    /// machine readable code (`AccessDenied`, empty for none).
+    Status(u16, String),
+    /// The answer was not what the API gives.
+    Malformed,
+    /// There are no credentials to sign with.
+    Credentials,
+    /// A listing has more objects than it is read for.
+    TooMany,
+}
+
+/// The calls the uploads make of an object store, the same for each backend.
+pub trait Objects: Send + Sync {
+    /// Stores `bytes` at `key`.
+    fn put(
+        &self,
+        key: &Key,
+        bytes: &[u8],
+        options: &PutOptions,
+        condition: Condition,
+    ) -> Result<Stored, Error>;
+
+    /// The object at `key`, or its bytes from `range.0` to `range.1` both
+    /// included; `None` when there is none; at most `max` bytes.
+    fn get(
+        &self,
+        key: &Key,
+        range: Option<(u64, u64)>,
+        max: usize,
+    ) -> Result<Option<Object>, Error>;
+
+    /// The description of the object at `key`, `None` when there is none.
+    fn head(&self, key: &Key) -> Result<Option<Meta>, Error>;
+
+    /// The objects whose keys start with `prefix`, at most `max` of them.
+    fn list(&self, prefix: &str, max: usize) -> Result<Vec<xml::Entry>, Error>;
+
+    /// Deletes the object at `key`; none there is no failure.
+    fn delete(&self, key: &Key) -> Result<(), Error>;
+}
+
+/// Entry points for the fuzz targets.
+pub mod fuzzing {
+    /// Reads `data` as every shape the client reads: events, a listing and
+    /// an error body. The events of a document that is read are balanced.
+    pub fn xml(data: &[u8]) {
+        if let Ok(events) = crate::xml::parse(data) {
+            let mut open = 0_i64;
+            for event in &events {
+                match event {
+                    crate::xml::Event::Start(_) => open += 1,
+                    crate::xml::Event::End(_) => open -= 1,
+                    crate::xml::Event::Text(_) => {}
+                }
+                assert!(open >= 0);
+            }
+            assert_eq!(open, 0);
+        }
+        let _ = crate::xml::listing(data);
+        let _ = crate::xml::failure(data);
+        let _ = crate::xml::percent_decode(&String::from_utf8_lossy(data));
+    }
+}
