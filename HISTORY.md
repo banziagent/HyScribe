@@ -2,6 +2,13 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-15: The About, Connectors and Fonts screens stop wearing WordPress's copy as HyScribe's
+
+- The About screen and its tabs keep WordPress's name for WordPress's own copy, and a line under the tabs says HyScribe serves WordPress 7.2 and that the release notes are WordPress's; the release badge and the sentence that the admin feels faster are gone
+- The Connectors screen names its providers in plain text: a style rule hides the logos the bundle draws, and WordPress's logo behind the AI plugin callout
+- The Fonts and Connectors screens' browser titles end in HyScribe, through the wording the boot module gets before it starts
+- The tests state each difference from PHP's page against the golden
+
 ## 2026-12-15: Extension database accounts are an opt-in
 
 - `DB_EXTENSION_USERS` defaults to `off` (ADR 0025 amendment): per-extension database accounts stay available with `auto` or `on`, and the SQL checker with the manifest's grants is the limit of an extension's statements without them

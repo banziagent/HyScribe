@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use hyscribe_testkit::{hs_admin_page, unhex};
+use hyscribe_testkit::{about_copy, hs_admin_page, unhex};
 
 use super::*;
 use crate::tests::{BROWSER, Role, SITE, first_difference, request};
@@ -46,11 +46,41 @@ fn the_about_screens_are_php_s() {
         let path = format!("/hs-admin/{screen}");
         let canonical = format!("{SITE}{path}");
         let ours = about(&Role(role), tab, &request(&canonical, &path, &BROWSER)).unwrap();
-        let php = hs_admin_page(&php);
+        let php = about_copy(&hs_admin_page(&php), tab == Tab::About);
         if ours != php {
             failures.push(format!("{role} {file}{}", first_difference(&php, &ours)));
         }
     }
     assert_eq!(seen, 13);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// What the tabs no longer say: no release badge, no speed claim, and
+/// WordPress's release copy under WordPress's name.
+#[test]
+fn the_about_screens_keep_wordpress_s_copy_as_its_own() {
+    let path = "/hs-admin/about";
+    let canonical = format!("{SITE}{path}");
+    let page = |tab| {
+        about(
+            &Role("administrator"),
+            tab,
+            &request(&canonical, path, &BROWSER),
+        )
+        .unwrap()
+    };
+    let main = page(Tab::About);
+    assert!(main.contains("<h1>WordPress 7.2</h1>"));
+    assert!(main.contains("HyScribe serves WordPress 7.2."));
+    assert!(!main.contains("about-release-badge"));
+    assert!(!main.contains("faster"));
+    for tab in [Tab::Credits, Tab::Freedoms, Tab::Privacy, Tab::Contribute] {
+        let page = page(tab);
+        let (_, content) = page
+            .split_once("<div class=\"wrap about__container\">")
+            .unwrap();
+        let (content, _) = content.split_once("<!-- wpbody-content -->").unwrap();
+        assert!(content.contains("WordPress"), "{tab:?}");
+        assert!(!content.contains("HyScribe"), "{tab:?}");
+    }
 }
