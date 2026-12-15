@@ -676,6 +676,32 @@ pub const NO_FIXTURE_DATABASE: &str = "no fixture database: run reference/defaul
 mod tests {
     use super::*;
 
+    /// The About tab as the oracle's look prints it, in the markup that
+    /// matters, and how the tabs show it.
+    #[test]
+    fn about_pages_keep_wordpress_s_copy() {
+        let section = "\t\t<div class=\"about__section\">\n\t\t\t<div class=\"column is-left-padding-zero is-right-padding-zero\">\n\t\t\t\t";
+        let page = format!(
+            "<title>About \u{2014} HyScribe</title><div class=\"wrap about__container\">\n{section}<h2>Welcome to HyScribe 7.2</h2>\n\t\t\t<div class=\"column about__image is-vertically-aligned-top is-left-padding-zero\">\n<img />\n\t\t\t</div>\n<p>The admin feels faster in HyScribe 7.2. Scripts</p><div class=\"clear\"></div></div><!-- wpbody-content --><p>HyScribe</p>"
+        );
+        let tab = about_copy(&page, false);
+        assert_eq!(
+            tab,
+            page.replace("Welcome to HyScribe", "Welcome to WordPress")
+                .replace("in HyScribe 7.2", "in WordPress 7.2")
+        );
+        let main = about_copy(&page, true);
+        let note = format!(
+            "{section}<p class=\"is-subheading\">HyScribe serves WordPress 7.2. The release notes below are WordPress&#8217;s own.</p>\n\t\t\t</div>\n\t\t</div>\n\n"
+        );
+        assert_eq!(
+            main,
+            format!(
+                "<title>About \u{2014} HyScribe</title><div class=\"wrap about__container\">\n{note}{section}<h2>Welcome to WordPress 7.2</h2>\n<p>Scripts</p><div class=\"clear\"></div></div><!-- wpbody-content --><p>HyScribe</p>"
+            )
+        );
+    }
+
     #[test]
     fn php_pages_under_hs_admin_urls() {
         assert_eq!(
