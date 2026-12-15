@@ -144,7 +144,7 @@ impl Store for Remote {
             };
             let below = file
                 .strip_prefix(folder.trim_end_matches('/'))
-                .is_some_and(|rest| rest.starts_with('/') && rest.len() > 1);
+                .is_some_and(|rest| rest.starts_with('/') && rest != "/");
             let Some(key) = self.key(file).filter(|_| below) else {
                 continue;
             };
