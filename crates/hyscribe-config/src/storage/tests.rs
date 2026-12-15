@@ -496,7 +496,10 @@ fn a_bucket_is_told_of_for_s3_and_azure() {
         ("STORAGE_SECRET_ACCESS_KEY", "s3cr3t"),
     ])
     .unwrap();
-    assert_eq!(s3.bucket().map(|bucket| bucket.name.as_str()), Some("my-bucket"));
+    assert_eq!(
+        s3.bucket().map(|bucket| bucket.name.as_str()),
+        Some("my-bucket")
+    );
     let azure = read(&[
         ("STORAGE", "azure"),
         ("STORAGE_BUCKET", "uploads-container"),
