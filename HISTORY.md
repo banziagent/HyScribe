@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-15: Extension database accounts are an opt-in
+
+- `DB_EXTENSION_USERS` defaults to `off` (ADR 0025 amendment): per-extension database accounts stay available with `auto` or `on`, and the SQL checker with the manifest's grants is the limit of an extension's statements without them
+- Accounts an earlier `auto` made are not dropped at start; the start log says how many remain and how to drop them, and `hyscribe plugin delete` still drops its extension's account
+- README, the roadmap and the deployment notes no longer present the accounts as a feature of the extension runtime
+
 ## 2026-12-14: A CDN in front, replicas, cron from a scheduler
 
 - `CDN_CACHE_TTL` (unset by default) adds `Cache-Control: public, max-age=0, s-maxage=N` and `CDN-Cache-Control: max-age=N` to exactly the answers the page cache keeps, with the cache on or off: one decision of the request and of the answer, shared with the cache, never a request with a login, post password, settings or commenter cookie, an answer that sets a cookie, a status other than 200 or anything but a visitor's page, posts feed or sitemap ([ADR 0027](docs/adr/0027-page-cache-on-disk.md) amendment). HyScribe purges no CDN

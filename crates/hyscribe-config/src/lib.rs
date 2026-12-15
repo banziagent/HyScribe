@@ -103,7 +103,7 @@ pub enum ExtensionUsers {
     Auto,
     /// Always: the service does not start where the main account may not.
     On,
-    /// Never.
+    /// Never; the default.
     Off,
 }
 
@@ -334,7 +334,7 @@ pub struct Config {
     /// key list and index every 12 hours, with `HTTP_OUTBOUND=on` and
     /// a registry (ADR 0024). Default off.
     pub extension_update_check: bool,
-    /// `DB_EXTENSION_USERS`: `auto` (default), `on` or `off`.
+    /// `DB_EXTENSION_USERS`: `off` (default), `auto` or `on`.
     pub extension_users: ExtensionUsers,
     /// The capability constants.
     pub constants: Constants,
@@ -595,9 +595,9 @@ pub fn from_map(values: &HashMap<String, String>) -> Result<Config, ConfigError>
     )?;
 
     let extension_users = match get("DB_EXTENSION_USERS") {
-        None | Some("auto") => ExtensionUsers::Auto,
+        Some("auto") => ExtensionUsers::Auto,
         Some("on") => ExtensionUsers::On,
-        Some("off") => ExtensionUsers::Off,
+        None | Some("off") => ExtensionUsers::Off,
         Some(_) => return Err(invalid("DB_EXTENSION_USERS", "must be auto, on or off")),
     };
 
