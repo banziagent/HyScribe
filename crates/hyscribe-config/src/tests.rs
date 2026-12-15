@@ -960,3 +960,12 @@ fn the_registry_defaults_to_the_projects_and_can_be_turned_off() {
     let kept = registry(&[("EXTENSION_REGISTRY", "https://a.test/v10/")]);
     assert_eq!(kept.as_deref(), Some("https://a.test/v10/"));
 }
+
+#[test]
+fn a_storage_key_that_is_refused_stops_the_whole_configuration() {
+    assert_eq!(
+        from_map(&with(&[("STORAGE", "ftp")])).err().unwrap().to_string(),
+        "STORAGE is invalid: must be local, s3 or azure"
+    );
+    assert!(from_map(&with(&[])).unwrap().storage.bucket().is_none());
+}

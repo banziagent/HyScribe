@@ -715,3 +715,10 @@ fn a_folder_that_cannot_be_read_is_no_verify() {
     let gone = std::path::PathBuf::from("/nonexistent-hyscribe-uploads");
     assert!(verify(&job(&store, &prefix, &gone)).is_err());
 }
+
+#[test]
+fn a_bucket_that_cannot_be_listed_is_no_verify() {
+    let (dir, store, prefix) = (site(), Memory::new(), prefix());
+    store.fail_when(|call, _| call == Call::List);
+    assert!(verify(&job(&store, &prefix, dir.path())).is_err());
+}

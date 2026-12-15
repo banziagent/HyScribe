@@ -140,3 +140,14 @@ fn what_fits_the_limits_exactly_is_read() {
     assert!(store.get(&key("a.txt"), None, 10).unwrap().is_some());
     assert_eq!(store.list("uploads/", 2).unwrap().len(), 2);
 }
+
+#[test]
+fn a_poisoned_fault_lock_is_left_alone() {
+    let store = Memory::new();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _held = store.fault.lock().unwrap();
+        panic!("poison the lock");
+    }));
+    store.fail_when(|_, _| true);
+    store.recover();
+}

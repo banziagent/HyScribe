@@ -485,3 +485,27 @@ fn a_region_and_a_cache_control_at_their_limits_are_kept() {
     let bucket = s3(&[("STORAGE_CACHE_CONTROL", &cache)]).unwrap();
     assert_eq!(bucket.cache_control, cache);
 }
+
+#[test]
+fn a_bucket_is_told_of_for_s3_and_azure() {
+    let s3 = read(&[
+        ("STORAGE", "s3"),
+        ("STORAGE_BUCKET", "my-bucket"),
+        ("STORAGE_REGION", "eu-west-2"),
+        ("STORAGE_ACCESS_KEY_ID", "AKIAEXAMPLE"),
+        ("STORAGE_SECRET_ACCESS_KEY", "s3cr3t"),
+    ])
+    .unwrap();
+    assert_eq!(s3.bucket().map(|bucket| bucket.name.as_str()), Some("my-bucket"));
+    let azure = read(&[
+        ("STORAGE", "azure"),
+        ("STORAGE_BUCKET", "uploads-container"),
+        ("STORAGE_ACCESS_KEY_ID", "myaccount"),
+        ("STORAGE_SECRET_ACCESS_KEY", AZURE_KEY),
+    ])
+    .unwrap();
+    assert_eq!(
+        azure.bucket().map(|bucket| bucket.name.as_str()),
+        Some("uploads-container")
+    );
+}
