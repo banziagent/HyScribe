@@ -47,6 +47,11 @@ fn the_about_screens_are_php_s() {
         let canonical = format!("{SITE}{path}");
         let ours = about(&Role(role), tab, &request(&canonical, &path, &BROWSER)).unwrap();
         let php = about_copy(&hs_admin_page(&php), tab == Tab::About);
+        let php = if tab == Tab::Privacy {
+            hyscribe_testkit::privacy_copy(&php, &ours)
+        } else {
+            php
+        };
         if ours != php {
             failures.push(format!("{role} {file}{}", first_difference(&php, &ours)));
         }
@@ -56,7 +61,9 @@ fn the_about_screens_are_php_s() {
 }
 
 /// What the tabs no longer say: no release badge, no speed claim, and
-/// WordPress's release copy under WordPress's name.
+/// WordPress's release copy under WordPress's name. Only the Privacy tab
+/// breaks that rule: its copy is HyScribe's own, stated here and in
+/// `hyscribe_testkit::privacy_copy`.
 #[test]
 fn the_about_screens_keep_wordpress_s_copy_as_its_own() {
     let path = "/hs-admin/about";
@@ -74,7 +81,7 @@ fn the_about_screens_keep_wordpress_s_copy_as_its_own() {
     assert!(main.contains("HyScribe serves WordPress 7.2."));
     assert!(!main.contains("about-release-badge"));
     assert!(!main.contains("faster"));
-    for tab in [Tab::Credits, Tab::Freedoms, Tab::Privacy, Tab::Contribute] {
+    for tab in [Tab::Credits, Tab::Freedoms, Tab::Contribute] {
         let page = page(tab);
         let (_, content) = page
             .split_once("<div class=\"wrap about__container\">")
@@ -83,4 +90,20 @@ fn the_about_screens_keep_wordpress_s_copy_as_its_own() {
         assert!(content.contains("WordPress"), "{tab:?}");
         assert!(!content.contains("HyScribe"), "{tab:?}");
     }
+    // The Privacy tab says what this server really sends, not PHP's claim
+    // that the site may send data to WordPress.org.
+    let privacy = page(Tab::Privacy);
+    for said in [
+        "HyScribe does not report on your site",
+        "sends no list of your plugins and themes",
+        "unless the server is set up with HTTP_OUTBOUND=on",
+        "can include your site&#8217;s address",
+        "by the commands that install and update plugins",
+        "Email leaves through the mail server",
+        "loaded from Gravatar by the browser",
+    ] {
+        assert!(privacy.contains(said), "{said}");
+    }
+    assert!(!privacy.contains("may send data to WordPress.org"));
+    assert!(!privacy.contains("https://wordpress.org/about/"));
 }

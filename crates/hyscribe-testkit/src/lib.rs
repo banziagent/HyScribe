@@ -297,6 +297,26 @@ pub fn about_copy(page: &str, main: bool) -> String {
     format!("{head}{start}{body}{end}{tail}")
 }
 
+/// The PHP oracle's Privacy tab with the header line and the paragraphs of
+/// `ours`: core's say what WordPress.org may collect, which this server does
+/// not send. The wrapper, the headings, the tabs, the picture and the page
+/// around them stay PHP's.
+pub fn privacy_copy(php: &str, ours: &str) -> String {
+    let header = "<div class=\"about__header-text\">\n";
+    let column = "<div class=\"column is-vertically-aligned-center\">";
+    let close = "\t\t</div>\n\t</div>\n\n</div>";
+    let between = |page: &str, start: &str, end: &str| {
+        let (before, rest) = page.split_once(start).unwrap_or((page, ""));
+        let (text, after) = rest.split_once(end).unwrap_or((rest, ""));
+        (before.to_string(), text.to_string(), after.to_string())
+    };
+    let (_, line, rest) = between(ours, header, "\t\t</div>\n");
+    let (_, text, _) = between(&rest, column, close);
+    let (before, _, rest) = between(php, header, "\t\t</div>\n");
+    let (middle, _, after) = between(&rest, column, close);
+    format!("{before}{header}{line}\t\t</div>\n{middle}{column}{text}{close}{after}")
+}
+
 /// `page` without its links to the screens hs-admin answers 501 for and
 /// leaves out: the Customizer, and a classic theme's site editor
 /// (Design or Patterns), in the Appearance menu, its commands, the Themes
@@ -699,6 +719,22 @@ mod tests {
             format!(
                 "<title>About \u{2014} HyScribe</title><div class=\"wrap about__container\">\n{note}{section}<h2>Welcome to WordPress 7.2</h2>\n<p>Scripts</p><div class=\"clear\"></div></div><!-- wpbody-content --><p>HyScribe</p>"
             )
+        );
+    }
+
+    #[test]
+    fn the_privacy_tab_differs_in_its_text_only() {
+        let page = |name: &str, line: &str, text: &str| {
+            format!(
+                "{name}<div class=\"about__header-text\">\n{line}\t\t</div>\n{name} tabs<div class=\"column is-vertically-aligned-center\">{text}\t\t</div>\n\t</div>\n\n</div>{name} end"
+            )
+        };
+        assert_eq!(
+            privacy_copy(
+                &page("php", "its line", "its text"),
+                &page("ours", "our line", "our text")
+            ),
+            page("php", "our line", "our text")
         );
     }
 

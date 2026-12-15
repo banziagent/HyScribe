@@ -1069,10 +1069,12 @@ async fn the_about_and_boot_screens_are_php_s() {
                 without_boot_look(&page, f[1] == "options-connectors.php"),
             )
         } else {
-            (
-                hyscribe_testkit::about_copy(&php, f[1].starts_with("about.php")),
-                page,
-            )
+            let php = hyscribe_testkit::about_copy(&php, f[1].starts_with("about.php"));
+            let php = match f[1] {
+                "privacy.php" => hyscribe_testkit::privacy_copy(&php, &page),
+                _ => php,
+            };
+            (php, page)
         };
         let php = with_values(&php, &page);
         if f[1] == "options-connectors.php" {
