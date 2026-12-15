@@ -303,6 +303,11 @@ impl Plan {
     /// `options` table exists, whatever case the server keeps its name in.
     pub async fn installed(config: &Database) -> Result<bool, Failure> {
         let db = Installer::open(config).await?;
+        Self::installed_on(&db, config).await
+    }
+
+    /// [`Plan::installed`] over an open installer.
+    async fn installed_on(db: &Installer, config: &Database) -> Result<bool, Failure> {
         let existing = db.existing().await?;
         Ok(has_options(&existing, config.prefix.as_str()))
     }

@@ -108,11 +108,14 @@ fn decode(text: &str) -> Result<String, ConfigError> {
             bytes.push(byte);
             continue;
         }
-        // Hex digits only: `from_str_radix` would take a sign.
-        let (hex, tail) = rest.split_at_checked(2).ok_or_else(escape)?;
-        let digits = hex.iter().all(u8::is_ascii_hexdigit);
-        let hex = std::str::from_utf8(hex).ok().filter(|_| digits);
-        bytes.push(u8::from_str_radix(hex.ok_or_else(escape)?, 16).map_err(|_| escape())?);
+        let (hex, tail) = rest.split_first_chunk::<2>().ok_or_else(escape)?;
+        let [high, low] = *hex;
+        let digit = |b: u8| char::from(b).to_digit(16);
+        // `to_digit` takes hex digits only, where `from_str_radix` takes a sign.
+        let (Some(high), Some(low)) = (digit(high), digit(low)) else {
+            return Err(escape());
+        };
+        bytes.push((high * 16 + low) as u8);
         rest = tail;
     }
     String::from_utf8(bytes).map_err(|_| escape())

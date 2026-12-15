@@ -736,6 +736,13 @@ async fn an_install_is_told_from_an_empty_database() {
         .unwrap();
     assert!(Plan::installed(&config).await.unwrap());
     emptied(&config).await;
-    let unreachable = Database { port: 1, ..config };
+    let unreachable = Database {
+        port: 1,
+        ..config.clone()
+    };
     assert!(Plan::installed(&unreachable).await.is_err());
+    let db = Installer::open(&config).await.unwrap();
+    db.fail_after(Some(0));
+    let err = Plan::installed_on(&db, &config).await.unwrap_err();
+    assert!(err.to_string().contains("budget is spent"), "{err}");
 }
