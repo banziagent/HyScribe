@@ -734,6 +734,34 @@ mod tests {
     }
 
     #[test]
+    fn plugin_cards_lose_their_foot() {
+        let foot = "\t\t\t\t\t\t<div class=\"plugin-card-bottom\">rated\n\t\t\t</div>\n";
+        assert_eq!(
+            plugin_cards_cut(&format!("one {foot}two {foot}end")),
+            "one two end"
+        );
+        assert_eq!(plugin_cards_cut("no card"), "no card");
+    }
+
+    #[test]
+    fn a_live_search_is_split_at_its_list() {
+        let split = |head: &str, html: &str| (head.to_string(), html.to_string());
+        assert_eq!(
+            live_search(
+                r#"{"success":true,"data":{"count":1,"items":"<b class=\"x\">\u00e9<\/b>"}}"#
+            ),
+            split(
+                r#"{"success":true,"data":{"count":1,"#,
+                "<b class=\"x\">\u{e9}</b>"
+            )
+        );
+        assert_eq!(
+            live_search("{\"success\":false}"),
+            split("{\"success\":false}", "")
+        );
+    }
+
+    #[test]
     fn php_pages_under_hs_admin_urls() {
         assert_eq!(
             hs_admin_page(

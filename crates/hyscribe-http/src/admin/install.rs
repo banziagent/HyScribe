@@ -104,7 +104,7 @@ fn live_args(asked: &Asked) -> Option<(Args, Slashed)> {
         match (key.as_slice(), text) {
             (b"action" | b"_ajax_nonce", _) => continue,
             (b"pagenow", Some(page)) if page == "plugin-install" => from_screen = true,
-            (b"tab", Some(tab)) if tab == "search" => args.tab = tab,
+            (b"tab", Some(tab)) => args.tab = tab,
             (b"s", Some(term)) => args.term = term,
             (b"type", Some(by)) => args.by = Some(by),
             (b"paged", Some(paged)) => args.paged = Some(paged),

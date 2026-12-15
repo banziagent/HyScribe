@@ -767,6 +767,12 @@ async fn the_live_search_reads_only_its_own_request() {
         let (status, _) = test.search(fields).await;
         assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{fields}");
     }
+    // The first page by its number is the list itself.
+    let (status, first) = test.search("s=forms&paged=1").await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, list) = test.search("s=forms").await;
+    let found = |json: &str| hyscribe_testkit::live_search(json).0;
+    assert_eq!(found(&first), found(&list));
     let nonce = test.nonce("updates").await;
     let form = "application/x-www-form-urlencoded";
     for (uri, body) in [
