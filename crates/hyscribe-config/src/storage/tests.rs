@@ -474,3 +474,13 @@ fn a_shared_access_signature_with_a_space_is_refused() {
         "STORAGE_SESSION_TOKEN is invalid: must be printable characters with no space"
     );
 }
+
+#[test]
+fn a_region_and_a_cache_control_at_their_limits_are_kept() {
+    let region = "r".repeat(32);
+    let bucket = s3(&[("STORAGE_REGION", &region)]).unwrap();
+    assert_eq!(bucket.region, region);
+    let cache = "c".repeat(256);
+    let bucket = s3(&[("STORAGE_CACHE_CONTROL", &cache)]).unwrap();
+    assert_eq!(bucket.cache_control, cache);
+}

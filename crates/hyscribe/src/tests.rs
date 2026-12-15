@@ -2642,3 +2642,17 @@ fn upgrade_brings_the_database_to_7_2() {
     assert!(root.err.starts_with("error: refusing to run as root"));
     load("7.1.3-upgraded-7.2");
 }
+
+#[test]
+fn the_probe_is_named_by_the_clock() {
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let named = unix_now();
+    let after = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert!((before..=after).contains(&named));
+}
