@@ -14,6 +14,12 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - `docs/operators/replicas.md` says what several replicas on one database keep apart (the object and page caches, sessions, login limits, uploads), how to run `hyscribe cron run` from a scheduler with `DISABLE_WP_CRON`, and how many database connections a process opens, which TLS mode suits a database reached over a network and what a request answers when the database is away
 - Tested: `hyscribe cron run` waits for a held `doing_cron` lock and exits 0, and takes one left over a minute ago; a site whose database goes away answers the database error page within the pool's five second wait and serves the next request once it is back. `/wp-cron.php` over HTTP still answers 501
 
+## 2026-12-14: Trusted proxies on managed platforms (ADR 0031)
+
+- `TRUSTED_PROXIES` takes `private`: loopback, RFC 1918, `100.64.0.0/10` and `fc00::/7`, IPv4-mapped forms matched as IPv4, link-local left out, for a proxy whose private address changes. Off unless named
+- The address is read as before: the last `X-Forwarded-For` entry from a believed peer, the peer itself otherwise; a public peer cannot name an address, tested at each range's edge and through the login limits, and a test checks that no other code reads a forwarding header or the connection's peer
+- The start log and `hyscribe config check` warn that the port must be reachable only through the proxy, and name a `BIND_HOST` outside the private ranges
+
 ## 2026-12-14: Uploads written into the folder that was checked
 
 - On Unix, an upload is written into the folder that was checked: the folder is kept open once it is made and checked, and the listing that numbers the file's name, the temporary file, its mode and its final name all work in that open folder, never by path again

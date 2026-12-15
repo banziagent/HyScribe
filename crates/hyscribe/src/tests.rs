@@ -130,6 +130,20 @@ fn config_check_describes_without_secrets() {
          Keys and salts: 1 of 8 set\n"
     );
     assert!(!output.out.contains("hunter2") && !output.out.contains("k3y"));
+    let private = [
+        ("BEHIND_PROXY", "true"),
+        ("TRUSTED_PROXIES", "private"),
+        ("BIND_HOST", "0.0.0.0"),
+    ];
+    let env: Vec<_> = env.into_iter().chain(private).collect();
+    let output = run_with(&["config", "check"], &env, home.path());
+    assert_eq!(output.code, 0);
+    assert!(output.out.contains("Listen: 0.0.0.0:8080 behind a proxy\n"));
+    assert!(output.out.ends_with(
+        "Keys and salts: 1 of 8 set\nwarning: TRUSTED_PROXIES=private believes \
+         X-Forwarded-For from every loopback and private peer: the HTTP port must be \
+         reachable only through the platform's proxy.\n"
+    ));
 }
 
 #[test]
@@ -149,6 +163,38 @@ fn the_proxies_are_trusted_only_behind_a_proxy() {
     let list = super::trusted_proxies(&behind).unwrap();
     assert_eq!(list, behind.trusted_proxies);
     assert_eq!(list.len(), 1);
+    assert_eq!(super::private_proxies_warning(&behind), None);
+    let private = [("TRUSTED_PROXIES", "private")];
+    assert_eq!(super::private_proxies_warning(&values(&private)), None);
+    let warning = "warning: TRUSTED_PROXIES=private believes X-Forwarded-For from every \
+                   loopback and private peer: the HTTP port must be reachable only through \
+                   the platform's proxy.";
+    for bind in [
+        "127.0.0.1",
+        "0.0.0.0",
+        "::",
+        "10.1.2.3",
+        "fd00::1",
+        "::ffff:192.168.0.1",
+    ] {
+        let config = values(&[
+            ("BEHIND_PROXY", "true"),
+            ("TRUSTED_PROXIES", "private"),
+            ("BIND_HOST", bind),
+        ]);
+        let found = super::private_proxies_warning(&config);
+        assert_eq!(found.as_deref(), Some(warning), "{bind}");
+    }
+    for bind in ["203.0.113.5", "2001:db8::5", "169.254.0.1"] {
+        let config = values(&[
+            ("BEHIND_PROXY", "true"),
+            ("TRUSTED_PROXIES", "10.0.0.0/8,private"),
+            ("BIND_HOST", bind),
+        ]);
+        let public = format!("{warning} BIND_HOST {bind} is not a loopback or private address.");
+        let found = super::private_proxies_warning(&config);
+        assert_eq!(found, Some(public), "{bind}");
+    }
 }
 
 #[test]

@@ -64,6 +64,7 @@ fn defaults_are_safe() {
             author_archives: false,
             http_outbound: false,
             trusted_proxies: crate::proxies::default_list(),
+            trusted_private: false,
             request_time_limit: 30,
             rss_allowed_hosts: Vec::new(),
             extension_trusted_keys: Vec::new(),
@@ -450,6 +451,10 @@ fn reads_every_key() {
     assert_eq!(config.login_limits, limits);
     assert_eq!(config.request_time_limit, 5);
     assert_eq!(config.trusted_proxies.len(), 2);
+    assert!(!config.trusted_private);
+    let private = from_map(&with(&[("TRUSTED_PROXIES", " Private , 192.0.2.1")])).unwrap();
+    assert!(private.trusted_private);
+    assert_eq!(private.trusted_proxies.len(), 8);
     assert_eq!(config.upload_max_size, 512 << 10);
     let on = from_map(&with(&[
         ("REST_PUBLIC_USERS", "on"),
@@ -765,7 +770,7 @@ fn rejects_bad_values() {
         (
             "TRUSTED_PROXIES",
             "10.0.0.0/33",
-            "must be at most 256 IP addresses or ranges such as 10.0.0.0/8, separated by commas",
+            "must be at most 256 IP addresses or ranges such as 10.0.0.0/8, or private, separated by commas",
         ),
     ];
     let plain = "none is only for a relay on this machine (localhost, 127.0.0.1 or ::1)";

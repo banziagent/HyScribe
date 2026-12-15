@@ -313,6 +313,9 @@ pub struct Config {
     /// `TRUSTED_PROXIES`: the peers `X-Forwarded-For` is read from behind a
     /// proxy; loopback by default.
     pub trusted_proxies: Vec<proxies::Cidr>,
+    /// `TRUSTED_PROXIES` names `private`: every loopback and private peer
+    /// is believed (ADR 0031).
+    pub trusted_private: bool,
     /// `REQUEST_TIME_LIMIT`, in seconds: a request still running past it
     /// answers 503 and rolls back its write. Default 30.
     pub request_time_limit: u32,
@@ -643,7 +646,7 @@ pub fn from_map(values: &HashMap<String, String>) -> Result<Config, ConfigError>
         Some(list) => proxies::parse_list(list).ok_or_else(|| {
             invalid(
                 "TRUSTED_PROXIES",
-                "must be at most 256 IP addresses or ranges such as 10.0.0.0/8, separated by commas",
+                "must be at most 256 IP addresses or ranges such as 10.0.0.0/8, or private, separated by commas",
             )
         })?,
     };
@@ -705,6 +708,7 @@ pub fn from_map(values: &HashMap<String, String>) -> Result<Config, ConfigError>
         author_archives,
         http_outbound,
         trusted_proxies,
+        trusted_private: get("TRUSTED_PROXIES").is_some_and(proxies::names_private),
         request_time_limit,
         rss_allowed_hosts,
         embed_allowed,

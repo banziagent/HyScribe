@@ -5217,3 +5217,52 @@ async fn admin_shorthands_need_pretty_permalinks() {
     let outcome = canonical::admin_locations(&site, &uri, Outcome::Page(Box::new(page)));
     assert!(matches!(outcome, Outcome::Page(_)));
 }
+
+/// The client's address has one source, `comment_post::client_ip` (ADR
+/// 0031): outside tests no code names a forwarding header but its own
+/// `X-Forwarded-For` read, and no other code takes the connection's peer
+/// out of the request.
+#[test]
+fn only_client_ip_reads_a_forwarded_address() {
+    let headers = [
+        "\"x-forwarded-for\"",
+        "\"forwarded\"",
+        "\"x-real-ip\"",
+        "\"cf-connecting-ip\"",
+        "\"true-client-ip\"",
+        "\"x-client-ip\"",
+        "\"fastly-client-ip\"",
+        "header::forwarded",
+        "x_forwarded_for",
+    ];
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut folders = vec![crates];
+    let mut found = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if !["tests", "target", "guest"].contains(&name.as_str()) {
+                    folders.push(path);
+                }
+                continue;
+            }
+            if !name.ends_with(".rs") || name == "tests.rs" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap().to_ascii_lowercase();
+            let path = path.to_string_lossy().replace('\\', "/");
+            for header in headers.iter().filter(|h| text.contains(*h)) {
+                found.push(format!("{header} in {path}"));
+            }
+            if text.contains("peer(") && !path.ends_with("hyscribe-http/src/lib.rs") {
+                found.push(format!("Peer in {path}"));
+            }
+        }
+    }
+    let expected = "\"x-forwarded-for\" in ";
+    found
+        .retain(|f| !(f.starts_with(expected) && f.ends_with("hyscribe-http/src/comment_post.rs")));
+    assert_eq!(found, Vec::<String>::new());
+}
