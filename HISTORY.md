@@ -2,6 +2,29 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-14: A CDN in front, replicas, cron from a scheduler
+
+- `CDN_CACHE_TTL` (unset by default) adds `Cache-Control: public, max-age=0, s-maxage=N` and `CDN-Cache-Control: max-age=N` to exactly the answers the page cache keeps, with the cache on or off: one decision of the request and of the answer, shared with the cache, never a request with a login, post password, settings or commenter cookie, an answer that sets a cookie, a status other than 200 or anything but a visitor's page, posts feed or sitemap ([ADR 0027](docs/adr/0027-page-cache-on-disk.md) amendment). HyScribe purges no CDN
+- `docs/operators/replicas.md` says what several replicas on one database keep apart (the object and page caches, sessions, login limits, uploads), how to run `hyscribe cron run` from a scheduler with `DISABLE_WP_CRON`, and how many database connections a process opens, which TLS mode suits a database reached over a network and what a request answers when the database is away
+- Tested: `hyscribe cron run` waits for a held `doing_cron` lock and exits 0, and takes one left over a minute ago; a site whose database goes away answers the database error page within the pool's five second wait and serves the next request once it is back. `/wp-cron.php` over HTTP still answers 501
+
+## 2026-12-14: Uploads written into the folder that was checked
+
+- On Unix, an upload is written into the folder that was checked: the folder is kept open once it is made and checked, and the listing that numbers the file's name, the temporary file, its mode and its final name all work in that open folder, never by path again
+- On Unix, an image's sizes are written into its upload's folder, opened and checked again the same way, and an upload discarded after a later step fails is deleted from it the same way; a link in that folder's place stops both
+- The temporary file's name has a random part, and the name is removed only while it still names the file written, never another writer's file
+- A file in the uploads that is not a regular file, a FIFO among them, is neither served nor read for an image's size, and is opened without waiting on it
+- The uploads folder itself, and the folders above it, may still be links
+
+## 2026-12-14: v0.2.6
+
+- The WordPress 7.2 release: HyScribe serves and is checked against WordPress 7.2, stays compatible back to 7.0, and upgrades a `db_version` 61833 database to 64486 from hs-admin's Database Update Required screen or with `hyscribe upgrade`, writing what PHP's upgrade writes
+- Ipsum, 7.2's default theme, is built in; sites upgraded from 7.0 or 7.1 keep Twenty Twenty-Five
+- hs-admin has 7.2's About, Credits, Freedoms, Privacy, Contribute, Fonts and Connectors screens; the Connectors screen counts an installed extension as the plugin it stands in for
+- Extensions schedule WP-Cron events, read granted options in `init`, read the page context on `template_redirect` and in REST requests, read user meta through `[users] meta`, and query posts by `cat` and `tag_id` and terms by `parent`; the guides of all eight languages cover these
+- Every folder and file an installation writes gets an explicit private mode
+- The screenshot comparison refuses outside servers on both sides alike, so a Gravatar avatar answering late no longer shows in a picture; CI keeps its coverage report when the 100% gate fails
+- The release archives carry WordPress 7.2's `license.txt`, and the Windows build unpacks the pinned classic themes with its own `tar`
 ## 2026-12-14: Configuration from a platform's environment, and a site made without a browser
 
 - `DATABASE_URL` from the process environment fills the `DB_*` keys nothing else sets (an explicit key wins, the value is never printed), `BIND_HOST=::` listens on IPv6 and IPv4 together where the system allows it, and `PORT` is read from the environment as before (ADR 0005 amendment)
