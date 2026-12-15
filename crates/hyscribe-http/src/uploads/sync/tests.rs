@@ -685,3 +685,22 @@ fn a_file_of_exactly_the_limit_is_put() {
     assert!(!report.failed, "{}", report.text);
     assert_eq!(store.objects().len(), 1);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_fifo_is_left_out() {
+    let (dir, store, prefix) = (site(), Memory::new(), prefix());
+    let made = std::process::Command::new("mkfifo")
+        .arg(dir.path().join("pipe.jpg"))
+        .status();
+    assert!(made.unwrap().success());
+    let report = push(&job(&store, &prefix, dir.path()), false, false).unwrap();
+    assert!(
+        report
+            .text
+            .contains("left out: pipe.jpg: not a plain file or folder"),
+        "{}",
+        report.text
+    );
+    assert!(!store.objects().contains_key("uploads/pipe.jpg"));
+}

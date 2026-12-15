@@ -1510,3 +1510,13 @@ fn a_size_leaves_the_metadata_only_by_its_file_name() {
     leave_out(&mut other, "a.jpg");
     assert_eq!(other, Value::Int(3));
 }
+
+#[test]
+fn a_folder_names_itself_as_the_base_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let uploads = uploads(dir.path());
+    assert_eq!(
+        uploads.basedir(),
+        dir.path().to_string_lossy().as_bytes().to_vec()
+    );
+}
