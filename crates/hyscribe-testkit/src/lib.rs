@@ -265,6 +265,38 @@ pub fn hs_admin_page(page: &str) -> String {
     hyscribe_version(&page, env!("CARGO_PKG_VERSION"))
 }
 
+/// The PHP oracle's `page` as hs-admin shows an About tab (`main` for the
+/// About tab itself). The oracle's look
+/// plugin names HyScribe wherever core says WordPress, release copy included;
+/// the tabs keep WordPress's name for what is WordPress's own, so the
+/// renaming is undone inside the tab. On `about` the screen also states
+/// which WordPress it serves, shows no release badge, and makes no claim of
+/// speed.
+pub fn about_copy(page: &str, main: bool) -> String {
+    let start = "<div class=\"wrap about__container\">";
+    let end = "<div class=\"clear\"></div></div><!-- wpbody-content -->";
+    let (head, rest) = page.split_once(start).unwrap_or((page, ""));
+    let (body, tail) = rest.split_once(end).unwrap_or((rest, ""));
+    let mut body = body.replace("HyScribe", "WordPress");
+    if main {
+        let section = "\t\t<div class=\"about__section\">\n\t\t\t<div class=\"column is-left-padding-zero is-right-padding-zero\">\n\t\t\t\t";
+        let note = format!(
+            "{section}<p class=\"is-subheading\">HyScribe serves WordPress 7.2. The release notes below are WordPress&#8217;s own.</p>\n\t\t\t</div>\n\t\t</div>\n\n"
+        );
+        body = body.replacen(
+            &format!("{section}<h2>"),
+            &format!("{note}{section}<h2>"),
+            1,
+        );
+        let badge = "\t\t\t<div class=\"column about__image is-vertically-aligned-top is-left-padding-zero\">";
+        let (before, after) = body.split_once(badge).unwrap_or((&body, ""));
+        let (_, after) = after.split_once("</div>\n").unwrap_or_default();
+        body = format!("{before}{after}");
+        body = body.replacen("The admin feels faster in WordPress 7.2. ", "", 1);
+    }
+    format!("{head}{start}{body}{end}{tail}")
+}
+
 /// `page` without its links to the screens hs-admin answers 501 for and
 /// leaves out: the Customizer, and a classic theme's site editor
 /// (Design or Patterns), in the Appearance menu, its commands, the Themes

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use hyscribe_testkit::{hs_admin_page, unhex};
+use hyscribe_testkit::{about_copy, hs_admin_page, unhex};
 
 use super::*;
 use crate::tests::{BROWSER, Role, SITE, first_difference, request};
@@ -32,33 +32,6 @@ fn tab_of(screen: &str) -> Option<Tab> {
     })
 }
 
-/// The PHP oracle's `page` as hs-admin shows an About tab. The oracle's look
-/// plugin names HyScribe wherever core says WordPress, release copy included;
-/// the tabs keep WordPress's name for what is WordPress's own, so the
-/// renaming is undone inside the tab. On `about` the screen also states
-/// which WordPress it serves, shows no release badge, and makes no claim of
-/// speed.
-fn about_copy(page: &str, tab: Tab) -> String {
-    let start = "<div class=\"wrap about__container\">";
-    let end = "<div class=\"clear\"></div></div><!-- wpbody-content -->";
-    let (head, rest) = page.split_once(start).unwrap();
-    let (body, tail) = rest.split_once(end).unwrap();
-    let mut body = body.replace("HyScribe", "WordPress");
-    if tab == Tab::About {
-        let welcome = "\t\t<div class=\"about__section\">\n\t\t\t<div class=\"column is-left-padding-zero is-right-padding-zero\">\n\t\t\t\t<h2>";
-        let note = "\t\t<div class=\"about__section\">\n\t\t\t<div class=\"column is-left-padding-zero is-right-padding-zero\">\n\t\t\t\t<p class=\"is-subheading\">HyScribe serves WordPress 7.2. The release notes below are WordPress&#8217;s own.</p>\n\t\t\t</div>\n\t\t</div>\n\n";
-        assert_eq!(body.matches(welcome).count(), 1);
-        body = body.replace(welcome, &format!("{note}{welcome}"));
-        let (before, after) = body
-            .split_once("\t\t\t<div class=\"column about__image is-vertically-aligned-top is-left-padding-zero\">")
-            .unwrap();
-        let (_, after) = after.split_once("</div>\n").unwrap();
-        body = format!("{before}{after}");
-        body = body.replacen("The admin feels faster in WordPress 7.2. ", "", 1);
-    }
-    format!("{head}{start}{body}{end}{tail}")
-}
-
 /// Every About tab as each role that may see it.
 #[test]
 fn the_about_screens_are_php_s() {
@@ -73,7 +46,7 @@ fn the_about_screens_are_php_s() {
         let path = format!("/hs-admin/{screen}");
         let canonical = format!("{SITE}{path}");
         let ours = about(&Role(role), tab, &request(&canonical, &path, &BROWSER)).unwrap();
-        let php = about_copy(&hs_admin_page(&php), tab);
+        let php = about_copy(&hs_admin_page(&php), tab == Tab::About);
         if ours != php {
             failures.push(format!("{role} {file}{}", first_difference(&php, &ours)));
         }
