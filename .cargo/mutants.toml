@@ -22,4 +22,6 @@ exclude_re = [
     "hyscribe-theme-json/src/lib\\.rs:.*replace <impl Clone for Memo>::clone -> Memo with Default::default",
     # hyscribe-storage minio: the test harness that finds the MinIO and Azurite containers; only tests call it.
     "hyscribe-storage/src/minio\\.rs:",
+    # hyscribe-storage fuzzing: the fuzz targets' entry points return nothing; the fuzz targets call them.
+    "hyscribe-storage/src/lib\\.rs:.*replace fuzzing::",
 ]

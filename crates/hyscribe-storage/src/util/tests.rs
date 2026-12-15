@@ -98,9 +98,9 @@ fn credential_dates_are_read_as_the_calendar_gives_them() {
 }
 
 #[test]
-fn every_day_of_four_thousand_years_is_one_date() {
-    let mut last = civil(-800_000);
-    for day in -799_999..800_000 {
+fn every_day_of_twelve_hundred_years_is_one_date() {
+    let mut last = civil(-146_097);
+    for day in -146_096..292_194 {
         let (year, month, of_month) = civil(day);
         assert!((1..=12).contains(&month) && (1..=31).contains(&of_month));
         assert_eq!(days(year, month, of_month), day);

@@ -546,3 +546,23 @@ fn every_call_to_a_store_that_hangs_up_is_a_transport_error() {
     down(store.list("uploads/", 10).map(|_| ()));
     down(store.delete(&k));
 }
+
+#[test]
+fn what_fits_the_limits_exactly_is_read_from_azure() {
+    let blob = |i: usize| {
+        format!("<Blob><Name>b{i}</Name><Properties><Content-Length>1</Content-Length></Properties></Blob>")
+    };
+    let big: String = (0..1500).map(blob).collect();
+    let big = format!("<EnumerationResults><Blobs>{big}</Blobs></EnumerationResults>");
+    assert!(big.len() > (64 << 10));
+    let server = serve(
+        vec![
+            Reply::answer(200, &[], b"abc"),
+            Reply::answer(200, &[], big.as_bytes()),
+        ],
+        None,
+    );
+    let store = container(&server, auth(), false);
+    assert!(store.get(&key("a.jpg"), None, 3).unwrap().is_some());
+    assert_eq!(store.list("b", 2000).map(|found| found.len()), Ok(1500));
+}

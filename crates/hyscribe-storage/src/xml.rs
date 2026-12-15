@@ -196,20 +196,17 @@ pub struct Listing {
 /// `text` percent decoded, as `encoding-type=url` encodes a key: a `+` is a
 /// space, and a plus in a key is `%2B`.
 pub fn percent_decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'+' {
-            out.push(b' ');
-            at += 1;
-        } else if byte == b'%' {
-            let pair = text.get(at + 1..at + 3)?;
-            out.push(u8::from_str_radix(pair, 16).ok()?);
-            at += 3;
-        } else {
-            out.push(byte);
-            at += 1;
+    let mut out = Vec::with_capacity(text.len());
+    let mut bytes = text.bytes();
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'+' => out.push(b' '),
+            b'%' => {
+                let pair = [bytes.next()?, bytes.next()?];
+                let pair = std::str::from_utf8(&pair).ok()?;
+                out.push(u8::from_str_radix(pair, 16).ok()?);
+            }
+            other => out.push(other),
         }
     }
     String::from_utf8(out).ok()

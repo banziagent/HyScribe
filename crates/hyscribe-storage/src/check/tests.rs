@@ -224,3 +224,48 @@ fn what_a_store_supplies_is_written_out_before_it_is_printed() {
         "status 403, x\\u{7}y"
     );
 }
+
+/// A store that keeps the type each object was put with.
+struct Typed(Memory, std::sync::Mutex<Vec<String>>);
+
+impl Objects for Typed {
+    fn put(
+        &self,
+        key: &Key,
+        bytes: &[u8],
+        options: &PutOptions,
+        condition: Condition,
+    ) -> Result<Stored, Error> {
+        self.1.lock().unwrap().push(options.content_type.clone());
+        self.0.put(key, bytes, options, condition)
+    }
+
+    fn get(
+        &self,
+        key: &Key,
+        range: Option<(u64, u64)>,
+        max: usize,
+    ) -> Result<Option<crate::Object>, Error> {
+        self.0.get(key, range, max)
+    }
+
+    fn head(&self, key: &Key) -> Result<Option<crate::Meta>, Error> {
+        self.0.head(key)
+    }
+
+    fn list(&self, prefix: &str, max: usize) -> Result<Vec<crate::xml::Entry>, Error> {
+        self.0.list(prefix, max)
+    }
+
+    fn delete(&self, key: &Key) -> Result<(), Error> {
+        self.0.delete(key)
+    }
+}
+
+#[test]
+fn the_probe_is_put_as_plain_text() {
+    let store = Typed(Memory::new(), std::sync::Mutex::new(Vec::new()));
+    assert!(run(&store, &prefix(), 7, None).passed());
+    let types = store.1.lock().unwrap();
+    assert!(!types.is_empty() && types.iter().all(|kind| kind == "text/plain"));
+}
