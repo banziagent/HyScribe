@@ -53,15 +53,17 @@ impl Memory {
 
     /// Makes every call for which `fault` holds fail as a store that is down.
     pub fn fail_when(&self, fault: impl Fn(Call, &str) -> bool + Send + Sync + 'static) {
-        if let Ok(mut held) = self.fault.lock() {
-            *held = Some(Arc::new(fault));
-        }
+        self.set_fault(Some(Arc::new(fault)));
     }
 
     /// Stops failing.
     pub fn recover(&self) {
+        self.set_fault(None);
+    }
+
+    fn set_fault(&self, fault: Option<Fault>) {
         if let Ok(mut held) = self.fault.lock() {
-            *held = None;
+            *held = fault;
         }
     }
 
