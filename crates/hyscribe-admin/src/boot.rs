@@ -251,9 +251,8 @@ fn prerequisite_script(screen: Boot, assets: &mut Assets) {
     // The module sets the page's title in the browser, ending it in
     // WordPress: its wording comes before it starts, as a script's
     // translations do (ADR 0008).
-    if let Some(json) = look::script_translations(look::BOOT) {
-        assets.add_inline_script(&handle, "before", &locale_data_call(&json));
-    }
+    let json = look::script_translations(look::BOOT).unwrap_or_default();
+    assets.add_inline_script(&handle, "before", &locale_data_call(&json));
     let start = format!(
         "( ( mountId, routes, initModules ) => {{\n\tconst run = async () => {{\n\t\tconst mod = await import( \"@wordpress/boot\" );\n\t\tmod.initSinglePage( {{ mountId, routes, initModules }} );\n\t}};\n\tif ( document.readyState === \"loading\" ) {{\n\t\tdocument.addEventListener( \"DOMContentLoaded\", run );\n\t}} else {{\n\t\trun();\n\t}}\n}} )( \"{}-wp-admin-app\", {}, [] );",
         screen.slug(),
