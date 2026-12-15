@@ -30,6 +30,7 @@ fn platform(extra: &[(&str, &str)]) -> HashMap<String, String> {
         db.port,
         db.name
     );
+    let salts = hyscribe_config::SALT_KEYS.map(|key| (key, "a-salt-for-tests"));
     let mut env: HashMap<String, String> = [
         ("DATABASE_URL", url.as_str()),
         ("MODE", "primary"),
@@ -40,6 +41,7 @@ fn platform(extra: &[(&str, &str)]) -> HashMap<String, String> {
         ("INSTALL_ADMIN_PASSWORD", PASSWORD),
     ]
     .iter()
+    .chain(&salts)
     .chain(extra)
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect();
@@ -192,7 +194,12 @@ fn an_existing_install_is_left_alone() {
     let before = dumped();
     let only_the_database: HashMap<String, String> = platform(&[])
         .into_iter()
-        .filter(|(key, _)| key == "DATABASE_URL" || key == "MODE")
+        .filter(|(key, _)| {
+            key == "DATABASE_URL"
+                || key == "MODE"
+                || key.ends_with("_KEY")
+                || key.ends_with("_SALT")
+        })
         .collect();
     let said = run(home().path(), &only_the_database, true, NOW).unwrap();
     assert_eq!(
@@ -278,6 +285,25 @@ fn what_is_missing_or_wrong_is_named_and_nothing_is_made() {
         url,
         "DATABASE_URL is invalid: the scheme must be mysql or mariadb"
     );
+    assert!(dumped().is_empty());
+}
+
+/// Missing keys and salts are named, never their values, and nothing is made.
+#[test]
+fn the_salts_must_come_from_the_environment() {
+    let _one = guard();
+    empty_saves();
+    let mut env = platform(&[]);
+    env.remove("NONCE_SALT");
+    env.insert("AUTH_KEY".into(), String::new());
+    for if_missing in [true, false] {
+        let refused = run(home().path(), &env, if_missing, NOW).unwrap_err();
+        assert_eq!(
+            refused,
+            "set the keys and salts in the environment, HyScribe does not make them: \
+             AUTH_KEY, NONCE_SALT not set"
+        );
+    }
     assert!(dumped().is_empty());
 }
 

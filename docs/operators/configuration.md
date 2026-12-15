@@ -152,7 +152,7 @@ Limits (HyScribe's own; PHP WordPress has none): at most 3 password reset mails 
 ./hyscribe install --if-missing    do nothing, and exit 0, when the database already holds an install
 ```
 
-The command writes the tables and rows the setup wizard writes, which are the ones PHP's `wp_install()` leaves, and nothing else: no `.env` and no files. It needs `MODE=primary` and a database with no table of the `DB_PREFIX`. With `--if-missing`, a database that has the prefix's `options` table is left alone and the command exits 0, so it can run on every deploy; a database with some of the prefix's tables but no `options` table is an error, never skipped. A failed install drops the tables it made. It prints a line saying what it did, never a password. Keys and salts are not made: set the eight of the section below in the platform's environment, as the wizard writes them to `.env`.
+The command writes the tables and rows the setup wizard writes, which are the ones PHP's `wp_install()` leaves, and nothing else: no `.env` and no files. It needs `MODE=primary` and a database with no table of the `DB_PREFIX`. With `--if-missing`, a database that has the prefix's `options` table is left alone and the command exits 0, so it can run on every deploy; a database with some of the prefix's tables but no `options` table is an error, never skipped. A failed install drops the tables it made. It prints a line saying what it did, never a password. The command makes no keys or salts: when any of the eight of the section below is not set, it stops with an error naming the missing keys, never their values, before it touches the database. Set the same eight in the environment of every instance, so replicas agree and none is generated into a deploy log.
 
 ### Keys and salts
 

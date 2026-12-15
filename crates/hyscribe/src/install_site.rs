@@ -27,6 +27,18 @@ pub(crate) fn run(
     if config.mode != Mode::Primary {
         return Err("a new site is written to: set MODE=primary".into());
     }
+    // Replicas must share the same salts, so they come from the platform's
+    // environment and are never made, which would put them in a deploy log.
+    let missing: Vec<&str> = hyscribe_config::SALT_KEYS
+        .into_iter()
+        .filter(|key| !config.salts.iter().any(|(set, _)| set == key))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "set the keys and salts in the environment, HyScribe does not make them: {} not set",
+            missing.join(", ")
+        ));
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
