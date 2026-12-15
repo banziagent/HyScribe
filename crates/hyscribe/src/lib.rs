@@ -807,14 +807,12 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                 std::process::id(),
                 mode_name(config.mode),
             );
-            if let Some(warning) = private_proxies_warning(&config) {
-                let _ = writeln!(out, "{warning}");
-            }
             let _ = writeln!(out, "{fetching}");
             let _ = writeln!(out, "{mailing}");
             let (mut lines, cron) = cron::service(&config, site_paths.home());
             let (line, check) = updates::service(&config, site_paths.home(), outbound);
             lines.extend(line);
+            lines.extend(private_proxies_warning(&config));
             for line in lines {
                 let _ = writeln!(out, "{line}");
             }
