@@ -2,6 +2,10 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-15: The pretty permalink pages are compared by hash
+
+- The golden of whole pages under pretty permalinks keeps each page's SHA-256, as the Theme Test Data pages do, and shrinks from 55 MB to under 200 KB. The recorder keeps the pages themselves under `target/` for reading a difference; embed pages, whose random draws the test masks, stay whole
+
 ## 2026-12-15: Redirects under a home URL in a folder keep the folder once
 
 - With the home URL in a folder, the redirect that cleans a query (`/blog/?p=1.`) and the one from `feed=rss` to `feed=rss2` repeated the folder; every canonical redirect now starts from the home URL without it, as PHP's do. `/index.php?feed=rss` reaches the RSS2 feed in one redirect, not two. Thirteen more of PHP's answers are in the goldens

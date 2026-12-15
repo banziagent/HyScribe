@@ -3237,13 +3237,18 @@ async fn pretty_permalinks_under_a_folder() {
 }
 
 /// Every request of `reference/rewrite/pages-golden.sh`: pages and
-/// redirects under pretty permalinks.
+/// redirects under pretty permalinks. A row's fifth column is the SHA-256
+/// of the page PHP sent (empty where it sent no body), or, on a row whose
+/// path has `embed=true`, the whole page as hex, which holds random draws
+/// the test masks. PHP's pages are kept in `kept_pages("pretty-pages")`
+/// for reading a hashed difference.
 #[tokio::test]
 async fn pretty_pages_match_php() {
     let golden = include_str!("../tests/golden/pretty-pages.tsv");
     let mut failures = Vec::new();
     let mut redirects = Vec::new();
     let mut attachments = 0;
+    let mut kept: Option<String> = None;
     let mut sites: HashMap<&str, Arc<Site>> = HashMap::new();
     for line in golden.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
@@ -3276,16 +3281,21 @@ async fn pretty_pages_match_php() {
         }
         let site = &sites[fields[0]];
         let path = String::from_utf8(hyscribe_testkit::unhex(fields[1])).unwrap();
-        let php = as_hyscribe(String::from_utf8(hyscribe_testkit::unhex(fields[4])).unwrap());
         let reply = request(site, "GET", &path).await;
-        // An embed page's random draws.
-        let (php, body) = if path.contains("embed=true") {
-            (
-                without_share_draws(php),
-                without_share_draws(reply.body.clone()),
-            )
+        // An embed row keeps the whole page for its random draws, and is
+        // compared in full with them masked; every other page by its hash.
+        let embed = path.contains("embed=true");
+        let php = if embed {
+            without_share_draws(as_hyscribe(
+                String::from_utf8(hyscribe_testkit::unhex(fields[4])).unwrap(),
+            ))
         } else {
-            (php, reply.body.clone())
+            String::new()
+        };
+        let body = if embed {
+            without_share_draws(reply.body.clone())
+        } else {
+            reply.body.clone()
         };
         let location = reply
             .headers
@@ -3307,7 +3317,32 @@ async fn pretty_pages_match_php() {
             redirects.push(format!("{} {path} {}/{location}", fields[0], fields[3]));
             continue;
         }
-        if reply.status.as_str() != fields[2] || location != expected || body != php {
+        // Ours with WordPress's names, as the golden script hashed PHP's page.
+        let ours = as_wordpress(reply.body.clone());
+        let same = if embed {
+            body == php
+        } else if fields[4].is_empty() {
+            ours.is_empty()
+        } else {
+            admin::tests::sha256(&ours) == fields[4]
+        };
+        if reply.status.as_str() != fields[2] || location != expected || !same {
+            // PHP's page for the difference: the embed row's own, else the
+            // page the golden script kept, if that file is there.
+            let php = if embed {
+                php
+            } else {
+                let kept = kept.get_or_insert_with(|| {
+                    std::fs::read_to_string(kept_pages("pretty-pages")).unwrap_or_default()
+                });
+                let key = format!("{}\t{}\t", fields[0], fields[1]);
+                kept.lines()
+                    .find_map(|line| line.strip_prefix(&key))
+                    .and_then(|rest| rest.rsplit('\t').next())
+                    .map_or_else(String::new, |hex| {
+                        as_hyscribe(String::from_utf8(hyscribe_testkit::unhex(hex)).unwrap())
+                    })
+            };
             let ours = &body;
             let at = ours
                 .bytes()
