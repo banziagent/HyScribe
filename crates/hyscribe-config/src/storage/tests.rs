@@ -36,6 +36,7 @@ fn refused(more: &[(&str, &str)]) -> String {
 #[test]
 fn uploads_stay_local_by_default() {
     assert_eq!(read(&[]), Ok(Storage::Local));
+    assert!(Storage::Local.bucket().is_none());
     assert_eq!(read(&[("STORAGE", "local")]), Ok(Storage::Local));
     assert_eq!(read(&[("STORAGE", "")]), Ok(Storage::Local));
     // Keys left in .env while the site is local are not read.

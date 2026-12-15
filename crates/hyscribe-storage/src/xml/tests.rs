@@ -108,7 +108,7 @@ fn keys_are_percent_decoded() {
         Some("a b c/é+")
     );
     assert_eq!(percent_decode("plain").as_deref(), Some("plain"));
-    for bad in ["%", "%4", "%zz", "%ff", "%c3"] {
+    for bad in ["%", "%4", "%zz", "%ff", "%c3", "%€"] {
         assert_eq!(percent_decode(bad), None, "{bad}");
     }
 }
