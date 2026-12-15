@@ -3,15 +3,17 @@
 //! HyScribe configuration (ADR 0005).
 //!
 //! Settings come from `.env` in the installation's folder (the binary's, or `HYSCRIBE_HOME`), and real environment
-//! variables always win over it. No `.env` and no `DB_NAME` in the
-//! environment means the site is not set up yet, and the binary starts in
-//! setup mode.
+//! variables always win over it. No `.env` and neither `DB_NAME` nor
+//! `DATABASE_URL` in the environment means the site is not set up yet, and
+//! the binary starts in setup mode.
 
 use std::collections::HashMap;
 use std::fmt;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
+mod database_url;
+pub mod new_site;
 pub mod proxies;
 pub mod setup;
 pub mod wpconfig;
@@ -495,7 +497,20 @@ impl std::error::Error for ConfigError {}
 ///
 /// Returns `Ok(None)` when the site has not been set up yet.
 pub fn load(dir: &Path, env: &HashMap<String, String>) -> Result<Option<Config>, ConfigError> {
+    load_values(dir, env)?
+        .map(|values| from_map(&values))
+        .transpose()
+}
+
+/// The keys and values [`load`] builds the configuration from: `.env`, the
+/// environment over it, and the `DB_*` keys the environment's `DATABASE_URL`
+/// gives where nothing sets them. `None` when the site is not set up yet.
+pub fn load_values(
+    dir: &Path,
+    env: &HashMap<String, String>,
+) -> Result<Option<HashMap<String, String>>, ConfigError> {
     let path = dir.join(ENV_FILE);
+    let url = env.get("DATABASE_URL").filter(|url| !url.is_empty());
     let mut values = HashMap::new();
     if path.exists() {
         check_permissions(&path)?;
@@ -507,11 +522,14 @@ pub fn load(dir: &Path, env: &HashMap<String, String>) -> Result<Option<Config>,
             let (key, value) = item.map_err(read_error)?;
             values.insert(key, value);
         }
-    } else if !env.contains_key("DB_NAME") {
+    } else if !env.contains_key("DB_NAME") && url.is_none() {
         return Ok(None);
     }
     values.extend(env.iter().map(|(k, v)| (k.clone(), v.clone())));
-    from_map(&values).map(Some)
+    if let Some(url) = url {
+        database_url::apply(&mut values, url)?;
+    }
+    Ok(Some(values))
 }
 
 /// Builds a configuration from key and value pairs.

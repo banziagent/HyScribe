@@ -178,6 +178,7 @@ Everything, including `uploads/`, is in `hyscribe/`. The wizard records `upload_
 ./hyscribe service restart
 ./hyscribe service stop          SIGTERM, then SIGKILL after 15 seconds (on Windows, the stop and kill requests)
 ./hyscribe cron run              run the due cron events once (for DISABLE_WP_CRON sites)
+./hyscribe install --if-missing  create a new site from the environment when the database has none
 ./hyscribe plugin install <file> check a local .hyx package and its signature, and unpack it into plugins/<slug>/ (--unsigned for a package no trusted key signed)
 ./hyscribe plugin delete <id>    remove plugins/<id>/ and its kept packages; refused while the plugin is active
 ```

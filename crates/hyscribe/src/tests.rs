@@ -6,13 +6,13 @@ use std::os::unix::fs::PermissionsExt;
 /// Any unprivileged user id.
 const USER: u32 = 1000;
 
-struct Output {
-    code: u8,
-    out: String,
-    err: String,
+pub(crate) struct Output {
+    pub(crate) code: u8,
+    pub(crate) out: String,
+    pub(crate) err: String,
 }
 
-fn run_with(args: &[&str], env: &[(&str, &str)], home: &std::path::Path) -> Output {
+pub(crate) fn run_with(args: &[&str], env: &[(&str, &str)], home: &std::path::Path) -> Output {
     let env = env
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -26,7 +26,7 @@ fn run_with(args: &[&str], env: &[(&str, &str)], home: &std::path::Path) -> Outp
     )
 }
 
-fn run_as(
+pub(crate) fn run_as(
     args: &[&str],
     env: HashMap<String, String>,
     home: &std::path::Path,

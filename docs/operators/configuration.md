@@ -9,7 +9,7 @@ HyScribe reads its settings from `.env` in the `hyscribe/` folder, next to the b
 - With `PAGE_CACHE` on, `cache/` and `cache/pages/` belong to the service alone: HyScribe creates them with mode 0700, and a folder it cannot set to 0700 (one owned by another user, made ahead of time or mounted) stops the start with `cannot open the page cache in cache/pages`. Let HyScribe create the folder, or give it to the user the service runs as
 - Real environment variables override `.env`, key by key, so a container or a supervisor can inject a setting
 - `HYSCRIBE_HOME`, from the environment only, names another folder as the installation's, where `.env`, `logs/` and the rest live instead of the binary's folder: an absolute path to an existing folder, or the start stops with an error. The container image sets it to `/hyscribe` ([docker.md](docker.md))
-- No `.env` and no `DB_NAME` in the environment means the site is not set up: the binary starts the setup wizard instead of the site
+- No `.env`, and neither `DB_NAME` nor `DATABASE_URL` in the environment, means the site is not set up: the binary starts the setup wizard instead of the site
 - A key set to an empty value counts as not set
 - Every yes or no key (`BEHIND_PROXY`, `REST_PUBLIC_USERS`, `AUTHOR_ARCHIVES`, `HTTP_OUTBOUND`, `EXTENSION_UPDATE_CHECK`, `EXTENSION_BROWSER_INSTALL` and the WordPress constants below) takes `true`, `yes`, `on` or `1`, and `false`, `no`, `off` or `0`, in any case
 - A value that cannot be used (a port of 0, `MODE=read`, `BEHIND_PROXY=maybe`) stops the start with an error naming the key. Secret values are never printed
@@ -32,6 +32,7 @@ The default is what HyScribe uses when the key is missing or empty. A test in `c
 
 | Key | Default | What it does |
 | --- | --- | --- |
+| `DATABASE_URL` | not set | For platforms that inject the database as one URL, `mysql://user:password@host:port/database` (the scheme may also be `mariadb`), optionally with `?ssl-mode=required` (`preferred`, `required`, `verify-ca` or `verify-identity`, in any case, with `_` or `-`). It fills `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` and `DB_SSL_MODE`, but only the ones nothing else sets: an explicit `DB_*` key, in the environment or in `.env`, wins over it. The user and the password are percent decoded (`%40` is `@`). It is read from the process environment only, never from `.env`, and is never printed or logged: an error names `DATABASE_URL` and says what is wrong, never the value. Other query parameters are ignored. An unknown scheme stops the start |
 | `DB_HOST` | `localhost` | Database server, as `DB_HOST` in `wp-config.php`. A Unix socket is written `localhost:/run/mysqld/mysqld.sock`; only `localhost` takes a socket, as for PHP's `mysqli` |
 | `DB_PORT` | `3306` | Database port, 1 to 65535. Not used with a socket |
 | `DB_NAME` | required | Database name |
@@ -51,8 +52,8 @@ HyScribe uses TLS to the database server when the server offers it (`DB_SSL_MODE
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `BIND_HOST` | `127.0.0.1` | IP address to listen on. The default keeps the site private until a proxy is in front. A host name is refused |
-| `PORT` | `8080` | Port to listen on, 1 to 65535. Ports below 1024 need `CAP_NET_BIND_SERVICE`, and HyScribe refuses to run as root |
+| `BIND_HOST` | `127.0.0.1` | IP address to listen on. The default keeps the site private until a proxy is in front. `0.0.0.0` listens on every IPv4 address; `::` listens on every IPv6 address and takes IPv4 connections too, wherever the system allows it, which a platform whose health probe reaches the site over IPv6 needs. A host name is refused |
+| `PORT` | `8080` | Port to listen on, 1 to 65535, from the environment or `.env` (a platform that injects `PORT` needs nothing else). Ports below 1024 need `CAP_NET_BIND_SERVICE`, and HyScribe refuses to run as root |
 | `BEHIND_PROXY` | `false` | `true` when a reverse proxy is in front: the last `X-Forwarded-For` address then names the client for login limits, comment flood checks, mail limits, the registration cap and a comment's stored address, when the connection comes from a peer in `TRUSTED_PROXIES` |
 | `TRUSTED_PROXIES` | `127.0.0.1,::1` | With `BEHIND_PROXY` on, the peers `X-Forwarded-For` is believed from: up to 256 comma separated IP addresses or CIDR ranges, such as `10.0.0.0/8` or `fd00::/8`, or `private`. A connection from any other peer counts as its own address, whatever header it sends, so a client that reaches the port directly cannot name its address. `private` stands for every loopback and private peer, for a platform whose proxy has no fixed address: `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` and `fc00::/7`, also in their IPv4-mapped IPv6 form, but not link-local addresses (ADR 0031). Anything on that network then names its own client, so the port must be reachable only through the proxy; the start log warns of it. An invalid entry stops the start |
 | `REQUEST_TIME_LIMIT` | `30` | Seconds a request may run, from 1 to 86400. A request still running past it answers 503 and its unfinished write rolls back, so a write is never left half done. Cron and the mail queue run outside requests and are not cut by it |
@@ -136,6 +137,25 @@ HyScribe sends mail to an SMTP relay you name, never through a local `sendmail` 
 | `MAIL_FROM` | not set | The sender address of every message, one plain address such as `wordpress@example.com`. Unset uses WordPress's default sender, `wordpress@` and the site's host without `www.`. A plugin or a message's `From` header changes only the name shown |
 
 Limits (HyScribe's own; PHP WordPress has none): at most 3 password reset mails per account and 10 per client address in an hour, refused past that as a failed send; at most 60 messages a minute in all, the rest waiting in a queue of 1,000 that refuses only when full. A password reset waits up to 30 seconds for its mail; other messages are sent in the background. Each message is logged on one line with its kind, the recipient's domain, the outcome, the relay's reply code and the time taken, never its subject, body or full address.
+
+### New site from the environment
+
+`hyscribe install` creates a new site with no browser, from these keys and `WP_HOME` (the site's address, above), for a deploy command that runs before traffic. The keys are read as the others are, from the environment and `.env`. The password is required, since a made one would have to be printed into a log, and is never printed.
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `INSTALL_SITE_TITLE` | not set | The site's title. Empty is allowed, as in WordPress's install screen |
+| `INSTALL_ADMIN_USER` | not set | The first administrator's login. Required by `hyscribe install`; checked as WordPress's install screen checks it |
+| `INSTALL_ADMIN_EMAIL` | not set | Its email address, also the site's. Required by `hyscribe install` |
+| `INSTALL_ADMIN_PASSWORD` | not set | Its password. Required by `hyscribe install`; put it in the platform's secrets, never in a file that is committed |
+| `INSTALL_SITE_PUBLIC` | `true` | `false` asks search engines not to index the site (`blog_public`). Same values as the other yes or no keys |
+
+```
+./hyscribe install                 create the site; an existing install is an error
+./hyscribe install --if-missing    do nothing, and exit 0, when the database already holds an install
+```
+
+The command writes the tables and rows the setup wizard writes, which are the ones PHP's `wp_install()` leaves, and nothing else: no `.env` and no files. It needs `MODE=primary` and a database with no table of the `DB_PREFIX`. With `--if-missing`, a database that has the prefix's `options` table is left alone and the command exits 0, so it can run on every deploy; a database with some of the prefix's tables but no `options` table is an error, never skipped. A failed install drops the tables it made. It prints a line saying what it did, never a password. The command makes no keys or salts: when any of the eight of the section below is not set, it stops with an error naming the missing keys, never their values, before it touches the database. Set the same eight in the environment of every instance, so replicas agree and none is generated into a deploy log.
 
 ### Keys and salts
 
