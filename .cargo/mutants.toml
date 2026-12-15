@@ -24,4 +24,6 @@ exclude_re = [
     "hyscribe-storage/src/minio\\.rs:",
     # hyscribe-storage fuzzing: the fuzz targets' entry points return nothing; the fuzz targets call them.
     "hyscribe-storage/src/lib\\.rs:.*replace fuzzing::",
+    # hyscribe-http range fuzz: the fuzz target's entry point asserts inside and returns nothing.
+    "hyscribe-http/src/uploads/range\\.rs:.*(in fuzz$|replace fuzz )",
 ]

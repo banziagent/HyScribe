@@ -497,3 +497,25 @@ async fn a_range_of_one_byte_is_streamed() {
     assert_eq!(one.status(), StatusCode::PARTIAL_CONTENT);
     assert_eq!(text(one).await, b"3");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bucket_body_comes_in_chunks_of_the_chunk_size_and_knows_its_length() {
+    let _turn = TURNS.lock().await;
+    let store = Arc::new(Memory::new());
+    let big: Vec<u8> = (0..(CHUNK * 2 + 10)).map(|n| (n % 251) as u8).collect();
+    store.insert("site/uploads/big.mp4", &big);
+    let site = bucketed(&store, None).await;
+    let whole = ask(&site, "/wp-content/uploads/big.mp4", &[]).await;
+    assert_eq!(
+        hyper::body::Body::size_hint(whole.body()).exact(),
+        Some(big.len() as u64)
+    );
+    let mut body = whole.into_body();
+    let mut sizes = Vec::new();
+    while let Some(frame) =
+        std::future::poll_fn(|cx| hyper::body::Body::poll_frame(Pin::new(&mut body), cx)).await
+    {
+        sizes.push(frame.unwrap().into_data().unwrap().len() as u64);
+    }
+    assert_eq!(sizes, [CHUNK, CHUNK, 10]);
+}

@@ -149,6 +149,7 @@ fn failures_are_told_and_the_rest_goes_on() {
         "{}",
         report.text
     );
+    assert!(report.text.contains("\n1 failed\n"), "{}", report.text);
     assert!(report.text.contains("Transport(Timeout)"), "{}", report.text);
     assert_eq!(store.objects().len(), 2);
     // A put that lands at another size is caught.
@@ -655,4 +656,32 @@ fn a_file_that_cannot_be_written_or_flushed_is_an_error() {
         copy_parts(&job, &key, &mut Broken(false), 3),
         Err("not flushed".into())
     );
+}
+
+#[test]
+fn a_report_tells_fifty_lines_and_counts_the_rest() {
+    let (store, prefix) = (Memory::new(), prefix());
+    let dir = tempfile::tempdir().unwrap();
+    for number in 0..LINES {
+        std::fs::write(dir.path().join(format!("f{number:02}.txt")), b"x").unwrap();
+    }
+    let report = push(&job(&store, &prefix, dir.path()), false, false).unwrap();
+    assert!(!report.text.contains("more"), "{}", report.text);
+    assert_eq!(report.text.matches("put: f").count(), LINES);
+    std::fs::write(dir.path().join("f99.txt"), b"x").unwrap();
+    let store = Memory::new();
+    let report = push(&job(&store, &prefix, dir.path()), false, false).unwrap();
+    assert!(report.text.contains("and 1 more\n"), "{}", report.text);
+}
+
+#[test]
+fn a_file_of_exactly_the_limit_is_put() {
+    let (dir, store, prefix) = (tempfile::tempdir().unwrap(), Memory::new(), prefix());
+    File::create(dir.path().join("limit.bin"))
+        .unwrap()
+        .set_len(MAX_FILE)
+        .unwrap();
+    let report = push(&job(&store, &prefix, dir.path()), false, false).unwrap();
+    assert!(!report.failed, "{}", report.text);
+    assert_eq!(store.objects().len(), 1);
 }

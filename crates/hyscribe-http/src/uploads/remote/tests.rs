@@ -234,3 +234,19 @@ fn the_public_address_sits_over_the_prefix() {
     );
     assert_eq!(uploads.basedir(), b"s3://bucket/site/uploads");
 }
+
+#[test]
+fn only_what_is_below_the_folder_is_deleted() {
+    let store = Arc::new(Memory::new());
+    store.insert("site/uploads/2026/12x/a.jpg", b"x");
+    store.insert("site/uploads/2026/12/a.jpg", b"x");
+    let uploads = remote(&store, None);
+    let pair = |file: &str, folder: &str| (file.as_bytes().to_vec(), folder.as_bytes().to_vec());
+    uploads.delete(&[
+        pair("2026/12x/a.jpg", "2026/12"),
+        pair("2026/12/", "2026/12"),
+    ]);
+    assert!(store.calls().iter().all(|(call, _)| *call != Call::Delete));
+    uploads.delete(&[pair("2026/12/a.jpg", "2026/12")]);
+    assert_eq!(held(&store), ["site/uploads/2026/12x/a.jpg"]);
+}

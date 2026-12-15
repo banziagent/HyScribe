@@ -1225,6 +1225,7 @@ async fn a_size_that_cannot_be_put_is_left_out_and_the_original_stays() {
     let kept = uploads.generate(&site, &handled, 5).unwrap();
     // The row's original and the other size stay; the metadata names only them.
     assert_eq!(kept.files.len(), 1);
+    assert!(kept.files[0].path.ends_with("photo-150x150.jpg"));
     let held = store.objects();
     let keys: Vec<&str> = held.keys().map(String::as_str).collect();
     assert_eq!(

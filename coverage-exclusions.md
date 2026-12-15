@@ -31,3 +31,4 @@ Mutants that no input tells apart from the code, each searched for one that does
 | `crates/hyscribe-theme-json/src/lib.rs` | `Memo::clone` | A copy of the derived values starts empty, which is what `Memo::default()` gives: the mutant returns the same value |
 | `crates/hyscribe-storage/src/minio.rs` | the whole file | The test harness that reads where `db.sh up` put the MinIO and Azurite containers: only tests call it, and a wrong answer stops the test that asked |
 | `crates/hyscribe-storage/src/lib.rs` | `fuzzing::xml`, `fuzzing::credentials` | They return nothing and assert inside: only the fuzz targets `storage_xml` and `storage_credentials` give them input that reaches the asserts |
+| `crates/hyscribe-http/src/uploads/range.rs` | `fuzz` | It returns nothing and asserts inside: only the fuzz target `upload_range` gives it input that reaches the assert |
