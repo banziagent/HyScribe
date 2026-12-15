@@ -139,6 +139,29 @@ fn delete_local_keeps_a_file_whose_bucket_copy_cannot_be_read_back() {
 }
 
 #[test]
+fn delete_local_keeps_a_file_that_grew_since_it_was_listed() {
+    let (dir, store, prefix) = (site(), Memory::new(), prefix());
+    store.insert("uploads/2026/12/b b.txt", b"text");
+    let grown = dir.path().join("2026/12/b b.txt");
+    let path = grown.clone();
+    store.fail_when(move |call, key| {
+        if call == Call::Get && key.ends_with("b b.txt") {
+            std::fs::write(&path, b"text and more").unwrap();
+        }
+        false
+    });
+    let report = push(&job(&store, &prefix, dir.path()), false, true).unwrap();
+    assert!(
+        report
+            .text
+            .contains("failed: 2026/12/b b.txt: the bucket's copy differs, the local file is kept"),
+        "{}",
+        report.text
+    );
+    assert_eq!(std::fs::read(&grown).unwrap(), b"text and more");
+}
+
+#[test]
 fn failures_are_told_and_the_rest_goes_on() {
     let (dir, store, prefix) = (site(), Memory::new(), prefix());
     store.fail_when(|call, key| call == Call::Put && key.ends_with("a.jpg"));

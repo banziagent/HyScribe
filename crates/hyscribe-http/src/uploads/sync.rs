@@ -156,7 +156,8 @@ fn part(first: u64, size: u64) -> (u64, u64, usize) {
     (first, last, len)
 }
 
-/// Whether the bucket's object holds the file's bytes, read in chunks.
+/// Whether the bucket's object holds the file's bytes, read in chunks. A file
+/// that goes on past `size`, as one written to since it was listed, differs.
 fn same_bytes(job: &Job<'_>, relative: &str, size: u64) -> Result<bool, String> {
     let key = key(job, relative)?;
     let mut file = File::open(job.dir.join(relative)).map_err(io)?;
@@ -175,7 +176,7 @@ fn same_bytes(job: &Job<'_>, relative: &str, size: u64) -> Result<bool, String> 
             other => return other,
         }
     }
-    Ok(true)
+    file.read(&mut [0]).map(|more| more == 0).map_err(io)
 }
 
 /// Runs `work` on every item, `jobs` at a time, and gives the outcomes in
