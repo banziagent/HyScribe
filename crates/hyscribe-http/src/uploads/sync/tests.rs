@@ -708,3 +708,10 @@ fn a_fifo_is_left_out() {
     );
     assert!(!store.objects().contains_key("uploads/pipe.jpg"));
 }
+
+#[test]
+fn a_folder_that_cannot_be_read_is_no_verify() {
+    let (store, prefix) = (Memory::new(), prefix());
+    let gone = std::path::PathBuf::from("/nonexistent-hyscribe-uploads");
+    assert!(verify(&job(&store, &prefix, &gone)).is_err());
+}
