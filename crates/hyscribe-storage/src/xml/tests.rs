@@ -235,3 +235,10 @@ fn every_named_entity_and_a_missing_end_are_read() {
     assert!(parse(b"<a></a b").is_err());
     assert!(parse(b"<a></>").is_err());
 }
+
+#[test]
+fn what_fits_the_limits_exactly_is_read() {
+    let fits = format!("<a>{}</a>", "x".repeat(MAX_TEXT));
+    assert!(parse(fits.as_bytes()).is_ok());
+    assert!(parse(&vec![b' '; MAX_BYTES]).is_ok());
+}

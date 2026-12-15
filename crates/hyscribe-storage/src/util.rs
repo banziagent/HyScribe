@@ -19,7 +19,7 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let at = |index: usize| u32::from(chunk.get(index).copied().unwrap_or(0));
-        let group = (at(0) << 16) | (at(1) << 8) | at(2);
+        let group = (at(0) << 16) + (at(1) << 8) + at(2);
         for shift in [18, 12, 6, 0] {
             let sextet = usize::try_from((group >> shift) & 63).unwrap_or(0);
             out.push(char::from(ALPHABET.get(sextet).copied().unwrap_or(b'=')));
@@ -57,7 +57,7 @@ pub(crate) fn unbase64(text: &str) -> Option<Vec<u8>> {
     for group in body.as_bytes().chunks(4) {
         let mut value = 0u32;
         for &byte in group {
-            value = (value << 6) | sextet(byte)?;
+            value = (value << 6) + sextet(byte)?;
         }
         let missing = 4 - group.len();
         let triple = (value << (6 * missing)).to_be_bytes();

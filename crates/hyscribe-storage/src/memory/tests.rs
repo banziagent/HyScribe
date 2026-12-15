@@ -126,3 +126,17 @@ fn a_store_whose_locks_broke_fails_every_call_and_reads_as_empty() {
     assert!(store.objects().is_empty());
     assert!(store.calls().is_empty());
 }
+
+#[test]
+fn what_fits_the_limits_exactly_is_read() {
+    let store = Memory::new();
+    let options = PutOptions::default();
+    store
+        .put(&key("a.txt"), b"0123456789", &options, Condition::Absent)
+        .unwrap();
+    store
+        .put(&key("b.txt"), b"x", &options, Condition::Absent)
+        .unwrap();
+    assert!(store.get(&key("a.txt"), None, 10).unwrap().is_some());
+    assert_eq!(store.list("uploads/", 2).unwrap().len(), 2);
+}

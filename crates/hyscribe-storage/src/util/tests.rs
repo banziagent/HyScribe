@@ -96,3 +96,25 @@ fn credential_dates_are_read_as_the_calendar_gives_them() {
         assert_eq!(iso_unix(&iso), Some(unix));
     }
 }
+
+#[test]
+fn every_day_of_four_thousand_years_is_one_date() {
+    let mut last = civil(-800_000);
+    for day in -799_999..800_000 {
+        let (year, month, of_month) = civil(day);
+        assert!((1..=12).contains(&month) && (1..=31).contains(&of_month));
+        assert_eq!(days(year, month, of_month), day);
+        let next = (last.0, last.1, last.2 + 1);
+        assert!((year, month, of_month) == next || of_month == 1, "{day}");
+        last = (year, month, of_month);
+    }
+    assert_eq!(civil(0), (1970, 1, 1));
+    assert_eq!(civil(11_016), (2000, 2, 29));
+    assert_eq!(civil(-719_468), (0, 3, 1));
+}
+
+#[test]
+fn a_leap_second_is_read_and_a_second_past_it_is_not() {
+    assert_eq!(iso_unix("2016-12-31T23:59:60Z"), Some(1_483_228_800));
+    assert_eq!(iso_unix("2016-12-31T23:59:61Z"), None);
+}

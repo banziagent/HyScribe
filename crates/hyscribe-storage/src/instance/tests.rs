@@ -168,6 +168,22 @@ fn a_platform_that_refuses_or_answers_oddly_is_an_error_and_nothing_is_kept() {
         ),
         (vec![Reply::answer(200, &[], b"\xff\xfe")], Error::Malformed),
         (
+            vec![
+                Reply::answer(200, &[], b""),
+                named.clone(),
+                Reply::answer(200, &[], ROLE),
+            ],
+            Error::Malformed,
+        ),
+        (
+            vec![
+                Reply::answer(200, &[], b"has space"),
+                named.clone(),
+                Reply::answer(200, &[], ROLE),
+            ],
+            Error::Malformed,
+        ),
+        (
             vec![session.clone(), Reply::answer(404, &[], b"")],
             Error::Status(404, String::new()),
         ),
@@ -277,4 +293,14 @@ fn the_metadata_address_is_accepted_but_no_public_one_over_plain_http() {
     assert!(endpoint("http://example.com").is_err());
     assert_eq!(limits().total, Duration::from_secs(5));
     assert!(now() > 1_700_000_000);
+}
+
+#[test]
+fn a_role_name_is_what_aws_gives() {
+    for good in ["the-role", "a", "R+=,.@_-9", &"r".repeat(64)] {
+        assert!(role(good), "{good}");
+    }
+    for bad in ["", "has space", "../other", "a/b", &"r".repeat(65)] {
+        assert!(!role(bad), "{bad}");
+    }
 }

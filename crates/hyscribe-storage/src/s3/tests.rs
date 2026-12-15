@@ -509,3 +509,17 @@ fn a_virtual_hosted_bucket_is_made_at_the_root() {
     assert_eq!(bucket(&server, false).create_bucket(), Ok(()));
     assert!(seen(&server, 0).line.starts_with("PUT / "));
 }
+
+#[test]
+fn what_fits_the_limits_exactly_is_read() {
+    let server = serve(
+        vec![
+            Reply::answer(200, &[], b"abc"),
+            page(&[("a", 1), ("b", 1)], None),
+        ],
+        None,
+    );
+    let store = bucket(&server, true);
+    assert!(store.get(&key("a.jpg"), None, 3).unwrap().is_some());
+    assert_eq!(store.list("p/", 2).unwrap().len(), 2);
+}

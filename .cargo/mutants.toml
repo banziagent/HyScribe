@@ -20,4 +20,6 @@ exclude_re = [
     "hyscribe-model/src/hooks\\.rs:.*replace Dispatch::shortcode_tags -> Vec<String> with vec!\\[\\]",
     # theme-json Memo: a copy starts empty, which is what Default gives.
     "hyscribe-theme-json/src/lib\\.rs:.*replace <impl Clone for Memo>::clone -> Memo with Default::default",
+    # hyscribe-storage minio: the test harness that finds the MinIO and Azurite containers; only tests call it.
+    "hyscribe-storage/src/minio\\.rs:",
 ]
