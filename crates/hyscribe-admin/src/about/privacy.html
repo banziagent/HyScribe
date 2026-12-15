@@ -29,6 +29,9 @@
 				Fetches from other sites are off unless the server is set up with HTTP_OUTBOUND=on. They are used for embeds, RSS feeds, link previews and the requests your plugins are allowed to make, and can include your site&#8217;s address. The plugin registry is contacted by the commands that install and update plugins, and by the Add Plugins screen and the update check when those are turned on. A request to the registry names the HyScribe version that makes it and says nothing about your site.			</p>
 
 			<p>
+				Uploads are kept on the server unless it is set up with STORAGE=s3 or STORAGE=azure. They are then sent to that object store and read from it, and with STORAGE_PUBLIC_URL set the browsers of your visitors load them from that address.			</p>
+
+			<p>
 				Email leaves through the mail server set up for this site, if there is one. Avatars, where they are shown, are loaded from Gravatar by the browser of whoever views the page. To learn more, see the <a href="https://github.com/hyscaler/HyScribe/blob/main/docs/operators/security.md#outbound-fetches">security notes</a> and the <a href="https://github.com/hyscaler/HyScribe/blob/main/docs/operators/configuration.md">configuration reference</a>.			</p>
 		</div>
 	</div>

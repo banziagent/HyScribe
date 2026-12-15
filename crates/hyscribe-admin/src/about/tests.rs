@@ -99,6 +99,8 @@ fn the_about_screens_keep_wordpress_s_copy_as_its_own() {
         "unless the server is set up with HTTP_OUTBOUND=on",
         "can include your site&#8217;s address",
         "by the commands that install and update plugins",
+        "unless it is set up with STORAGE=s3 or STORAGE=azure",
+        "with STORAGE_PUBLIC_URL set the browsers of your visitors load them",
         "Email leaves through the mail server",
         "loaded from Gravatar by the browser",
     ] {
