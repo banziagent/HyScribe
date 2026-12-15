@@ -2,6 +2,13 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-15: The About, Connectors and Fonts screens stop wearing WordPress's copy as HyScribe's
+
+- The About screen and its tabs keep WordPress's name for WordPress's own copy, and a line under the tabs says HyScribe serves WordPress 7.2 and that the release notes are WordPress's; the release badge and the sentence that the admin feels faster are gone
+- The Connectors screen names its providers in plain text: a style rule hides the logos the bundle draws, and WordPress's logo behind the AI plugin callout
+- The Fonts and Connectors screens' browser titles end in HyScribe, through the wording the boot module gets before it starts
+- The tests state each difference from PHP's page against the golden
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
