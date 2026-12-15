@@ -550,7 +550,9 @@ fn every_call_to_a_store_that_hangs_up_is_a_transport_error() {
 #[test]
 fn what_fits_the_limits_exactly_is_read_from_azure() {
     let blob = |i: usize| {
-        format!("<Blob><Name>b{i}</Name><Properties><Content-Length>1</Content-Length></Properties></Blob>")
+        format!(
+            "<Blob><Name>b{i}</Name><Properties><Content-Length>1</Content-Length></Properties></Blob>"
+        )
     };
     let big: String = (0..1500).map(blob).collect();
     let big = format!("<EnumerationResults><Blobs>{big}</Blobs></EnumerationResults>");
