@@ -2279,10 +2279,12 @@ fn db_extension_users_decides_the_accounts() {
         let accounts = accounts.map(|accounts| accounts.is_some());
         (accounts, String::from_utf8(out).unwrap())
     };
+    let auto = ("DB_EXTENSION_USERS", "auto");
     let root = [
         ("DB_USER", "root"),
         ("DB_PASSWORD", "reference-only"),
         ("MODE", "primary"),
+        auto,
     ];
     let guarded = "the checker alone guards extensions' statements\n";
     let may_not =
@@ -2292,10 +2294,13 @@ fn db_extension_users_decides_the_accounts() {
         assert_eq!(on, (Ok(true), "extension database accounts: on\n".into()));
         let off = made(&[root[0], root[1], root[2], ("DB_EXTENSION_USERS", "off")]).await;
         assert_eq!(off, (Ok(false), String::new()));
-        let auto = made(&[("MODE", "primary")]).await;
+        // Without the key, the default, a main account that may makes none.
+        let default = made(&root[..3]).await;
+        assert_eq!(default, (Ok(false), String::new()));
+        let fallback = made(&[("MODE", "primary"), auto]).await;
         let line = format!("extension database accounts: off, as {may_not}; {guarded}");
-        assert_eq!(auto, (Ok(false), line));
-        let shadow = made(&[]).await;
+        assert_eq!(fallback, (Ok(false), line));
+        let shadow = made(&[auto]).await;
         let line =
             format!("extension database accounts: off, as shadow mode makes none; {guarded}");
         assert_eq!(shadow, (Ok(false), line));
@@ -2333,6 +2338,84 @@ fn db_extension_users_decides_the_accounts() {
             "{}",
             checked.1
         );
+    });
+}
+
+/// With `DB_EXTENSION_USERS` off, the start log names the accounts an
+/// earlier `auto` left, as far as the main account can list them.
+#[test]
+fn off_names_the_accounts_left_behind() {
+    let _saves = SAVES.lock().unwrap_or_else(|e| e.into_inner());
+    let home = tempfile::tempdir().unwrap();
+    let home = home.path();
+    let manifest = include_bytes!("../../hyscribe-ext/guest/hyscribe.ext.toml");
+    let package = hyscribe_testkit::hyx::zip(&[
+        ("hyscribe.ext.toml", manifest, true),
+        ("extension.wasm", guest::component(), true),
+    ]);
+    let file = home.join("hyscribe-test-0.1.0.hyx");
+    std::fs::write(&file, package).unwrap();
+    let installed = run_with(
+        &["plugin", "install", "--unsigned", file.to_str().unwrap()],
+        &[],
+        home,
+    );
+    assert_eq!(installed.code, 0);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let logged = async |pairs: &[(&str, &str)]| {
+        let mut values: HashMap<String, String> = fixture_db()
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value))
+            .collect();
+        values.extend(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        let config = hyscribe_config::from_map(&values).unwrap();
+        let writer = hyscribe_db::Writer::open(&config.database, config.mode).await;
+        let mut out = Vec::new();
+        left_accounts(&config, writer.unwrap().as_ref(), home, &mut out).await;
+        String::from_utf8(out).unwrap()
+    };
+    let root = [
+        ("DB_USER", "root"),
+        ("DB_PASSWORD", "reference-only"),
+        ("MODE", "primary"),
+    ];
+    runtime.block_on(async {
+        assert_eq!(logged(&root).await, "");
+        let database = hyscribe_config::Database {
+            user: "root".into(),
+            password: hyscribe_config::Secret::new("reference-only"),
+            ..hyscribe_testkit::fixture_database()
+        };
+        let writer = hyscribe_db::Writer::open(&database, Mode::Primary).await;
+        let accounts = writer.unwrap().unwrap().accounts(&database).await.unwrap();
+        let posts = ["posts".to_string()];
+        let read = hyscribe_db::Granted {
+            own: &[],
+            read: &posts,
+            write: &[],
+            personal: false,
+        };
+        accounts.grant("hyscribe-test", Ok("first-pw".into()), read).await.unwrap();
+        let name = accounts.name("hyscribe-test");
+        let how = "drop each with DROP USER, or `hyscribe plugin delete <id>` for its extension";
+        let line = format!("extension database accounts: off, 1 made earlier remain ({name}); {how}\n");
+        assert_eq!(logged(&root).await, line);
+        let explicit = [root[0], root[1], root[2], ("DB_EXTENSION_USERS", "off")];
+        assert_eq!(logged(&explicit).await, line);
+        // Only `off` speaks of them, and shadow mode has no writer to ask.
+        assert_eq!(logged(&[root[0], root[1], root[2], ("DB_EXTENSION_USERS", "auto")]).await, "");
+        assert_eq!(logged(&[]).await, "");
+        accounts.remove("hyscribe-test").await.unwrap();
+        assert_eq!(logged(&root).await, "");
+        // A main account that cannot read the server's users cannot count.
+        let unknown = logged(&[("MODE", "primary")]).await;
+        let line = format!(
+            "extension database accounts: off, 1 installed extension(s) may have accounts made earlier, which wordpress cannot list; {how}\n"
+        );
+        assert_eq!(unknown, line);
     });
 }
 

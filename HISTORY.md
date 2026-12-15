@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-15: Extension database accounts are an opt-in
+
+- `DB_EXTENSION_USERS` defaults to `off` (ADR 0025 amendment): per-extension database accounts stay available with `auto` or `on`, and the SQL checker with the manifest's grants is the limit of an extension's statements without them
+- Accounts an earlier `auto` made are not dropped at start; the start log says how many remain and how to drop them, and `hyscribe plugin delete` still drops its extension's account
+- README, the roadmap and the deployment notes no longer present the accounts as a feature of the extension runtime
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode

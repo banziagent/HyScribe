@@ -502,6 +502,12 @@ fn settle_accounts(home: &Path, env: &HashMap<String, String>) {
 /// (ADR 0025); one that cannot be dropped stays unused, as its password went
 /// with the service that made it.
 fn drop_account(config: &hyscribe_config::Config, id: &str) -> Result<(), String> {
+    // Accounts an earlier `auto` made go with their extension, whatever the setting now.
+    let mut config = config.clone();
+    if config.extension_users == hyscribe_config::ExtensionUsers::Off {
+        config.extension_users = hyscribe_config::ExtensionUsers::Auto;
+    }
+    let config = &config;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -735,6 +741,7 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                 .map_err(|err| format!("cannot connect to the database: {err}"))?;
             let writer = open_writer(&config.database, config.mode, out).await?;
             let accounts = extension_accounts(&config, writer.as_ref(), out).await?;
+            left_accounts(&config, writer.as_ref(), home, out).await;
             let site =
                 hyscribe_http::Site::load(db, config.home_url.clone(), config.site_url.clone())
                     .await
@@ -895,6 +902,44 @@ async fn extension_accounts<W: Write + ?Sized>(
                 "extension database accounts: off, as {why}; the checker alone guards extensions' statements"
             );
             Ok(None)
+        }
+    }
+}
+
+/// With `DB_EXTENSION_USERS` off, one line naming the accounts an earlier
+/// `auto` left on the server, which the host neither uses nor drops, and how
+/// to drop them.
+async fn left_accounts<W: Write + ?Sized>(
+    config: &hyscribe_config::Config,
+    writer: Option<&hyscribe_db::Writer>,
+    home: &Path,
+    out: &mut W,
+) {
+    let Some(writer) = writer else { return };
+    if config.extension_users != hyscribe_config::ExtensionUsers::Off {
+        return;
+    }
+    let ids: Vec<String> = hyscribe_ext::installed::list(&home.join("plugins"))
+        .into_iter()
+        .map(|found| found.manifest.id)
+        .collect();
+    let how = "drop each with DROP USER, or `hyscribe plugin delete <id>` for its extension";
+    match writer.left_accounts(&config.database, &ids).await {
+        Ok(found) if !found.is_empty() => {
+            let _ = writeln!(
+                out,
+                "extension database accounts: off, {} made earlier remain ({}); {how}",
+                found.len(),
+                found.join(", ")
+            );
+        }
+        Ok(_) => {}
+        Err(maybe) => {
+            let _ = writeln!(
+                out,
+                "extension database accounts: off, {maybe} installed extension(s) may have accounts made earlier, which {} cannot list; {how}",
+                config.database.user
+            );
         }
     }
 }

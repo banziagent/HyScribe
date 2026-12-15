@@ -69,7 +69,7 @@ fn defaults_are_safe() {
             extension_trusted_keys: Vec::new(),
             extension_registry: Some(DEFAULT_REGISTRY.to_string()),
             extension_update_check: false,
-            extension_users: ExtensionUsers::Auto,
+            extension_users: ExtensionUsers::Off,
             embed_allowed: EmbedAllowed {
                 providers: true,
                 hosts: Vec::new(),
@@ -395,6 +395,8 @@ fn reads_every_key() {
     assert_eq!(config.extension_users, ExtensionUsers::On);
     let off = from_map(&with(&[("DB_EXTENSION_USERS", "off")])).unwrap();
     assert_eq!(off.extension_users, ExtensionUsers::Off);
+    let auto = from_map(&with(&[("DB_EXTENSION_USERS", "auto")])).unwrap();
+    assert_eq!(auto.extension_users, ExtensionUsers::Auto);
     assert_eq!(config.extension_trusted_keys, ["RWQa", "RWQb"]);
     let registry = config.extension_registry.as_deref();
     assert_eq!(registry, Some("https://mirror.example/hyscribe/"));
