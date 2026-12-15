@@ -15,7 +15,7 @@ use hyscribe_testkit::registry::Served;
 use tower::ServiceExt;
 
 use crate::admin::saves::posts::tests::unnonced;
-use crate::admin::tests::{SAVES, logged_in, page_of, send, session_nonce};
+use crate::admin::tests::{SAVES, logged_in_at, page_of, send, session_nonce};
 use crate::extensions::tests::{MANIFEST, guest, install as install_extension};
 use crate::{BrowserInstall, Site};
 
@@ -212,6 +212,11 @@ impl Test {
 
     /// The site over the database `name`.
     async fn over(name: &str, setup: Setup) -> Test {
+        Test::at(name, "http://127.0.0.1:8081", setup).await
+    }
+
+    /// [`Test::over`] with `url` as the home and site URLs.
+    async fn at(name: &str, url: &str, setup: Setup) -> Test {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
         let plugins = home.join("plugins");
@@ -226,7 +231,7 @@ impl Test {
             let kept = remote.refresh(&home.join("registry"), &keys, now()).await;
             kept.unwrap();
         }
-        let (site, cookies) = logged_in(name, &dir.path().join("sessions")).await;
+        let (site, cookies) = logged_in_at(name, &dir.path().join("sessions"), url).await;
         let site = Arc::try_unwrap(site).ok().unwrap();
         let constants = hyscribe_config::Constants {
             browser_install: setup.on,
@@ -742,6 +747,23 @@ async fn the_live_search_answers_as_php() {
     let (head, items) = hyscribe_testkit::live_search(&ours);
     assert_eq!((head, items.as_str()), (php.clone(), ""));
     assert_eq!((status.as_str(), ours), (php_status.as_str(), php));
+}
+
+/// Under an HTTPS address the list pages from HTTPS, and nothing else
+/// differs.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_live_search_pages_under_the_sites_scheme() {
+    let (plain, secure) = ("http://127.0.0.1:8081", "https://127.0.0.1:8081");
+    let mut lists = Vec::new();
+    for url in [plain, secure] {
+        let test = Test::at("wordpress", url, ON).await;
+        let (status, json) = test.search("s=forms&type=term").await;
+        assert_eq!(status, StatusCode::OK, "{url}");
+        let (_, list) = hyscribe_testkit::live_search(&json);
+        assert!(list.contains(&format!("{url}/hs-admin/plugin-install?")));
+        lists.push(unnonced(&list));
+    }
+    assert_eq!(lists[0].replace(plain, secure), lists[1]);
 }
 
 /// Without the switch, and for what the search does not read, the live

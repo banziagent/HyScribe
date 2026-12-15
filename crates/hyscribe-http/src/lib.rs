@@ -676,6 +676,14 @@ impl Site {
         )
     }
 
+    /// `home` without its folder, as `redirect_canonical()` builds a
+    /// location from: a requested path already starts with the folder.
+    fn origin(&self) -> &str {
+        self.home
+            .strip_suffix(home_path(&self.home))
+            .unwrap_or(&self.home)
+    }
+
     /// The rewrite rules for the permalink options as they are now, with
     /// the running extensions' own.
     fn build_rewriter(&mut self) {
@@ -2041,7 +2049,7 @@ fn cleaned(
     // Any `s` makes a search, unless a post is asked for.
     let search = query.contains_key("s") && single_post(query).is_none();
     let redirect = (!search && !reserved(path) && clean != raw && stays_clean(&clean))
-        .then(|| with_query(&format!("{}{path}", site.home), &clean));
+        .then(|| with_query(&format!("{}{path}", site.origin()), &clean));
     match outcome {
         Outcome::Redirect(location) => Outcome::Redirect(clean_location(&location, tidy)),
         Outcome::Feed(page, mut feed) => {
@@ -2364,14 +2372,12 @@ fn now() -> i64 {
 /// The canonical form of `path` with plain permalinks, as
 /// `redirect_canonical()` gives it: a trailing `/index.php` goes to `/`, an
 /// `/index.php/` inside it to `/`, the front page takes a trailing slash,
-/// and a run of slashes becomes one. `None` when `path` is canonical.
+/// and a run of slashes becomes one; `feed=rss` in its query goes to RSS2 on
+/// the way. `None` when `path` is canonical.
 fn canonical_path(site: &Site, path: &str, raw_query: Option<&str>) -> Option<String> {
-    let query = raw_query.map(|q| format!("?{q}")).unwrap_or_default();
-    // A requested path already starts with the home URL's folder.
-    let origin = site
-        .home
-        .strip_suffix(home_path(&site.home))
-        .unwrap_or(&site.home);
+    let query = raw_query.map(|_| format!("?{}", rss2_query(raw_query)));
+    let query = query.unwrap_or_default();
+    let origin = site.origin();
     let stripped = canonical::strip_index(path).unwrap_or_else(|| path.to_string());
     let mut canonical = stripped.replace("/index.php/", "/");
     // The home page these paths show takes it only as `is_front_page()`.
@@ -2525,7 +2531,7 @@ async fn route(
     // A negative or array `p` is `error=404` too: the 404 page with a 200
     // (where `WP::send_headers()` sends the var's own status), or where an
     // invalid date or the post of `p`, `page_id` or `attachment_id` sends it.
-    let current = format!("{}{path}?{}", site.home, raw_query.unwrap_or_default());
+    let current = format!("{}{path}?{}", site.origin(), raw_query.unwrap_or_default());
     // `subpost_id`, when set, is `attachment_id`.
     let attachment = ["subpost_id", "attachment_id"]
         .iter()
@@ -3462,7 +3468,7 @@ fn list_templates(
 
 /// `redirect_canonical()` for `feed=rss`: the same request with `feed=rss2`.
 fn rss2_location(site: &Site, path: &str, raw_query: Option<&str>) -> String {
-    format!("{}{path}?{}", site.home, rss2_query(raw_query))
+    format!("{}{path}?{}", site.origin(), rss2_query(raw_query))
 }
 
 /// `raw_query` with `feed=rss` as `feed=rss2`.

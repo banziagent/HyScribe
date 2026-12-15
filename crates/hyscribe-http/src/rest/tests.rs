@@ -96,12 +96,20 @@ async fn nonce_at(site: &Arc<Site>, user: u64, token: Vec<u8>, at: i64) -> Strin
 }
 
 /// The REST nonces a response may carry for the user `user` logged in with
-/// `cookie` (a visitor with none), who sent `sent`: it, and the next tick's,
-/// which a response sends once that tick begins while the one sent still
-/// verifies.
-async fn sent_nonces(site: &Arc<Site>, user: u64, cookie: &str, sent: &str) -> Vec<String> {
-    let token = match cookie.split_once('=') {
-        Some((_, value)) => parse_auth_cookie(&urldecode(value.as_bytes()))
+/// the `cookie` header (a visitor with none), who sent `sent`: it, and the
+/// next tick's, which a response sends once that tick begins while the one
+/// sent still verifies.
+pub(crate) async fn sent_nonces(
+    site: &Arc<Site>,
+    user: u64,
+    cookie: &str,
+    sent: &str,
+) -> Vec<String> {
+    let token = match cookie
+        .split("; ")
+        .find(|cookie| cookie.starts_with("hyscribe_logged_in_"))
+    {
+        Some(auth) => parse_auth_cookie(&urldecode(auth.split_once('=').unwrap().1.as_bytes()))
             .unwrap()
             .token
             .to_vec(),
@@ -117,7 +125,7 @@ async fn sent_nonces(site: &Arc<Site>, user: u64, cookie: &str, sent: &str) -> V
 }
 
 /// `text` with each of `nonces` as `%nonce%`.
-fn unnonced(text: &str, nonces: &[String]) -> String {
+pub(crate) fn unnonced(text: &str, nonces: &[String]) -> String {
     nonces.iter().fold(text.to_string(), |text, nonce| {
         text.replace(nonce.as_str(), "%nonce%")
     })

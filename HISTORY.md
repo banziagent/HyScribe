@@ -2,6 +2,15 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-15: Redirects under a home URL in a folder keep the folder once
+
+- With the home URL in a folder, the redirect that cleans a query (`/blog/?p=1.`) and the one from `feed=rss` to `feed=rss2` repeated the folder; every canonical redirect now starts from the home URL without it, as PHP's do. `/index.php?feed=rss` reaches the RSS2 feed in one redirect, not two. Thirteen more of PHP's answers are in the goldens
+
+## 2026-12-15: The About screen's Privacy tab says what HyScribe sends
+
+- The Privacy tab's text is HyScribe's own: WordPress's says the site may send data to WordPress.org, which HyScribe does not do. It names what the server does contact: the fetches behind `HTTP_OUTBOUND`, the plugin registry, the mail relay, and Gravatar from the viewer's browser
+- The rest of the page stays PHP's, and the tests state the difference against the golden
+
 ## 2026-12-15: The About, Connectors and Fonts screens stop wearing WordPress's copy as HyScribe's
 
 - The About screen and its tabs keep WordPress's name for WordPress's own copy, and a line under the tabs says HyScribe serves WordPress 7.2 and that the release notes are WordPress's; the release badge and the sentence that the admin feels faster are gone

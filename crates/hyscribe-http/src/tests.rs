@@ -4376,7 +4376,7 @@ async fn folder_pages_match_php() {
         .unwrap();
     let golden = include_str!("../tests/golden/pages-folder.tsv");
     assert_listed_pages("wordpress_saves", golden, None, "").await;
-    assert_eq!(golden.lines().count(), 25);
+    assert_eq!(golden.lines().count(), 38);
     // The canonical address itself is served, as PHP does (its body names
     // the oracle's root content URL, so it is not in the golden).
     let home = "http://127.0.0.1:8180/blog";
