@@ -94,6 +94,8 @@ fn a_url_is_refused_without_its_value_in_the_message() {
         format!("mysql://u:{secret}%2@db/x"),
         format!("mysql://u:{secret}%+f@db/x"),
         format!("mysql://u:{secret}%ff@db/x"),
+        format!("mysql://u%zz:{secret}@db/x"),
+        format!("mysql://u:{secret}@db/x%zz"),
     ];
     for url in urls {
         let message = refusal(&url);

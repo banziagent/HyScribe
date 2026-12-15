@@ -314,6 +314,11 @@ fn no_configuration_and_no_database_are_errors() {
         none.starts_with("no configuration: set DATABASE_URL"),
         "{none}"
     );
+    let partial: HashMap<String, String> = [("DB_NAME".to_string(), "x".to_string())].into();
+    assert_eq!(
+        run(home().path(), &partial, true, NOW).unwrap_err(),
+        "DB_USER is not set"
+    );
     let mut env = platform(&[]);
     env.insert(
         "DATABASE_URL".into(),

@@ -39,35 +39,37 @@ pub(crate) fn run(
             missing.join(", ")
         ));
     }
-    let runtime = tokio::runtime::Builder::new_current_thread()
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(crate::failed("cannot start the runtime".into()))?;
-    runtime.block_on(async {
-        let database = &config.database;
-        if if_missing && Plan::installed(database).await? {
-            return Ok(format!(
-                "{} already holds a WordPress install: nothing to do\n",
-                database.name
-            ));
-        }
-        let site = new_site::new_site(&values).map_err(|err| err.to_string())?;
-        let answers = Answers {
-            title: &site.title,
-            login: &site.login,
-            password: site.password.expose(),
-            repeat: site.password.expose(),
-            email: &site.email,
-            public: site.public,
-            home: &site.home,
-        };
-        let installed = Plan::new(&answers, now)?.install(database).await?;
-        Ok(format!(
-            "Installed the site's {} tables and first content in {}\n",
-            installed.tables.len(),
-            database.name
-        ))
-    })
+        .map_err(crate::failed("cannot start the runtime".into()))
+        .and_then(|runtime| {
+            runtime.block_on(async {
+                let database = &config.database;
+                if if_missing && Plan::installed(database).await? {
+                    return Ok(format!(
+                        "{} already holds a WordPress install: nothing to do\n",
+                        database.name
+                    ));
+                }
+                let site = new_site::new_site(&values).map_err(|err| err.to_string())?;
+                let answers = Answers {
+                    title: &site.title,
+                    login: &site.login,
+                    password: site.password.expose(),
+                    repeat: site.password.expose(),
+                    email: &site.email,
+                    public: site.public,
+                    home: &site.home,
+                };
+                let installed = Plan::new(&answers, now)?.install(database).await?;
+                Ok(format!(
+                    "Installed the site's {} tables and first content in {}\n",
+                    installed.tables.len(),
+                    database.name
+                ))
+            })
+        })
 }
 
 #[cfg(test)]
