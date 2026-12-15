@@ -739,6 +739,8 @@ async fn the_live_search_answers_as_php() {
     let denied = Test::new(Setup { on: false, ..ON }).await;
     let (status, ours) = denied.search("s=forms&type=term").await;
     let (php_status, php) = ajax_golden("x30on", "s=forms type=term", true, "editor");
+    let (head, items) = hyscribe_testkit::live_search(&ours);
+    assert_eq!((head, items.as_str()), (php.clone(), ""));
     assert_eq!((status.as_str(), ours), (php_status.as_str(), php));
 }
 
