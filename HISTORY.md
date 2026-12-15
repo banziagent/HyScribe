@@ -20,6 +20,11 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - The address is read as before: the last `X-Forwarded-For` entry from a believed peer, the peer itself otherwise; a public peer cannot name an address, tested at each range's edge and through the login limits, and a test checks that no other code reads a forwarding header or the connection's peer
 - The start log and `hyscribe config check` warn that the port must be reachable only through the proxy, and name a `BIND_HOST` outside the private ranges
 
+## 2026-12-14: Configuration from a platform's environment, and a site made without a browser
+
+- `DATABASE_URL` from the process environment fills the `DB_*` keys nothing else sets (an explicit key wins, the value is never printed), `BIND_HOST=::` listens on IPv6 and IPv4 together where the system allows it, and `PORT` is read from the environment as before (ADR 0005 amendment)
+- `hyscribe install [--if-missing]` creates a new site from `INSTALL_*` keys and `WP_HOME` with the setup wizard's install, so it writes the rows PHP's `wp_install()` leaves; with `--if-missing` an existing install is left alone and the exit code is 0
+
 ## 2026-12-14: Uploads written into the folder that was checked
 
 - On Unix, an upload is written into the folder that was checked: the folder is kept open once it is made and checked, and the listing that numbers the file's name, the temporary file, its mode and its final name all work in that open folder, never by path again
@@ -37,11 +42,6 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Every folder and file an installation writes gets an explicit private mode
 - The screenshot comparison refuses outside servers on both sides alike, so a Gravatar avatar answering late no longer shows in a picture; CI keeps its coverage report when the 100% gate fails
 - The release archives carry WordPress 7.2's `license.txt`, and the Windows build unpacks the pinned classic themes with its own `tar`
-## 2026-12-14: Configuration from a platform's environment, and a site made without a browser
-
-- `DATABASE_URL` from the process environment fills the `DB_*` keys nothing else sets (an explicit key wins, the value is never printed), `BIND_HOST=::` listens on IPv6 and IPv4 together where the system allows it, and `PORT` is read from the environment as before (ADR 0005 amendment)
-- `hyscribe install [--if-missing]` creates a new site from `INSTALL_*` keys and `WP_HOME` with the setup wizard's install, so it writes the rows PHP's `wp_install()` leaves; with `--if-missing` an existing install is left alone and the exit code is 0
-
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
