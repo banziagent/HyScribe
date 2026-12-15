@@ -18,6 +18,16 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - A file in the uploads that is not a regular file, a FIFO among them, is neither served nor read for an image's size, and is opened without waiting on it
 - The uploads folder itself, and the folders above it, may still be links
 
+## 2026-12-14: v0.2.6
+
+- The WordPress 7.2 release: HyScribe serves and is checked against WordPress 7.2, stays compatible back to 7.0, and upgrades a `db_version` 61833 database to 64486 from hs-admin's Database Update Required screen or with `hyscribe upgrade`, writing what PHP's upgrade writes
+- Ipsum, 7.2's default theme, is built in; sites upgraded from 7.0 or 7.1 keep Twenty Twenty-Five
+- hs-admin has 7.2's About, Credits, Freedoms, Privacy, Contribute, Fonts and Connectors screens; the Connectors screen counts an installed extension as the plugin it stands in for
+- Extensions schedule WP-Cron events, read granted options in `init`, read the page context on `template_redirect` and in REST requests, read user meta through `[users] meta`, and query posts by `cat` and `tag_id` and terms by `parent`; the guides of all eight languages cover these
+- Every folder and file an installation writes gets an explicit private mode
+- The screenshot comparison refuses outside servers on both sides alike, so a Gravatar avatar answering late no longer shows in a picture; CI keeps its coverage report when the 100% gate fails
+- The release archives carry WordPress 7.2's `license.txt`, and the Windows build unpacks the pinned classic themes with its own `tar`
+
 ## 2026-12-12: Folders and lock files stay in place
 
 - Upload folders are made only inside `uploads/`: each one is made and opened from the folder above it without following a link, so a parent reference, a link or a file in place of a folder is refused, and only the folders made there are given their parent's mode
