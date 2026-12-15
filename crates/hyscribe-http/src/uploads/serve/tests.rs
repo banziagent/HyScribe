@@ -481,3 +481,19 @@ async fn a_fifo_is_not_served() {
     let served = tokio::time::timeout(secs, asked).await;
     assert!(served.unwrap().is_none());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_range_of_one_byte_is_streamed() {
+    let _turn = TURNS.lock().await;
+    let store = Arc::new(Memory::new());
+    store.insert("site/uploads/2026/11/ten.mp3", b"0123456789");
+    let site = bucketed(&store, None).await;
+    let one = ask(
+        &site,
+        "/wp-content/uploads/2026/11/ten.mp3",
+        &[("range", "bytes=3-3")],
+    )
+    .await;
+    assert_eq!(one.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(text(one).await, b"3");
+}

@@ -149,6 +149,7 @@ fn failures_are_told_and_the_rest_goes_on() {
         "{}",
         report.text
     );
+    assert!(report.text.contains("Transport(Timeout)"), "{}", report.text);
     assert_eq!(store.objects().len(), 2);
     // A put that lands at another size is caught.
     let store = Memory::new();

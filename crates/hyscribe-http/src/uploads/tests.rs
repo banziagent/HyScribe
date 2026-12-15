@@ -1356,6 +1356,17 @@ async fn the_size_of_an_image_in_a_bucket_is_read_from_its_first_bytes() {
     late.extend(tail);
     store.insert("site/uploads/2026/11/c.jpg", &late);
     assert!(uploads.image_size("2026/11/c.jpg").is_some());
+    // A file shorter than the first part is read once.
+    store.insert("site/uploads/2026/11/d.txt", b"Plain notes.");
+    assert_eq!(uploads.image_size("2026/11/d.txt"), None);
+    let reads = store
+        .calls()
+        .iter()
+        .filter(|(call, key)| {
+            *call == hyscribe_storage::memory::Call::Get && key.ends_with("d.txt")
+        })
+        .count();
+    assert_eq!(reads, 1);
 }
 
 /// Uploads, their sizes, a range, a condition and a delete against a real store: the MinIO container.
