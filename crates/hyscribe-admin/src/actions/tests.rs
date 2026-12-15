@@ -881,6 +881,20 @@ fn ajax_actions() {
             "action=save-user-color-scheme&nonce=%nonce:save-color-scheme%",
             200,
         ),
+        // The live search of Add Plugins, past `check_ajax_referer( 'updates' )`.
+        (
+            "action=search-install-plugins&_ajax_nonce=%nonce:updates%",
+            501,
+        ),
+        (
+            "action=search-install-plugins&_wpnonce=%nonce:updates%",
+            501,
+        ),
+        ("action=search-install-plugins", 403),
+        (
+            "action=search-install-plugins&_ajax_nonce=%nonce:heartbeat-nonce%",
+            403,
+        ),
     ] {
         assert_eq!(
             outcome(&admin, "admin-ajax.php", Some(body)),

@@ -1464,6 +1464,7 @@ fn ajax_action(site: &dyn ActionSite, asked: &Asked, action: &str) -> Checked {
             ajax_referer(site, asked, nonce, None)?;
             Err(site_health_error())
         }
+        "search-install-plugins" => ajax_referer(site, asked, "updates", None),
         "health-check-site-status-result" => {
             ajax_referer(site, asked, "health-check-site-status-result", None)?;
             if site.current_user_can("view_site_health_checks", &[]) {

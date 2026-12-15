@@ -41,6 +41,24 @@ fn golden(variant: &str, request: &str, role: &str) -> (String, String) {
     )
 }
 
+/// The recorded status and JSON of the live search for `fields` as `variant`
+/// and `role`, and with `nonce` as the request has it.
+fn ajax_golden(variant: &str, fields: &str, nonce: bool, role: &str) -> (String, String) {
+    let nonce = if nonce {
+        "_ajax_nonce=%nonce:updates% "
+    } else {
+        ""
+    };
+    let request = format!(
+        "POST admin-ajax.php action=search-install-plugins {nonce}pagenow=plugin-install tab=search {fields}"
+    );
+    let start = format!("{variant}\t{request}\t{role}\t");
+    let row = GOLDEN.lines().find(|line| line.starts_with(&start));
+    let fields: Vec<&str> = row.unwrap().split('\t').collect();
+    let body = String::from_utf8(hyscribe_testkit::unhex(fields[4])).unwrap();
+    (fields[3].to_string(), body)
+}
+
 /// Fails with where `ours` first differs from `php`, nonces and the time
 /// aside.
 fn same(php: &str, ours: &str, what: &str) {
@@ -243,6 +261,17 @@ impl Test {
     async fn get(&self, uri: &str) -> (StatusCode, String) {
         let response = send(&self.site, "GET", uri, &self.cookies, None).await;
         (response.status(), page_of(response).await)
+    }
+
+    /// The live search's request with `fields` and the nonce of `updates`.
+    async fn search(&self, fields: &str) -> (StatusCode, String) {
+        let nonce = self.nonce("updates").await;
+        let body = format!(
+            "action=search-install-plugins&_ajax_nonce={nonce}&pagenow=plugin-install&tab=search&{fields}"
+        );
+        let form = "application/x-www-form-urlencoded";
+        self.post_body("/hs-admin/admin-ajax", form, body.into_bytes())
+            .await
     }
 
     async fn nonce(&self, action: &str) -> String {
@@ -641,6 +670,122 @@ async fn a_registry_plugin_installs_once_confirmed() {
         );
         assert!(page.contains(&format!("<p>{why}</p>")), "{page}");
         assert!(test.files().is_empty());
+    }
+}
+
+/// The live search lists what the screen's search lists, as PHP's Ajax
+/// answer does, and says why when the registry cannot be listed.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_live_search_answers_as_php() {
+    let test = Test::new(Setup {
+        installed: true,
+        ..ON
+    })
+    .await;
+    for (fields, recorded) in [
+        ("s=forms&type=term", "s=forms type=term"),
+        ("s=FORMS&type=term", "s=FORMS type=term"),
+        ("s=hyscribe&type=term", "s=hyscribe type=term"),
+        ("s=nothing&type=term", "s=nothing type=term"),
+        ("s=&type=term", "s= type=term"),
+        ("s=forms&type=tag", "s=forms type=tag"),
+        ("s=forms&type=author", "s=forms type=author"),
+        ("s=forms", "s=forms"),
+        // Slashes as `$_POST` has them, a term decoded again, an apostrophe.
+        ("s=a%5Cb&type=term", "s=a\\b type=term"),
+        ("s=%2568yscribe&type=term", "s=%68yscribe type=term"),
+        ("s=it%27s&type=term", "s=it's type=term"),
+    ] {
+        let (status, ours) = test.search(fields).await;
+        let (php_status, php) = ajax_golden("x30on", recorded, true, "administrator");
+        assert_eq!((status.as_str(), php_status.as_str()), ("200", "200"));
+        let (ours, php) = (
+            hyscribe_testkit::live_search(&ours),
+            hyscribe_testkit::live_search(&php),
+        );
+        assert_eq!(php.0, ours.0, "{fields}");
+        let php = hyscribe_testkit::plugin_cards_cut(&hyscribe_testkit::hs_admin_page(&php.1));
+        same(&php, &ours.1, fields);
+    }
+    // The nonce of `updates`, from the query or the form, and no other.
+    let (php_status, php) = ajax_golden("x30on", "s=forms type=term", false, "administrator");
+    let body = "action=search-install-plugins&pagenow=plugin-install&tab=search&s=forms&type=term";
+    let form = "application/x-www-form-urlencoded";
+    let (status, ours) = test
+        .post_body("/hs-admin/admin-ajax", form, body.as_bytes().to_vec())
+        .await;
+    assert_eq!((status.as_str(), ours.as_str()), (&*php_status, &*php));
+    let wrong = format!("{body}&_ajax_nonce=0123456789").into_bytes();
+    let (status, ours) = test.post_body("/hs-admin/admin-ajax", form, wrong).await;
+    let (php_status, php) = ajax_golden("x30on", "s=forms type=term", false, "administrator");
+    assert_eq!((status.as_str(), ours.as_str()), (&*php_status, &*php));
+    // The registry cannot be used: its refusal fills the list.
+    let none = Test::new(Setup {
+        keys: false,
+        kept: false,
+        installed: true,
+        ..ON
+    })
+    .await;
+    let (_, ours) = none.search("s=forms&type=term").await;
+    let (_, php) = ajax_golden("x30none", "s=forms type=term", true, "administrator");
+    let (ours, php) = (
+        hyscribe_testkit::live_search(&ours),
+        hyscribe_testkit::live_search(&php),
+    );
+    assert_eq!(php.0, ours.0);
+    same(&hyscribe_testkit::hs_admin_page(&php.1), &ours.1, "none");
+    // Without the capability: PHP's refusal, and the registry never read.
+    let denied = Test::new(Setup { on: false, ..ON }).await;
+    let (status, ours) = denied.search("s=forms&type=term").await;
+    let (php_status, php) = ajax_golden("x30on", "s=forms type=term", true, "editor");
+    let (head, items) = hyscribe_testkit::live_search(&ours);
+    assert_eq!((head, items.as_str()), (php.clone(), ""));
+    assert_eq!((status.as_str(), ours), (php_status.as_str(), php));
+}
+
+/// Without the switch, and for what the search does not read, the live
+/// search answers 501.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_live_search_reads_only_its_own_request() {
+    let off = Test::new(Setup {
+        on: false,
+        data: false,
+        ..ON
+    })
+    .await;
+    assert_eq!(off.search("s=forms").await.0, StatusCode::NOT_IMPLEMENTED);
+    let test = Test::new(ON).await;
+    for fields in [
+        "s=forms&paged=2",
+        "s=forms&from=import",
+        "s[]=forms",
+        "s=forms&tab=registry",
+        "pagenow=plugins",
+        "s=%FF",
+    ] {
+        let (status, _) = test.search(fields).await;
+        assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{fields}");
+    }
+    let nonce = test.nonce("updates").await;
+    let form = "application/x-www-form-urlencoded";
+    for (uri, body) in [
+        (
+            "/hs-admin/admin-ajax?s=forms",
+            "action=search-install-plugins",
+        ),
+        (
+            "/hs-admin/admin-ajax",
+            "action=search-install-plugins&tab=search&s=forms",
+        ),
+        (
+            "/hs-admin/admin-ajax",
+            "action=search-install-plugins&pagenow=plugin-install&s=forms",
+        ),
+    ] {
+        let sent = format!("{body}&_ajax_nonce={nonce}");
+        let (status, _) = test.post_body(uri, form, sent.into_bytes()).await;
+        assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{uri} {body}");
     }
 }
 

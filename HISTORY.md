@@ -32,6 +32,12 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - `DATABASE_URL` from the process environment fills the `DB_*` keys nothing else sets (an explicit key wins, the value is never printed), `BIND_HOST=::` listens on IPv6 and IPv4 together where the system allows it, and `PORT` is read from the environment as before (ADR 0005 amendment)
 - `hyscribe install [--if-missing]` creates a new site from `INSTALL_*` keys and `WP_HOME` with the setup wizard's install, so it writes the rows PHP's `wp_install()` leaves; with `--if-missing` an existing install is left alone and the exit code is 0
 
+## 2026-12-14: Add Plugins live search and card icons
+
+- With `EXTENSION_BROWSER_INSTALL=on`, the search box of Add Plugins lists as you type: `admin-ajax.php`'s `search-install-plugins` answers over the same index as the screen's own search, with PHP's checks (the `updates` nonce, then `install_plugins`) and its JSON, matched byte for byte (nonces masked) against `reference/plugin-install/golden.sh`
+- A search term is no longer decoded a second time before it is matched, as PHP 7.2's list does not
+- Each card shows HyScribe's mark as its icon in place of an empty address, which a browser showed as a broken image; PHP prints whatever icon address `plugins_api` gives and has no icon of its own to fall back to
+
 ## 2026-12-14: Uploads written into the folder that was checked
 
 - On Unix, an upload is written into the folder that was checked: the folder is kept open once it is made and checked, and the listing that numbers the file's name, the temporary file, its mode and its final name all work in that open folder, never by path again
