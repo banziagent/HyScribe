@@ -105,9 +105,11 @@ fn multipart(
     body
 }
 
-/// The cookies of `login`, user `id`, logged in at `/hs-login`, and their
-/// REST and `media-form` nonces.
-async fn logged_in(site: &Arc<Site>, login: &str, user: u64) -> (String, (String, String)) {
+/// The cookies of `login`, user `id`, logged in at `/hs-login`; their REST
+/// and `media-form` nonces; and the nonces a response may carry: those two
+/// and the next tick's, which a response embeds once that tick begins
+/// while the ones sent still verify.
+async fn logged_in(site: &Arc<Site>, login: &str, user: u64) -> Login {
     let request = axum::http::Request::builder()
         .method("POST")
         .uri("/hs-login")
@@ -135,14 +137,20 @@ async fn logged_in(site: &Arc<Site>, login: &str, user: u64) -> (String, (String
     let value = urldecode(logged_in.split_once('=').unwrap().1.as_bytes());
     let token = parse_auth_cookie(&value).unwrap().token.to_vec();
     let (site, handle) = (Arc::clone(site), Handle::current());
-    let nonces = tokio::task::spawn_blocking(move || {
-        let mut reads = LoginReads::new(&site, handle, now());
-        reads.act_as(user, token);
-        (reads.nonce("wp_rest"), reads.nonce("media-form"))
+    let (nonces, masks) = tokio::task::spawn_blocking(move || {
+        let pair = |at: i64| {
+            let mut reads = LoginReads::new(&site, handle.clone(), at);
+            reads.act_as(user, token.clone());
+            (reads.nonce("wp_rest"), reads.nonce("media-form"))
+        };
+        let (current, next) = (pair(now()), pair(now() + 43_200));
+        let mut masks = vec![current.0.clone(), current.1.clone(), next.0, next.1];
+        masks.dedup();
+        (current, masks)
     })
     .await
     .unwrap();
-    (cookies.join("; "), nonces)
+    (cookies.join("; "), nonces, masks)
 }
 
 /// `body` with what follows each `key`, as long as `span` reads it, as
@@ -170,13 +178,11 @@ fn hex(text: &str, n: usize) -> usize {
     if found { n } else { 0 }
 }
 
-/// `body` masked as `reference/upload-routes/mask.php` masks PHP's.
-fn masked(body: &str, (start, end): (i64, i64), nonces: &(String, String)) -> String {
+/// `body` masked as `reference/upload-routes/mask.php` masks PHP's, each of
+/// `nonces` as `%nonce%`.
+fn masked(body: &str, (start, end): (i64, i64), nonces: &[String]) -> String {
     let mut body = body.to_string();
-    for nonce in [&nonces.0, &nonces.1]
-        .into_iter()
-        .filter(|nonce| !nonce.is_empty())
-    {
+    for nonce in nonces.iter().filter(|nonce| !nonce.is_empty()) {
         body = body.replace(nonce.as_str(), "%nonce%");
     }
     for action in ["update", "delete", "edit"] {
@@ -253,8 +259,8 @@ async fn reset() {
     .await;
 }
 
-/// A logged in user's cookies and nonces.
-type Login = (String, (String, String));
+/// A logged in user's cookies, nonces, and the nonces a response may carry.
+type Login = (String, (String, String), Vec<String>);
 
 /// The request a line of `cases.list` makes, by `login` or a visitor.
 fn request(line: &str, login: Option<&Login>) -> axum::http::Request<Body> {
@@ -279,7 +285,7 @@ fn request(line: &str, login: Option<&Login>) -> axum::http::Request<Body> {
     };
     if flag("wrongnonce") {
         fields.push(("_wpnonce".into(), "0123456789".into()));
-    } else if let Some((_, (_, form))) = login.filter(|_| flag("nonce")) {
+    } else if let Some((_, (_, form), _)) = login.filter(|_| flag("nonce")) {
         fields.push(("_wpnonce".into(), form.clone()));
     }
     let target = target
@@ -288,7 +294,7 @@ fn request(line: &str, login: Option<&Login>) -> axum::http::Request<Body> {
     let mut request = axum::http::Request::builder()
         .method(method)
         .header(header::HOST, "127.0.0.1:8081");
-    if let Some((cookies, (rest, _))) = login {
+    if let Some((cookies, (rest, _), _)) = login {
         request = request.header(header::COOKIE, cookies);
         if target.contains("rest_route") {
             request = request.header("x-wp-nonce", rest);
@@ -405,8 +411,12 @@ async fn upload_routes_match_php() {
             .iter()
             .find(|(name, _)| *name == who)
             .map(|(_, login)| login);
-        let visitor = (String::new(), (String::new(), "%nonce%".to_string()));
-        let nonces = &login.unwrap_or(&visitor).1;
+        let visitor = (
+            String::new(),
+            (String::new(), "%nonce%".to_string()),
+            Vec::new(),
+        );
+        let nonces = &login.unwrap_or(&visitor).2;
         let start = now();
         let response = router(Arc::clone(&site))
             .oneshot(request(case, login))

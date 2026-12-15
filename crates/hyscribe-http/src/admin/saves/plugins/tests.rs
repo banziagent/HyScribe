@@ -1741,6 +1741,9 @@ async fn the_extension_s_rest_routes_are_php_s() {
     );
     assert_eq!(live(&site, &uri, &cookies).await.status(), 302);
     let rest_nonce = session_nonce(&site, &cookies, "wp_rest").await;
+    // The nonce sent and the next tick's: a response carries that one once
+    // the tick begins mid-run while the nonce sent still verifies.
+    let masks = crate::rest::tests::sent_nonces(&site, 1, &cookies, &rest_nonce).await;
     let golden = include_str!("../../../../../hyscribe-rest/tests/golden/extension.tsv");
     let mut seen = 0;
     for case in hyscribe_testkit::rest_cases(golden) {
@@ -1793,7 +1796,7 @@ async fn the_extension_s_rest_routes_are_php_s() {
             .headers()
             .iter()
             .map(|(name, value)| {
-                let value = value.to_str().unwrap().replace(&rest_nonce, "%nonce%");
+                let value = crate::rest::tests::unnonced(value.to_str().unwrap(), &masks);
                 (name.to_string(), value)
             })
             .collect();
@@ -1861,15 +1864,21 @@ fn basics(case: &hyscribe_testkit::RestCase) -> bool {
     case.target.contains("/ext/v1/basics/") || case.target.contains("/admin-ajax.php")
 }
 
-/// `case` as `who` logs in with `cookies`, sending their `nonce`, as the
-/// oracle was asked: PHP's status, headers and body, the site's URLs under
-/// hs-admin's and the login screen's paths, its uploads folder in `dir`.
+/// `case` as user `user` logs in with `cookies`, sending their `nonce`, as
+/// the oracle was asked: PHP's status, headers and body, the site's URLs
+/// under hs-admin's and the login screen's paths, its uploads folder in
+/// `dir`. Headers mask the nonce sent and the next tick's, which a response
+/// carries once that tick begins mid-run.
 async fn basics_are_php_s(
     site: &std::sync::Arc<crate::Site>,
     case: &hyscribe_testkit::RestCase,
-    (cookies, nonce): (&str, &str),
+    (user, cookies, nonce): (u64, &str, &str),
     dir: &Path,
 ) {
+    let masks = match nonce.is_empty() {
+        true => Vec::new(),
+        false => crate::rest::tests::sent_nonces(site, user, cookies, nonce).await,
+    };
     // hs-admin answers `admin-ajax.php` under its own path.
     let target = case.target.replace("%nonce%", nonce);
     let target = target.replace("/wp-admin/admin-ajax.php", "/hs-admin/admin-ajax");
@@ -1906,11 +1915,7 @@ async fn basics_are_php_s(
         .headers()
         .iter()
         .map(|(name, value)| {
-            let value = value.to_str().unwrap();
-            let value = match nonce.is_empty() {
-                true => value.to_string(),
-                false => value.replace(nonce, "%nonce%"),
-            };
+            let value = crate::rest::tests::unnonced(value.to_str().unwrap(), &masks);
             (name.to_string(), value)
         })
         .collect();
@@ -2036,8 +2041,8 @@ async fn user_meta_follows_the_visitor_rule() {
     let replayed = cases.iter().filter(|case| basics(case));
     let mut count = 0;
     for case in replayed {
-        let (_, cookies, nonce) = &who[case.who.as_str()];
-        basics_are_php_s(&site, case, (cookies, nonce), dir.path()).await;
+        let (user, cookies, nonce) = &who[case.who.as_str()];
+        basics_are_php_s(&site, case, (*user, cookies, nonce), dir.path()).await;
         count += 1;
     }
     assert_eq!(count, 6 * 8 + 1 + 28);
