@@ -2,7 +2,7 @@
 
 HyScribe serves an existing WordPress database from one Rust binary, with no PHP. These pages are for site owners and hosting operators who know WordPress; no Rust is needed. The release archive ships them in `hyscribe/docs/`.
 
-HyScribe is not finished. Read [not-supported.md](not-supported.md) before moving a live site.
+Read [not-supported.md](not-supported.md) before moving a live site.
 
 ## Pages
 
