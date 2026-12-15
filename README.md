@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="https://brand.hyscribe.com/assets/png/og-image-1200x630.png" alt="HyScribe: a drop-in replacement for WordPress, written in Rust" width="820">
+  <img src="https://brand.hyscribe.com/assets/png/og-image-1200x630.png" alt="HyScribe: WordPress in Rust, a drop-in replacement for WordPress" width="820">
 </p>
 
 <h1 align="center">HyScribe</h1>
 
-<p align="center"><b>A drop-in replacement for WordPress, written in Rust.</b></p>
+<p align="center"><b>WordPress in Rust: a drop-in replacement for WordPress, written in Rust.</b></p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-003364" alt="License: AGPL-3.0"></a>
@@ -20,7 +20,7 @@
   <a href="mailto:contact@hyscribe.com"><b>Porting help</b></a>
 </p>
 
-Point the `hyscribe` binary at an existing WordPress database and `wp-content` folder, answer a short setup wizard, and the site is served by a single native process. No PHP runtime, no schema migration, and the database stays readable by PHP WordPress, so you can switch back at any time.
+HyScribe is a Rust WordPress: the WordPress you know, served by a Rust runtime instead of PHP. Point the `hyscribe` binary at an existing WordPress database and `wp-content` folder, answer a short setup wizard, and the site is served by a single native process. No PHP runtime, no schema migration, and the database stays readable by PHP WordPress, so you can switch back at any time.
 
 PHP2Shell (October 2026) showed that every WordPress site can be compromised through the PHP runtime itself, with no plugin at fault. HyScribe keeps WordPress's data, URLs and ecosystem, and replaces the runtime with memory-safe Rust and sandboxed plugins. See [docs/VISION.md](docs/VISION.md).
 
@@ -202,6 +202,14 @@ What works of the extension runtime today: plugins, written with the HyScribe SD
 | Database client certificates | ❌ | TLS to the database is used when the server offers it (`DB_SSL_MODE`, `DB_SSL_CA`); client certificates are not supported |
 
 ## FAQ
+
+<details>
+<summary><b>Is HyScribe WordPress in Rust?</b></summary>
+<br>
+
+Yes. HyScribe is a WordPress Rust port: it reads and writes the same database, serves the same URLs, themes and admin screens, and answers the REST API as PHP WordPress does, with the runtime rewritten in Rust. Plugins run as sandboxed WebAssembly built with the HyScribe SDK, also in Rust. It is not a fork of WordPress's PHP code and runs no PHP.
+
+</details>
 
 <details>
 <summary><b>What does it support today?</b></summary>
