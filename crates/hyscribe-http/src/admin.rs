@@ -2323,6 +2323,16 @@ fn ajax_answer(
                         saves::destroy_sessions(sessions, &asked, reads.session_token(), name);
                     return ajax_text(StatusCode::OK, JSON, json);
                 }
+                Ok(()) if action == b"search-install-plugins" => {
+                    let host = asking.headers.get(header::HOST);
+                    let host = host.map_or(&b""[..], HeaderValue::as_bytes);
+                    let scheme = if is_ssl(site) { "https://" } else { "http://" };
+                    let origin = format!("{scheme}{}", String::from_utf8_lossy(host));
+                    // Add Plugins is beside `admin-ajax`, as PHP's `network_admin_url()`.
+                    let path = asking.request_uri.rsplit_once("admin-ajax");
+                    let base = path.map_or("", |(base, _)| base);
+                    return install::live_search(&admin, &asked, (&origin, base));
+                }
                 Ok(())
                     if hyscribe_admin::actions::action("admin-ajax", &asked)
                         == b"generate-password" =>

@@ -219,6 +219,9 @@ pub struct Site {
     hooks: Arc<dyn hyscribe_render::site::Hooks + Send + Sync>,
     /// The page cache (ADR 0027), when `PAGE_CACHE` is on.
     page_cache: Option<Arc<PageCache>>,
+    /// `CDN_CACHE_TTL`: how long a shared cache in front may keep what the
+    /// page cache would keep, when set.
+    cdn_ttl: Option<u32>,
     /// The queries the site's requests waited on, for the tests' budgets.
     #[cfg(test)]
     waits: Arc<std::sync::atomic::AtomicU32>,
@@ -325,6 +328,7 @@ impl Site {
             mailer: Arc::new(mail_off()),
             hooks: Arc::new(()),
             page_cache: None,
+            cdn_ttl: None,
             #[cfg(test)]
             waits: Arc::default(),
         };
@@ -386,6 +390,7 @@ impl Site {
             mailer: Arc::clone(&self.mailer),
             hooks: Arc::clone(&self.hooks),
             page_cache: self.page_cache.clone(),
+            cdn_ttl: self.cdn_ttl,
             #[cfg(test)]
             waits: Arc::clone(&self.waits),
         };
@@ -408,26 +413,31 @@ impl Site {
 
     /// The site with the page cache `config` turns on in `cache`/pages/
     /// (ADR 0027), emptied as it opens and told of every committed write
-    /// to the site's database; the site as it was when it is off.
+    /// to the site's database, and with its `CDN_CACHE_TTL` whether the
+    /// cache is on or off.
     pub fn with_page_cache_in(
         self,
         cache: &std::path::Path,
         config: hyscribe_config::PageCache,
     ) -> std::io::Result<Site> {
+        let site = Site {
+            cdn_ttl: config.cdn_ttl,
+            ..self
+        };
         if !config.on {
-            return Ok(self);
+            return Ok(site);
         }
-        let opened = PageCache::open(cache, &self.home, config.ttl, config.max_size)?;
-        let page_cache = Arc::new(opened.hearing(self.db.clone()));
+        let opened = PageCache::open(cache, &site.home, config.ttl, config.max_size)?;
+        let page_cache = Arc::new(opened.hearing(site.db.clone()));
         let heard = Arc::downgrade(&page_cache);
-        self.db.on_change(Box::new(move |changes| {
+        site.db.on_change(Box::new(move |changes| {
             if let Some(cache) = heard.upgrade() {
                 cache.changed(changes);
             }
         }));
         Ok(Site {
             page_cache: Some(page_cache),
-            ..self
+            ..site
         })
     }
 
@@ -671,6 +681,14 @@ impl Site {
         )
     }
 
+    /// `home` without its folder, as `redirect_canonical()` builds a
+    /// location from: a requested path already starts with the folder.
+    fn origin(&self) -> &str {
+        self.home
+            .strip_suffix(home_path(&self.home))
+            .unwrap_or(&self.home)
+    }
+
     /// The rewrite rules for the permalink options as they are now, with
     /// the running extensions' own.
     fn build_rewriter(&mut self) {
@@ -859,15 +877,23 @@ impl Site {
 fn live(site: Arc<Site>) -> Router {
     let limit = upload_limit(&site);
     let time = site.time_limit;
-    let cache = site.page_cache.clone();
+    let cache = (site.page_cache.clone(), site.cdn_ttl);
     let statics = files::Statics::new(Arc::clone(&site), files::FOLDER_TTL);
     let routes = cached(Router::new().fallback(current).with_state(site), cache);
     layered(routes, limit, time, statics)
 }
 
 /// `routes` behind the page cache, when there is one: inside the time limit,
-/// before any database work.
-fn cached(routes: Router, cache: Option<Arc<PageCache>>) -> Router {
+/// before any database work; and inside it, with a `CDN_CACHE_TTL`, what
+/// tells a shared cache in front which answers it may keep.
+fn cached(routes: Router, (cache, cdn_ttl): (Option<Arc<PageCache>>, Option<u32>)) -> Router {
+    let routes = match cdn_ttl.and_then(page_cache::shared_headers) {
+        Some(headers) => routes.layer(axum::middleware::from_fn_with_state(
+            headers,
+            page_cache::shared,
+        )),
+        None => routes,
+    };
     match cache {
         Some(cache) => routes.layer(axum::middleware::from_fn_with_state(
             cache,
@@ -884,7 +910,7 @@ fn cached(routes: Router, cache: Option<Arc<PageCache>>) -> Router {
 fn router(site: Arc<Site>) -> Router {
     let limit = upload_limit(&site);
     let time = site.time_limit;
-    let cache = page_cache::tests::from_env(&site);
+    let cache = (page_cache::tests::from_env(&site), site.cdn_ttl);
     let statics = files::Statics::new(Arc::clone(&site), files::FOLDER_TTL);
     let routes = cached(Router::new().fallback(page).with_state(site), cache);
     layered(routes, limit, time, statics)
@@ -2029,7 +2055,7 @@ fn cleaned(
     // Any `s` makes a search, unless a post is asked for.
     let search = query.contains_key("s") && single_post(query).is_none();
     let redirect = (!search && !reserved(path) && clean != raw && stays_clean(&clean))
-        .then(|| with_query(&format!("{}{path}", site.home), &clean));
+        .then(|| with_query(&format!("{}{path}", site.origin()), &clean));
     match outcome {
         Outcome::Redirect(location) => Outcome::Redirect(clean_location(&location, tidy)),
         Outcome::Feed(page, mut feed) => {
@@ -2352,14 +2378,12 @@ fn now() -> i64 {
 /// The canonical form of `path` with plain permalinks, as
 /// `redirect_canonical()` gives it: a trailing `/index.php` goes to `/`, an
 /// `/index.php/` inside it to `/`, the front page takes a trailing slash,
-/// and a run of slashes becomes one. `None` when `path` is canonical.
+/// and a run of slashes becomes one; `feed=rss` in its query goes to RSS2 on
+/// the way. `None` when `path` is canonical.
 fn canonical_path(site: &Site, path: &str, raw_query: Option<&str>) -> Option<String> {
-    let query = raw_query.map(|q| format!("?{q}")).unwrap_or_default();
-    // A requested path already starts with the home URL's folder.
-    let origin = site
-        .home
-        .strip_suffix(home_path(&site.home))
-        .unwrap_or(&site.home);
+    let query = raw_query.map(|_| format!("?{}", rss2_query(raw_query)));
+    let query = query.unwrap_or_default();
+    let origin = site.origin();
     let stripped = canonical::strip_index(path).unwrap_or_else(|| path.to_string());
     let mut canonical = stripped.replace("/index.php/", "/");
     // The home page these paths show takes it only as `is_front_page()`.
@@ -2513,7 +2537,7 @@ async fn route(
     // A negative or array `p` is `error=404` too: the 404 page with a 200
     // (where `WP::send_headers()` sends the var's own status), or where an
     // invalid date or the post of `p`, `page_id` or `attachment_id` sends it.
-    let current = format!("{}{path}?{}", site.home, raw_query.unwrap_or_default());
+    let current = format!("{}{path}?{}", site.origin(), raw_query.unwrap_or_default());
     // `subpost_id`, when set, is `attachment_id`.
     let attachment = ["subpost_id", "attachment_id"]
         .iter()
@@ -3450,7 +3474,7 @@ fn list_templates(
 
 /// `redirect_canonical()` for `feed=rss`: the same request with `feed=rss2`.
 fn rss2_location(site: &Site, path: &str, raw_query: Option<&str>) -> String {
-    format!("{}{path}?{}", site.home, rss2_query(raw_query))
+    format!("{}{path}?{}", site.origin(), rss2_query(raw_query))
 }
 
 /// `raw_query` with `feed=rss` as `feed=rss2`.

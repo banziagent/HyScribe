@@ -1082,6 +1082,7 @@ dependencies = [
  "hyscribe-write",
  "mimalloc",
  "rustix",
+ "socket2",
  "sqlx",
  "tempfile",
  "tokio",

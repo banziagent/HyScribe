@@ -63,6 +63,16 @@ enum Command {
         #[command(subcommand)]
         command: CronCommand,
     },
+    /// Create a new site in an empty database from `.env` and the
+    /// environment, with no browser: the site's title, the first
+    /// administrator and the address, as the setup wizard installs one.
+    /// Meant as a platform's deploy command, run before traffic.
+    Install {
+        /// Do nothing, and exit 0, when the database already holds a
+        /// WordPress install.
+        #[arg(long)]
+        if_missing: bool,
+    },
     /// Upgrade the database from WordPress 7.0 or 7.1's version to 7.2's, as
     /// hs-admin's Database Update Required screen does. Afterwards PHP
     /// WordPress must be 7.2 or later to serve the site.
@@ -374,6 +384,9 @@ pub fn run(ctx: Context<'_>) -> u8 {
             .and_then(|()| configured(&home, &env))
             .and_then(|config| cron::run(&config, &home, &mut *term.out))
             .map(Reply::text),
+        Command::Install { if_missing } => refuse_root(euid)
+            .and_then(|()| install_site::run(&home, &env, if_missing, setup::now()))
+            .map(Reply::text),
         Command::Upgrade => refuse_root(euid)
             .and_then(|()| configured(&home, &env))
             .and_then(|config| upgrade::run(&config))
@@ -556,6 +569,12 @@ fn settle_accounts(home: &Path, env: &HashMap<String, String>) {
 /// (ADR 0025); one that cannot be dropped stays unused, as its password went
 /// with the service that made it.
 fn drop_account(config: &hyscribe_config::Config, id: &str) -> Result<(), String> {
+    // Accounts an earlier `auto` made go with their extension, whatever the setting now.
+    let mut config = config.clone();
+    if config.extension_users == hyscribe_config::ExtensionUsers::Off {
+        config.extension_users = hyscribe_config::ExtensionUsers::Auto;
+    }
+    let config = &config;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -703,6 +722,24 @@ fn trusted_proxies(config: &Config) -> Option<Vec<hyscribe_config::proxies::Cidr
     }
 }
 
+/// The start log's warning where `TRUSTED_PROXIES=private` is in effect
+/// (ADR 0031), naming a `BIND_HOST` outside its ranges.
+fn private_proxies_warning(config: &Config) -> Option<String> {
+    if !(config.server.behind_proxy && config.trusted_private) {
+        return None;
+    }
+    let bind = config.server.bind_host;
+    let public = if bind.is_unspecified() || hyscribe_config::proxies::is_private(bind) {
+        String::new()
+    } else {
+        format!(" BIND_HOST {bind} is not a loopback or private address.")
+    };
+    Some(format!(
+        "warning: TRUSTED_PROXIES=private believes X-Forwarded-For from every loopback and \
+         private peer: the HTTP port must be reachable only through the platform's proxy.{public}"
+    ))
+}
+
 /// What installing plugins from hs-admin reads with
 /// `EXTENSION_BROWSER_INSTALL=on`, the plugins of the installation `home`.
 fn browser_install(
@@ -793,6 +830,7 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
                 .map_err(|err| format!("cannot connect to the database: {err}"))?;
             let writer = open_writer(&config.database, config.mode, out).await?;
             let accounts = extension_accounts(&config, writer.as_ref(), out).await?;
+            left_accounts(&config, writer.as_ref(), home, out).await;
             let site =
                 hyscribe_http::Site::load(db, config.home_url.clone(), config.site_url.clone())
                     .await
@@ -835,9 +873,8 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
             };
             let site = std::sync::Arc::new(site);
             let address = std::net::SocketAddr::new(config.server.bind_host, config.server.port);
-            let listener = tokio::net::TcpListener::bind(address)
-                .await
-                .map_err(failed(format!("cannot listen on {address}")))?;
+            let listener =
+                listen::bind(address).map_err(failed(format!("cannot listen on {address}")))?;
             // Log lines are best effort: a lost log must not stop the server.
             let _ = writeln!(
                 out,
@@ -852,6 +889,7 @@ fn serve(site: &Site<'_>, term: &mut setup::Terminal<'_>) -> Result<Reply, Strin
             let (mut lines, cron) = cron::service(&config, site_paths.home());
             let (line, check) = updates::service(&config, site_paths.home(), outbound);
             lines.extend(line);
+            lines.extend(private_proxies_warning(&config));
             for line in lines {
                 let _ = writeln!(out, "{line}");
             }
@@ -953,6 +991,44 @@ async fn extension_accounts<W: Write + ?Sized>(
                 "extension database accounts: off, as {why}; the checker alone guards extensions' statements"
             );
             Ok(None)
+        }
+    }
+}
+
+/// With `DB_EXTENSION_USERS` off, one line naming the accounts an earlier
+/// `auto` left on the server, which the host neither uses nor drops, and how
+/// to drop them.
+async fn left_accounts<W: Write + ?Sized>(
+    config: &hyscribe_config::Config,
+    writer: Option<&hyscribe_db::Writer>,
+    home: &Path,
+    out: &mut W,
+) {
+    let Some(writer) = writer else { return };
+    if config.extension_users != hyscribe_config::ExtensionUsers::Off {
+        return;
+    }
+    let ids: Vec<String> = hyscribe_ext::installed::list(&home.join("plugins"))
+        .into_iter()
+        .map(|found| found.manifest.id)
+        .collect();
+    let how = "drop each with DROP USER, or `hyscribe plugin delete <id>` for its extension";
+    match writer.left_accounts(&config.database, &ids).await {
+        Ok(found) if !found.is_empty() => {
+            let _ = writeln!(
+                out,
+                "extension database accounts: off, {} made earlier remain ({}); {how}",
+                found.len(),
+                found.join(", ")
+            );
+        }
+        Ok(_) => {}
+        Err(maybe) => {
+            let _ = writeln!(
+                out,
+                "extension database accounts: off, {maybe} installed extension(s) may have accounts made earlier, which {} cannot list; {how}",
+                config.database.user
+            );
         }
     }
 }
@@ -1125,7 +1201,7 @@ fn describe(config: &Config) -> String {
          Listen: {bind}:{http_port}{proxy}\n\
          Mode: {mode}\n\
          Uploads: {uploads}\n\
-         Keys and salts: {salts} of 8 set\n",
+         Keys and salts: {salts} of 8 set\n{warning}",
         user = db.user,
         address = db.address(),
         name = db.name,
@@ -1146,10 +1222,13 @@ fn describe(config: &Config) -> String {
             _ => storage::summary(config),
         },
         salts = config.salts.len(),
+        warning = private_proxies_warning(config).map_or(String::new(), |w| w + "\n"),
     )
 }
 
 mod cron;
+mod install_site;
+mod listen;
 mod registry;
 mod setup;
 mod signed;

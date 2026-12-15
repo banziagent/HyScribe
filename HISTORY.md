@@ -2,6 +2,55 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-15: The pretty permalink pages are compared by hash
+
+- The golden of whole pages under pretty permalinks keeps each page's SHA-256, as the Theme Test Data pages do, and shrinks from 55 MB to under 200 KB. The recorder keeps the pages themselves under `target/` for reading a difference; embed pages, whose random draws the test masks, stay whole
+
+## 2026-12-15: Redirects under a home URL in a folder keep the folder once
+
+- With the home URL in a folder, the redirect that cleans a query (`/blog/?p=1.`) and the one from `feed=rss` to `feed=rss2` repeated the folder; every canonical redirect now starts from the home URL without it, as PHP's do. `/index.php?feed=rss` reaches the RSS2 feed in one redirect, not two. Thirteen more of PHP's answers are in the goldens
+
+## 2026-12-15: The About screen's Privacy tab says what HyScribe sends
+
+- The Privacy tab's text is HyScribe's own: WordPress's says the site may send data to WordPress.org, which HyScribe does not do. It names what the server does contact: the fetches behind `HTTP_OUTBOUND`, the plugin registry, the mail relay, and Gravatar from the viewer's browser
+- The rest of the page stays PHP's, and the tests state the difference against the golden
+
+## 2026-12-15: The About, Connectors and Fonts screens stop wearing WordPress's copy as HyScribe's
+
+- The About screen and its tabs keep WordPress's name for WordPress's own copy, and a line under the tabs says HyScribe serves WordPress 7.2 and that the release notes are WordPress's; the release badge and the sentence that the admin feels faster are gone
+- The Connectors screen names its providers in plain text: a style rule hides the logos the bundle draws, and WordPress's logo behind the AI plugin callout
+- The Fonts and Connectors screens' browser titles end in HyScribe, through the wording the boot module gets before it starts
+- The tests state each difference from PHP's page against the golden
+
+## 2026-12-15: Extension database accounts are an opt-in
+
+- `DB_EXTENSION_USERS` defaults to `off` (ADR 0025 amendment): per-extension database accounts stay available with `auto` or `on`, and the SQL checker with the manifest's grants is the limit of an extension's statements without them
+- Accounts an earlier `auto` made are not dropped at start; the start log says how many remain and how to drop them, and `hyscribe plugin delete` still drops its extension's account
+- README, the roadmap and the deployment notes no longer present the accounts as a feature of the extension runtime
+
+## 2026-12-14: A CDN in front, replicas, cron from a scheduler
+
+- `CDN_CACHE_TTL` (unset by default) adds `Cache-Control: public, max-age=0, s-maxage=N` and `CDN-Cache-Control: max-age=N` to exactly the answers the page cache keeps, with the cache on or off: one decision of the request and of the answer, shared with the cache, never a request with a login, post password, settings or commenter cookie, an answer that sets a cookie, a status other than 200 or anything but a visitor's page, posts feed or sitemap ([ADR 0027](docs/adr/0027-page-cache-on-disk.md) amendment). HyScribe purges no CDN
+- `docs/operators/replicas.md` says what several replicas on one database keep apart (the object and page caches, sessions, login limits, uploads), how to run `hyscribe cron run` from a scheduler with `DISABLE_WP_CRON`, and how many database connections a process opens, which TLS mode suits a database reached over a network and what a request answers when the database is away
+- Tested: `hyscribe cron run` waits for a held `doing_cron` lock and exits 0, and takes one left over a minute ago; a site whose database goes away answers the database error page within the pool's five second wait and serves the next request once it is back. `/wp-cron.php` over HTTP still answers 501
+
+## 2026-12-14: Trusted proxies on managed platforms (ADR 0031)
+
+- `TRUSTED_PROXIES` takes `private`: loopback, RFC 1918, `100.64.0.0/10` and `fc00::/7`, IPv4-mapped forms matched as IPv4, link-local left out, for a proxy whose private address changes. Off unless named
+- The address is read as before: the last `X-Forwarded-For` entry from a believed peer, the peer itself otherwise; a public peer cannot name an address, tested at each range's edge and through the login limits, and a test checks that no other code reads a forwarding header or the connection's peer
+- The start log and `hyscribe config check` warn that the port must be reachable only through the proxy, and name a `BIND_HOST` outside the private ranges
+
+## 2026-12-14: Configuration from a platform's environment, and a site made without a browser
+
+- `DATABASE_URL` from the process environment fills the `DB_*` keys nothing else sets (an explicit key wins, the value is never printed), `BIND_HOST=::` listens on IPv6 and IPv4 together where the system allows it, and `PORT` is read from the environment as before (ADR 0005 amendment)
+- `hyscribe install [--if-missing]` creates a new site from `INSTALL_*` keys and `WP_HOME` with the setup wizard's install, so it writes the rows PHP's `wp_install()` leaves; with `--if-missing` an existing install is left alone and the exit code is 0
+
+## 2026-12-14: Add Plugins live search and card icons
+
+- With `EXTENSION_BROWSER_INSTALL=on`, the search box of Add Plugins lists as you type: `admin-ajax.php`'s `search-install-plugins` answers over the same index as the screen's own search, with PHP's checks (the `updates` nonce, then `install_plugins`) and its JSON, matched byte for byte (nonces masked) against `reference/plugin-install/golden.sh`
+- A search term is no longer decoded a second time before it is matched, as PHP 7.2's list does not
+- Each card shows HyScribe's mark as its icon in place of an empty address, which a browser showed as a broken image; PHP prints whatever icon address `plugins_api` gives and has no icon of its own to fall back to
+
 ## 2026-12-14: Object storage for uploads (ADR 0029)
 
 - Decided: uploads can live in an object store, chosen with `STORAGE=local|s3|azure`, following Human Made's S3 Uploads so the database stays what PHP WordPress with that plugin reads: the same keys and URLs, nothing new written

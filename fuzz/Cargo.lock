@@ -1017,6 +1017,7 @@ dependencies = [
  "hyscribe-write",
  "mimalloc",
  "rustix",
+ "socket2",
  "tokio",
  "winapi-util",
 ]
