@@ -2,6 +2,10 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-16: Leaving the editor drops the post lock
+
+- The Ajax action `wp-remove-post-lock`, which the block editor posts when a writer leaves, answers now instead of 501: it sets the post's `_edit_lock` to run out in five seconds, so another writer can soon open the post without taking it over, and only while the row still holds the lock the browser sent, as PHP does
+
 ## 2026-12-16: The REST API renders shortcodes, embeds and feeds
 
 - Posts with core's shortcodes, a URL on a line of its own, `[embed]`, the embed, RSS, login and comment blocks or duotone are read, listed, opened in the block editor and saved through the REST API with PHP's `content.rendered`, where each answered 501. The same code renders them as on a page, under the same outbound rules: nothing is fetched with `HTTP_OUTBOUND` off, and shadow mode writes no cache
