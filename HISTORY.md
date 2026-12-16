@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-16: A post's old address goes to its permalink
+
+- `wp_old_slug_redirect()` is ported with `_find_post_by_old_slug()` and `_find_post_by_old_date()`: a 404 for a `name` that a post of the type once had (`_wp_old_slug`, narrowed by the year, month and day of the address, or by `_wp_old_date`) answers 301 to the post's permalink, with `page/N` or `embed/` kept and the query string dropped, before the 404 guess of `redirect_canonical()`. Pages (hierarchical), feeds and other post types are left alone, as PHP leaves them
+- The filters `old_slug_redirect_post_id` and `old_slug_redirect_url` run under their names; the address is kept on the site's own host
+- PHP's lookup ignores the post's status and sends a visitor to a draft's `?p=` link: HyScribe sends no redirect for a post the user may not see (draft, private, scheduled or trashed for a visitor), so a 404 does not tell that such a post exists. Published and password protected posts redirect as in PHP
+
 ## 2026-12-16: Memory under many requests at once is bounded
 
 - HyScribe answers at most two requests a CPU at once (no fewer than 8, no more than 64); the others wait their turn within the request time limit. Cached pages and static files take no turn (ADR 0028, amended)

@@ -140,6 +140,16 @@ fn built_where_callbacks_may_block(
     }
 }
 
+/// `apply_filters( $hook, $value )`, run where a callback of an extension
+/// may wait for the request's reads.
+fn filtered_where_callbacks_may_block<T: 'static>(hook: &str, value: T) -> T {
+    if hyscribe_model::hooks::has_action(hook) {
+        tokio::task::block_in_place(|| hyscribe_model::hooks::apply_filters(hook, value, &[]))
+    } else {
+        value
+    }
+}
+
 /// What a request needs: the database and the options WordPress loads on
 /// every request.
 #[derive(Debug)]
@@ -3718,6 +3728,14 @@ async fn by_slug(
         }
         return Ok(Some(Slug::Post((key, post.id, post_type))));
     }
+    // `wp_old_slug_redirect()` runs on `template_redirect` before
+    // `redirect_canonical()`, which does the guessing.
+    if key == "name" && !feed {
+        let name = String::from_utf8_lossy(&name);
+        if let Some(location) = old_slug(site, query, viewer, &name).await? {
+            return Ok(Some(Slug::Moved(location)));
+        }
+    }
     let post_types = queryable.map_or(vec!["post", "page", "attachment"], |t| vec![t]);
     let date = |name| query.get(name).map(|v| absint(v)).filter(|&v| v > 0);
     // A guess past page 1 would only redirect again where a plain link
@@ -3751,6 +3769,63 @@ async fn by_slug(
             None => Slug::Post((key, 0, post_type)),
         })
     })
+}
+
+/// `wp_old_slug_redirect()` for a 404 of the post `name`: where the post
+/// that once had the slug (or, on a date, the old date) is now, with the
+/// page or embed asked for, as the filters `old_slug_redirect_post_id` and
+/// `old_slug_redirect_url` leave it. PHP's lookup ignores the post's
+/// status, and sends a visitor to a draft's `?p=` link too, which tells that
+/// the draft exists: a post the user may not see gets no redirect here.
+/// The address goes where the site's own links go.
+async fn old_slug(
+    site: &Arc<Site>,
+    query: &HashMap<String, String>,
+    viewer: Option<&Arc<viewer::Viewer>>,
+    name: &str,
+) -> Result<Option<String>, DbError> {
+    let var = |name| query.get(name).filter(|v| !v.is_empty());
+    // The post type as PHP guesses it from the query vars; a page is
+    // hierarchical, which is left to the guess, and so is any other type.
+    let post_type = match (var("post_type"), var("attachment"), var("pagename")) {
+        (Some(post_type), ..) => post_type.as_str(),
+        (None, Some(_), _) => "attachment",
+        (None, None, Some(_)) => return Ok(None),
+        _ => "post",
+    };
+    if name.is_empty() || !matches!(post_type, "post" | "attachment") {
+        return Ok(None);
+    }
+    let date = |name| query.get(name).map(|v| absint(v)).filter(|&v| v > 0);
+    let parts = (date("year"), date("monthnum"), date("day"));
+    let mut id = site.db.old_slug_post(name, post_type, parts).await?;
+    if id == 0 {
+        id = site.db.old_date_post(name, post_type, parts).await?;
+    }
+    let id = filtered_where_callbacks_may_block("old_slug_redirect_post_id", id);
+    if id == 0 {
+        return Ok(None);
+    }
+    let post = match site.db.post(id).await? {
+        Some(post) if viewer::seen(site, viewer, &post).await != viewer::Seen::Hidden => post,
+        _ => return Ok(None),
+    };
+    let links = site.permalinks();
+    let mut link = site.permalink(&post).await;
+    if let Some(paged) = date("paged").filter(|&paged| paged > 1) {
+        link = links.under(&link, &format!("page/{paged}"));
+    } else if var("embed").is_some() {
+        link = links.under(&link, "embed");
+    }
+    let sent = filtered_where_callbacks_may_block("old_slug_redirect_url", link.clone());
+    if sent.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(redirect::wp_safe_redirect(
+        site,
+        sent.as_bytes(),
+        &link,
+    )))
 }
 
 /// `post` if it is one the query's date vars and search also match, as
