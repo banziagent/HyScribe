@@ -7,6 +7,8 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - Posts with core's shortcodes, a URL on a line of its own, `[embed]`, the embed, RSS, login and comment blocks or duotone are read, listed, opened in the block editor and saved through the REST API with PHP's `content.rendered`, where each answered 501. The same code renders them as on a page, under the same outbound rules: nothing is fetched with `HTTP_OUTBOUND` off, and shadow mode writes no cache
 - The front end gains what that needed: the `[playlist]` shortcode with its scripts, `[embed]`, players for the URLs of audio and video files, and embeds in synced patterns and templates where PHP runs them
 - Content renders for the user the REST request acts for, so a log out link or a user's own held comment shows as PHP shows it
+- A password protected post's comments, excerpts and class show in the edit context, or with its password given, where `check_password_required()` lets it go without one
+- The latest posts block's excerpts use the oEmbed cache of the post listed, also on pages
 - The block renderer answers for the RSS and login blocks
 - An embed of one of the site's own pages that PHP has not cached still answers 501 ([what is not supported](docs/operators/not-supported.md))
 - The goldens `rendered.tsv`, `rendered-ttd.tsv` and `pages-rendered.tsv` record PHP's answers as a visitor and each role
