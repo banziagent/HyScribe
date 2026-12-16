@@ -208,8 +208,8 @@ fn serve_case(site: &Site, handle: &Handle, case: &RestCase) -> hyscribe_rest::S
 }
 
 /// Every case of `golden` over `database`, its bodies compared whole or by
-/// their sha256 when `hashed`, but those `unported` or flagged `refused`,
-/// answered 501.
+/// their sha256 when `hashed`, but those `unported` or flagged `refused`, answered 501; an index
+/// flagged `listed` has the routes HyScribe serves only.
 async fn replay(
     database: &str,
     golden: &'static str,
@@ -251,11 +251,12 @@ async fn replay(
             } else {
                 served.body
             };
-            assert_eq!(
+            let (ours, php) = (
                 String::from_utf8_lossy(&body),
                 String::from_utf8_lossy(&case.body),
-                "{what}"
             );
+            let listed = case.flag("listed") && super::listed_like(&php, &ours);
+            assert!(ours == php || listed, "{what}");
         }
     })
     .await
@@ -288,11 +289,11 @@ async fn unported(database: &str, requests: &'static [(&str, &str, &str)]) {
 }
 
 /// The index over the site's options and theme, as PHP gives it
-/// (`reference/rest/index.list`), but where it keeps its routes.
+/// (`reference/rest/index.list`), but for the routes not served.
 #[tokio::test]
 async fn index_matches_php() {
     let golden = include_str!("../../../../hyscribe-rest/tests/golden/index.tsv");
-    replay("wordpress", golden, false, 6 * 41, &[]).await;
+    replay("wordpress", golden, false, 6 * 44, &[]).await;
 }
 
 /// Writes answer 501, as do the arguments whose schemas use keywords not

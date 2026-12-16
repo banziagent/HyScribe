@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-16: The REST index answers
+
+- `GET /wp-json/` (also `/?rest_route=/`) no longer answers 501: it lists `namespaces` and `routes` as PHP WordPress 7.2 does, leaving out the routes HyScribe does not serve, and adding those an extension registers; the namespace indexes leave them out too, so a client that discovers the API from it finds routes that work
+- The list of served routes is the table the router dispatches by (`routes::served`), and a test checks every listed route has all its endpoints
+- `authentication` stays empty on HTTPS: the application passwords need an authorization screen HyScribe does not serve
+
 ## 2026-12-16: A post's old address goes to its permalink
 
 - `wp_old_slug_redirect()` is ported with `_find_post_by_old_slug()` and `_find_post_by_old_date()`: a 404 for a `name` that a post of the type once had (`_wp_old_slug`, narrowed by the year, month and day of the address, or by `_wp_old_date`) answers 301 to the post's permalink, with `page/N` or `embed/` kept and the query string dropped, before the 404 guess of `redirect_canonical()`. Pages (hierarchical), feeds and other post types are left alone, as PHP leaves them

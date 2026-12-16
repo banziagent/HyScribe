@@ -93,7 +93,8 @@ Ported writes: posts and pages (with the block editor's saves and autosaves), te
 - **Inside the ported writes:** `meta` and note statuses that PHP refuses only after writing, a new password for one's own user, a sticky password protected post when the request carries a post password cookie, content whose blocks HyScribe cannot render yet, pattern meta that PHP refuses only after writing, autosave `meta`, reverting a template that has no customised post or theme file, text the database refuses
 - **Arguments:** `after`, `before`, `modified_after`, `modified_before`, `meta`, `wp_pattern_category`, taxonomy queries with `include_children`, `operator=AND` or `tax_relation=OR`, hierarchical term queries
 - **Bodies:** `multipart/form-data`
-- **Other reads:** the root index unless `_fields` leaves out its namespaces and routes, `author_ip` on comments, block patterns, global styles with background images, dynamic blocks in the block renderer not yet checked against PHP, `url-details` while `HTTP_OUTBOUND` is off, `_fields` on templates, some `_embed` answers
+- **The index:** `/wp-json/` and the namespace indexes list only the routes HyScribe serves (and those an extension registers), so the routes of the list above are left out of them, and `authentication` stays empty on HTTPS, as the application passwords' authorization screen is not served
+- **Other reads:** `author_ip` on comments, block patterns, global styles with background images, dynamic blocks in the block renderer not yet checked against PHP, `url-details` while `HTTP_OUTBOUND` is off, `_fields` on templates, some `_embed` answers
 
 Visitors cannot post comments through the REST API, as in a default WordPress install.
 

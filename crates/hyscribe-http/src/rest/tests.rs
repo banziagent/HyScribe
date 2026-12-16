@@ -207,7 +207,7 @@ async fn answers_match_php() {
     let dir = tempfile::tempdir().unwrap();
     let sites = (site(false, dir.path()).await, site(true, dir.path()).await);
     let golden = include_str!("../../../hyscribe-rest/tests/golden/rest.tsv");
-    assert_eq!(replay(&sites, golden, false).await, (2 * 70, 2 * 3));
+    assert_eq!(replay(&sites, golden, false).await, (2 * 72, 2));
     let golden = include_str!("../../../hyscribe-rest/tests/golden/content.tsv");
     assert_eq!(replay(&sites, golden, false).await, (2 * 93 + 6, 0));
     let golden = include_str!("../../../hyscribe-rest/tests/golden/templates.tsv");
@@ -377,6 +377,27 @@ async fn media_match_php() {
     assert_eq!(replay(&sites, &fixture(golden, &kept), true).await, (16, 0));
 }
 
+/// Whether `ours` is the index `php` is but for the routes not served: its
+/// `routes` are some of PHP's, in order, and nothing else differs.
+pub(crate) fn listed_like(php: &str, ours: &str) -> bool {
+    use hyscribe_phpser::{Key, Value, json_decode};
+    let (Some(Value::Array(mut php)), Some(Value::Array(ours))) =
+        (json_decode(php.as_bytes()), json_decode(ours.as_bytes()))
+    else {
+        return false;
+    };
+    let routes = Key::String(b"routes".to_vec());
+    let listed = ours.iter().find(|(key, _)| *key == routes);
+    for (key, value) in &mut php {
+        if let (true, Value::Array(all), Some((_, Value::Array(served)))) =
+            (*key == routes, &mut *value, listed)
+        {
+            all.retain(|(route, _)| served.iter().any(|(known, _)| known == route));
+        }
+    }
+    php == ours
+}
+
 /// `golden`'s requests of a visitor and the administrator served on the
 /// plain and pretty `sites`, bodies compared by SHA-256 when `hashed`: how
 /// many matched and how many answered 501.
@@ -444,7 +465,8 @@ async fn replay(sites: &(Arc<Site>, Arc<Site>), golden: &str, hashed: bool) -> (
             let digest = sha2::Sha256::digest(ours.as_bytes());
             ours = digest.iter().map(|b| format!("{b:02x}")).collect();
         }
-        assert_eq!(ours, text(6).replace(CREDIT[0], CREDIT[1]), "{what}");
+        let php = text(6).replace(CREDIT[0], CREDIT[1]);
+        assert!(ours == php || listed_like(&php, &ours), "{what}");
         served += 1;
     }
     (served, unported)

@@ -37,7 +37,7 @@
 # editors' apiFetch() sends its PUT and DELETE requests, localhost sends Host:
 # localhost:8081, which wp_is_client_side_media_processing_enabled() takes
 # as a secure context, refused marks a request HyScribe answers 501 (sent
-# as any other), notrash marks a request recorded with EMPTY_TRASH_DAYS at
+# as any other), listed marks an index whose routes HyScribe lists only as far as it serves them (the test takes the routes it does not serve out of PHP's answer), notrash marks a request recorded with EMPTY_TRASH_DAYS at
 # 0 by the list's must-use plugin, for the tests to serve it so, restore lets the request
 # write and puts the database back after it as it was once the users logged
 # in (dates of the request's own time in its answer read %now%), ttd records the request on
