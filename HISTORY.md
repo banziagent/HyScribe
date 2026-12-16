@@ -2,6 +2,11 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-16: Posts of X are embedded again
+
+- `publish.twitter.com`, the endpoint WordPress asks for posts of X, redirects to `publish.x.com`, which the allowed hosts did not hold, so a post with one showed its address alone; that one redirect is allowed now (ADR 0019)
+- An embed whose redirect leaves the allowed hosts was asked for again on every page view, which made each view wait for the other site; the refusal is kept in memory for an hour, and nothing is written, as PHP would follow the redirect
+
 ## 2026-12-16: Leaving the editor drops the post lock
 
 - The Ajax action `wp-remove-post-lock`, which the block editor posts when a writer leaves, answers now instead of 501: it sets the post's `_edit_lock` to run out in five seconds, so another writer can soon open the post without taking it over, and only while the row still holds the lock the browser sent, as PHP does
