@@ -73,6 +73,12 @@ pub use users::write::{Preferences, UserSave};
 pub trait Site {
     /// `get_option( $name )`.
     fn option(&self, name: &str) -> Option<Vec<u8>>;
+    /// Whether the site's own theme is not one it has, so that it is served
+    /// with the default theme, which [`Site::option`] then names as the
+    /// active one: nothing is written for it.
+    fn theme_fallback(&self) -> bool {
+        false
+    }
     /// `rest_url( $path )`, `path` starting with `/`.
     fn rest_url(&self, path: &str) -> String;
     /// `wp_verify_nonce( $nonce, 'wp_rest' )` for the logged in cookie's
