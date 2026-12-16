@@ -6,6 +6,8 @@ HyScribe writes nothing to the database that S3 Uploads would not write. It keep
 
 Plugin and theme assets are not offloaded: they are served from the `plugins/` and `themes/` folders as before. Private media and signed URLs are not supported.
 
+HyScribe is tested against MinIO and Azurite, and not yet against a real account at any provider: run `./hyscribe storage check` on yours before you move a site.
+
 ## Keys
 
 All keys go in `.env` (see [configuration.md](configuration.md)). A missing or bad key stops the start with a message that names the key and never its value.
