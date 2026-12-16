@@ -83,7 +83,7 @@ impl Renderer<'_> {
                     ]
                     .concat();
                 }
-                if !post.password.is_empty() {
+                if self.context.password_required(&post) {
                     text = PROTECTED.to_vec();
                 }
                 items.extend_from_slice(b"<div class=\"wp-block-latest-posts__post-excerpt\">");
@@ -169,7 +169,7 @@ impl Renderer<'_> {
     /// `_wp_apply_block_content_filters()` on a post's raw content, empty
     /// for a post this block is already rendering.
     fn full_content(&mut self, post: &Post) -> Vec<u8> {
-        if !post.password.is_empty() {
+        if self.context.password_required(post) {
             return PROTECTED.to_vec();
         }
         if self.latest_posts_open.contains(&post.id) {

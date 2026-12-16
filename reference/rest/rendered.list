@@ -36,6 +36,12 @@ GET	/?rest_route=/wp/v2/posts/9813&context=edit	restore,caches,default
 GET	/?rest_route=/wp/v2/posts/9815	restore,caches,default
 GET	/?rest_route=/wp/v2/posts/9815&context=edit	restore,caches,default
 GET	/?rest_route=/wp/v2/posts/9813&password=secret	restore,caches,default
+GET	/?rest_route=/wp/v2/posts/9816	restore,caches,default
+GET	/?rest_route=/wp/v2/posts/9816&context=edit	restore,caches,default
+GET	/?rest_route=/wp/v2/posts/9817	restore,caches,default
+GET	/?rest_route=/wp/v2/posts/9817&context=edit	restore,caches,default
+GET	/?rest_route=/wp/v2/posts/9817&password=secret	restore,caches,default
+GET	/?rest_route=/wp/v2/posts&per_page=100&context=edit&status=any&orderby=title&order=asc	restore,caches,default
 GET	/?rest_route=/wp/v2/posts/9804&context=embed	restore,caches,default
 GET	/?rest_route=/wp/v2/pages/9812	restore,caches,default
 GET	/?rest_route=/wp/v2/pages/9812&context=edit	restore,caches,default

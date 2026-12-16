@@ -7,7 +7,8 @@
 -- blocks, login and comment blocks with a comment, duotone, a pattern with a
 -- gallery and a post that shows it, and a page, a draft, a private and a
 -- password protected post with galleries of their own attachments: images,
--- songs and a video. The navigation menu PHP's fallback creates on php.sh's
+-- songs and a video. Comments on password protected posts and the lists of the
+-- latest comments and posts show whose password is asked for. The navigation menu PHP's fallback creates on php.sh's
 -- first page view is taken out, and the Theme Test Data's two pairs of terms of
 -- one name are told apart as reference/pages/ttd-ties.sql does; db.sh resets the
 -- database after.
@@ -26,9 +27,11 @@ INSERT INTO `wp_posts` VALUES (9801,1,'2026-03-04 05:01:07','2026-03-04 05:01:07
 (9810,1,'2026-03-04 05:10:07','2026-03-04 05:10:07','<!-- wp:shortcode -->\n[gallery ids="9821"]\n<!-- /wp:shortcode -->\n\n<!-- wp:embed {"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ","type":"video","providerNameSlug":"youtube","responsive":true} -->\n<figure class="wp-block-embed is-type-video is-provider-youtube wp-block-embed-youtube"><div class="wp-block-embed__wrapper">\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n</div></figure>\n<!-- /wp:embed -->','Pattern','','publish','open','open','','pattern','','','2026-03-04 05:10:07','2026-03-04 05:10:07','',0,'http://127.0.0.1:8081/?p=9810',0,'wp_block','',0),
 (9811,1,'2026-03-04 05:11:07','2026-03-04 05:11:07','<!-- wp:block {"ref":9810} /-->\n\n<!-- wp:embed {"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ","type":"video","providerNameSlug":"youtube","responsive":true} -->\n<figure class="wp-block-embed is-type-video is-provider-youtube wp-block-embed-youtube"><div class="wp-block-embed__wrapper">\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\n</div></figure>\n<!-- /wp:embed -->','With a pattern','','publish','open','open','','with-a-pattern','','','2026-03-04 05:11:07','2026-03-04 05:11:07','',0,'http://127.0.0.1:8081/?p=9811',0,'post','',0),
 (9812,1,'2026-03-04 05:12:07','2026-03-04 05:12:07','[gallery ids="9821"]\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ','Page','','publish','open','open','','page','','','2026-03-04 05:12:07','2026-03-04 05:12:07','',0,'http://127.0.0.1:8081/?p=9812',0,'page','',0),
-(9813,1,'2026-03-04 05:13:07','2026-03-04 05:13:07','[gallery]\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ','Guarded','','publish','open','open','secret','guarded','','','2026-03-04 05:13:07','2026-03-04 05:13:07','',0,'http://127.0.0.1:8081/?p=9813',0,'post','',0),
+(9813,1,'2026-03-04 05:13:07','2026-03-04 05:13:07','[gallery]\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ','Guarded','','publish','open','open','secret','guarded','','','2026-03-04 05:13:07','2026-03-04 05:13:07','',0,'http://127.0.0.1:8081/?p=9813',0,'post','',1),
 (9814,1,'2026-03-04 05:14:07','2026-03-04 05:14:07','Nothing special here','Only text','','publish','open','open','','only-text','','','2026-03-04 05:14:07','2026-03-04 05:14:07','',0,'http://127.0.0.1:8081/?p=9814',0,'post','',0),
 (9815,1,'2026-03-04 05:15:07','2026-03-04 05:15:07','[gallery]\n\n[playlist]','Private gallery','','private','open','open','','private-gallery','','','2026-03-04 05:15:07','2026-03-04 05:15:07','',0,'http://127.0.0.1:8081/?p=9815',0,'post','',0),
+(9816,1,'2026-03-04 05:16:07','2026-03-04 05:16:07','<!-- wp:latest-comments {"displayContent":"full"} /-->\n\n<!-- wp:latest-comments /-->\n\n<!-- wp:latest-posts {"postsToShow":6,"displayPostContent":true} /-->','Latest lists','','publish','open','open','','latest-lists','','','2026-03-04 05:16:07','2026-03-04 05:16:07','',0,'http://127.0.0.1:8081/?p=9816',0,'post','',0),
+(9817,1,'2026-03-04 05:17:07','2026-03-04 05:17:07','Shared words\n\n<!-- wp:post-excerpt /-->\n\n<!-- wp:post-comments /-->\n\n<!-- wp:post-comments-form /-->\n\n<!-- wp:latest-comments {"displayContent":"full"} /-->\n\n<!-- wp:latest-posts {"postsToShow":6,"displayPostContent":true} /-->','Guarded comments','','publish','open','open','secret','guarded-comments','','','2026-03-04 05:17:07','2026-03-04 05:17:07','',0,'http://127.0.0.1:8081/?p=9817',0,'post','',1),
 (9821,1,'2026-03-04 05:21:07','2026-03-04 05:21:07','','One','A caption','inherit','open','closed','','one','','','2026-03-04 05:21:07','2026-03-04 05:21:07','',9801,'http://default-install.test/wp-content/uploads/2026/03/one.jpg',0,'attachment','image/jpeg',0),
 (9822,1,'2026-03-04 05:22:07','2026-03-04 05:22:07','','Two','','inherit','open','closed','','two','','','2026-03-04 05:22:07','2026-03-04 05:22:07','',9801,'http://default-install.test/wp-content/uploads/2026/03/two.jpg',0,'attachment','image/jpeg',0),
 (9823,1,'2026-03-04 05:23:07','2026-03-04 05:23:07','Sung <b>live</b> [gallery ids="9821"]\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ','Song &amp; dance','A song','inherit','open','closed','','song','','','2026-03-04 05:23:07','2026-03-04 05:23:07','',9803,'http://default-install.test/wp-content/uploads/2026/03/song.mp3',0,'attachment','audio/mpeg',0),
@@ -71,8 +74,10 @@ INSERT INTO `wp_postmeta` VALUES (9801,9821,'_wp_attached_file','2026/03/one.jpg
 (9831,9823,'_oembed_time_cc2d7cb3bed61ed522814a412e9d5d36','1770000000'),
 (9832,9804,'_oembed_6c241756a6cb0683afa7ce0fc7539f11','<iframe title="A video" width="300" height="169" src="https://www.youtube.com/embed/dQw4w9WgXcQ?feature=oembed" frameborder="0" allowfullscreen></iframe>'),
 (9833,9804,'_oembed_time_6c241756a6cb0683afa7ce0fc7539f11','1770000000');
-INSERT INTO `wp_comments` VALUES (9801,9807,'Admin','admin@example.test','','127.0.0.1','2026-03-04 05:06:07','2026-03-04 05:06:07','A reply by the administrator',0,'1','','comment',0,1);
+INSERT INTO `wp_comments` VALUES (9801,9807,'Admin','admin@example.test','','127.0.0.1','2026-03-04 05:06:07','2026-03-04 05:06:07','A reply by the administrator',0,'1','','comment',0,1),
+(9802,9813,'Reader','reader@example.test','','127.0.0.1','2026-03-04 05:13:17','2026-03-04 05:13:17','Said of the gallery',0,'1','','comment',0,0),
+(9803,9817,'Reader','reader@example.test','','127.0.0.1','2026-03-04 05:17:17','2026-03-04 05:17:17','Said behind the password',0,'1','','comment',0,0);
 -- cleanup
 DELETE FROM wp_posts WHERE ID BETWEEN 9801 AND 9899;
 DELETE FROM wp_postmeta WHERE meta_id BETWEEN 9801 AND 9899;
-DELETE FROM wp_comments WHERE comment_ID = 9801;
+DELETE FROM wp_comments WHERE comment_ID BETWEEN 9801 AND 9899;

@@ -257,7 +257,7 @@ impl Renderer<'_> {
     }
 
     /// Whether the viewer may see the attachments of post `parent`: they
-    /// can read it, and it needs no password or is the one unlocked.
+    /// can read it, and no password is asked for.
     fn parent_readable(&self, parent: u64) -> bool {
         let site = self.context.site;
         let Some(parent) = site.post(parent) else {
@@ -265,12 +265,7 @@ impl Renderer<'_> {
         };
         let status = crate::attachment::post_status(site, &parent);
         let public = status == "publish" && !PRIVATE_TYPES.contains(&parent.post_type.as_str());
-        (public || site.can_read_post(parent.id)) && !self.password_required(&parent)
-    }
-
-    /// `post_password_required( $post )`: it has one, not yet given.
-    pub(super) fn password_required(&self, post: &Post) -> bool {
-        !post.password.is_empty() && self.unlocked != Some(post.id)
+        (public || site.can_read_post(parent.id)) && !self.context.password_required(&parent)
     }
 
     /// A gallery in a feed: each image or link on a line of its own.

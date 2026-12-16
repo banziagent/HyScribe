@@ -89,7 +89,7 @@ impl Renderer<'_> {
 
     /// `get_the_excerpt()` with `excerpt_length` and `excerpt_more` as given.
     pub(crate) fn excerpt(&mut self, post: &Post, length: i64, more: &[u8]) -> Vec<u8> {
-        if !post.password.is_empty() {
+        if self.context.password_required(post) {
             return b"There is no excerpt because this is a protected post.".to_vec();
         }
         // wp_trim_excerpt()

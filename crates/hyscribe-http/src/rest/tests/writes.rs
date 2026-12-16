@@ -194,7 +194,7 @@ async fn invalid_input_is_refused_as_php() {
 async fn rendered_content_matches_php() {
     let golden = include_str!("../../../../hyscribe-rest/tests/golden/rendered.tsv");
     let state = include_str!("../../../../../reference/rest/rendered.sql");
-    assert_eq!(writes_match_php(golden, state, &[]).await, (6 * 64, 0));
+    assert_eq!(writes_match_php(golden, state, &[]).await, (6 * 70, 0));
 }
 
 /// The same over the Theme Test Data's posts and page with such content.

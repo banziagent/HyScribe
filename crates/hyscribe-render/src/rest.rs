@@ -10,6 +10,7 @@ use hyscribe_phpser::{Key, Value};
 
 use crate::blocks::Block;
 use crate::content::THE_CONTENT_PRIORITIES;
+pub use crate::core_blocks::Passwords;
 use crate::site::{Request, Site};
 use crate::template::Renderer;
 use crate::theme::Theme;
@@ -27,9 +28,9 @@ impl<'a> Rendering<'a> {
         }
     }
 
-    /// The request gave post `id`'s password: `check_password_required()`.
-    pub fn unlock(&mut self, id: u64) {
-        self.renderer.unlocked = Some(id);
+    /// Asks for the passwords `passwords` says from here on.
+    pub fn ask(&mut self, passwords: Passwords) {
+        self.renderer.context.passwords = passwords;
     }
 
     /// `apply_filters( 'the_content', $post->post_content )`.

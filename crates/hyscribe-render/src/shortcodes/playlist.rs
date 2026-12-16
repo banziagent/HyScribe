@@ -88,7 +88,7 @@ impl Renderer<'_> {
             // `current_user_can( 'read_post' )` even of a published post,
             // which a visitor has not, where a gallery asks if it is public.
             let readable =
-                |post: Post| site.can_read_post(parent) && !self.password_required(&post);
+                |post: Post| site.can_read_post(parent) && !self.context.password_required(&post);
             if parent != 0 && !site.post(parent).is_some_and(readable) {
                 return Vec::new();
             }
@@ -103,7 +103,7 @@ impl Renderer<'_> {
             .map(|attachment| self.attachment_link(attachment, thumbnail, false, &[]));
         if self.context.request.feed {
             let lines = links.flat_map(|link| [link, b"\n".to_vec()].concat());
-            return [b'\n'].into_iter().chain(lines).collect();
+            return std::iter::once(b'\n').chain(lines).collect();
         }
         let links: Vec<u8> = links
             .flat_map(|link| [b"<li>", &link[..], b"</li>"].concat())

@@ -39,7 +39,7 @@ impl Renderer<'_> {
         self.open_posts.push(id);
         let mut content = get_the_content(self, &post, true);
         // The password form's button, in a block theme.
-        if !post.password.is_empty() {
+        if self.context.password_required(&post) {
             self.assets.enqueue_style("wp-block-button");
         }
         // has_block( 'core/nextpage' ): page links for a post in pages.
@@ -231,7 +231,7 @@ pub(crate) const THE_CONTENT_PRIORITIES: [i32; 6] = [8, 9, 10, 11, 12, 20];
 /// more link unless `more_link` is false (an empty `$more_link_text`).
 pub(crate) fn get_the_content(renderer: &Renderer<'_>, post: &Post, more_link: bool) -> Vec<u8> {
     let context = &renderer.context;
-    if !post.password.is_empty() {
+    if context.password_required(post) {
         return password_form(renderer, post);
     }
     let pages = split_pages(&post.content);

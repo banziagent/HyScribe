@@ -8,7 +8,7 @@ use hyscribe_phpser::{Key, Value, add_query_arg, hash_equals, php_trim};
 use hyscribe_render::date::{format_unix, site_zone, stored_unix};
 use hyscribe_render::permalinks::permalink;
 use hyscribe_render::post::{admin_title, post_class};
-use hyscribe_render::rest::Rendering;
+use hyscribe_render::rest::{Passwords, Rendering};
 use hyscribe_render::site::Request;
 
 use super::{Kind, is_sticky, meta, revisions};
@@ -376,10 +376,11 @@ fn prepared(
     // password given, the content shows.
     let given = params.get("password").map(Value::to_php_string);
     let checked = given.is_some_and(|given| hash_equals(&post.password, &given));
-    if checked {
-        rendering.unlock(post.id);
+    let lifted = !post.password.is_empty() && (edit || checked);
+    if lifted {
+        rendering.ask(Passwords::Given(post.id));
     }
-    let unlocked = post.password.is_empty() || edit || checked;
+    let unlocked = post.password.is_empty() || lifted;
     let open = Post {
         password: Vec::new(),
         ..post.clone()
@@ -396,6 +397,11 @@ fn prepared(
     let rendered = (unlocked && has("content.rendered")).then(|| rendering.the_content(&open));
     let length = params.get("excerpt_length").map_or(55, Value::to_int);
     let excerpt = (unlocked && has("excerpt")).then(|| rendering.the_excerpt(&open, length));
+    if lifted {
+        // The filter is taken off, also where the `edit` context had added it
+        // for every post.
+        rendering.ask(Passwords::Asked);
+    }
     let hooked = edit && has("content.raw") && !text(post.content.clone()).is_empty();
     // Its block hooks serialize the raw content's blocks again, each
     // template part named after the theme, as the content renders them.

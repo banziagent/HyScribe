@@ -275,8 +275,6 @@ pub(crate) struct Renderer<'a> {
     pub(crate) lightbox: bool,
     /// The gallery being rendered, its images' context.
     pub(crate) gallery: Option<crate::lightbox::GalleryContext>,
-    /// The post whose password a REST request gave.
-    pub(crate) unlocked: Option<u64>,
 }
 
 /// A string attribute.
@@ -300,6 +298,7 @@ impl<'a> Renderer<'a> {
                 terms: Default::default(),
                 loading: Loading::in_the_loop(request.singular || request.feed),
                 oembeds: Default::default(),
+                passwords: Default::default(),
             },
             assets: Assets::default(),
             open_parts: Vec::new(),
@@ -341,7 +340,6 @@ impl<'a> Renderer<'a> {
             without_theme_json: false,
             lightbox: false,
             gallery: None,
-            unlocked: None,
         }
     }
 

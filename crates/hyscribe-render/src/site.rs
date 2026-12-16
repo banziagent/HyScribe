@@ -68,6 +68,11 @@ pub trait Site {
         false
     }
 
+    /// `current_user_can( 'edit_post', $id )`, which a visitor never can.
+    fn can_edit_post(&self, _id: u64) -> bool {
+        false
+    }
+
     /// `get_edit_post_link( $id )` of a post whose screen is `post.php`,
     /// before its filter: none for a user who may not edit it.
     fn edit_post_link(&self, _id: u64) -> Option<Vec<u8>> {
