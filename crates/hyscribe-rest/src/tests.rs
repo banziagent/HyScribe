@@ -402,9 +402,7 @@ pub(super) fn serve_with(site: &dyn Site, case: &RestCase) -> Served {
 }
 
 /// Requests PHP answers on routes or with arguments not ported.
-const UNPORTED: [(&str, &str); 1] = [
-    ("GET", "/?rest_route=/wp/v2/types&_method[]=x"),
-];
+const UNPORTED: [(&str, &str); 1] = [("GET", "/?rest_route=/wp/v2/types&_method[]=x")];
 
 /// Every recorded request is answered as PHP answers it, for every role,
 /// but those not ported, which are answered 501.
@@ -437,7 +435,8 @@ fn answers_match_php() {
         php.sort();
         assert_eq!(rest_headers(&served.headers), php, "{what}");
         // The index lists the routes served only.
-        let index = ["/?rest_route=/", "/?rest_route=0/", "/?rest_route=/wp/v2"].contains(&case.target.as_str());
+        let index = ["/?rest_route=/", "/?rest_route=0/", "/?rest_route=/wp/v2"]
+            .contains(&case.target.as_str());
         if index {
             assert!(listed_like(&case.body, &served.body), "{what}");
         } else {

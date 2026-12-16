@@ -17,8 +17,8 @@ use crate::page::{esc_js, json, object, text};
 use crate::posts::PostsSite;
 
 pub(crate) mod attachment;
-pub(crate) mod image;
 mod fetch_item;
+pub(crate) mod image;
 mod library;
 mod query;
 mod upload_new;

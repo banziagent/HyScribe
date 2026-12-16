@@ -276,10 +276,12 @@ pub(crate) fn all_routes(context: &Context) -> Vec<(Key, Value)> {
 /// The namespaces the extensions register, in the order registered.
 pub(crate) fn namespaces(context: &Context) -> Vec<String> {
     let routes = registered(context);
-    let namespaces = entries(&routes).into_iter().filter_map(|entry| match entry {
-        Entry::Index(namespace) => Some(namespace.to_string()),
-        Entry::Route(_) => None,
-    });
+    let namespaces = entries(&routes)
+        .into_iter()
+        .filter_map(|entry| match entry {
+            Entry::Index(namespace) => Some(namespace.to_string()),
+            Entry::Route(_) => None,
+        });
     namespaces.collect()
 }
 

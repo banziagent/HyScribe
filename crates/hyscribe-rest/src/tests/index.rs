@@ -136,7 +136,12 @@ fn local_hosts_are_secure_contexts() {
 /// namespace indexes do the same.
 #[test]
 fn index_lists_served_routes_only() {
-    let body = get(content::default_install(), "administrator", "/?rest_route=/").body;
+    let body = get(
+        content::default_install(),
+        "administrator",
+        "/?rest_route=/",
+    )
+    .body;
     let index = hyscribe_phpser::json_decode(&body).unwrap();
     let listed = index.get_str("routes").and_then(Value::as_array).unwrap();
     let served = crate::routes::regexes().filter(|regex| crate::routes::served(regex));
@@ -146,9 +151,16 @@ fn index_lists_served_routes_only() {
         assert!(crate::routes::served(&regex), "{regex}");
     }
     assert!(!String::from_utf8_lossy(&body).contains("wp\\/v2\\/plugins"));
-    let namespaces = index.get_str("namespaces").and_then(Value::as_array).unwrap();
+    let namespaces = index
+        .get_str("namespaces")
+        .and_then(Value::as_array)
+        .unwrap();
     assert_eq!(namespaces.len(), 5);
-    let help = get(content::default_install(), "visitor", "/?rest_route=/&context=help");
+    let help = get(
+        content::default_install(),
+        "visitor",
+        "/?rest_route=/&context=help",
+    );
     assert!(help.body.len() > body.len());
     let sub = get(content::default_install(), "visitor", "/?rest_route=/wp/v2");
     assert!(!String::from_utf8_lossy(&sub.body).contains("wp\\/v2\\/plugins"));

@@ -108,7 +108,11 @@ fn core_routes(help: bool) -> &'static [(Key, Value)] {
 fn namespaces_and_routes(context: &Context, help: bool) -> (Value, Value) {
     let mut namespaces: Vec<Value> = routes::namespaces().map(text).collect();
     let url = |path: &str| context.rest_url(path);
-    let core = placed(Value::Array(core_routes(help).to_vec()), b"%rest_url%", &url);
+    let core = placed(
+        Value::Array(core_routes(help).to_vec()),
+        b"%rest_url%",
+        &url,
+    );
     let mut routes = core.as_array().map(<[_]>::to_vec).unwrap_or_default();
     for (key, description) in crate::plugins::all_routes(context) {
         if !routes.iter().any(|(known, _)| *known == key) {
@@ -173,7 +177,9 @@ fn index(context: &Context, params: &Params) -> Result<Response, RestError> {
     // authorization screen, which is not served.
     let present = |name: &str| {
         let entries = kept.as_array().unwrap_or_default();
-        entries.iter().any(|(key, _)| key.to_php_string() == name.as_bytes())
+        entries
+            .iter()
+            .any(|(key, _)| key.to_php_string() == name.as_bytes())
     };
     if present("routes") || present("namespaces") {
         let (namespaces, routes) = namespaces_and_routes(context, help);
