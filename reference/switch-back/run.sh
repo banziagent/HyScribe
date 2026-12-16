@@ -188,7 +188,7 @@ php_checks() {
       # The site and the bucket are one host on two ports here: PHP's guard
       # against chained redirects puts the site's port on the file's address
       # and keeps the attachment's page. A bucket without a port has the 301.
-      [ "$path" != /a-rest-post/rest-image/ ] || status=200
+      case "$path" in /a-rest-post/rest-image/ | /\?attachment_id=*) status=200 ;; esac
       case "$path" in /wp-content/uploads/*) from="$MINIO/$BUCKET/uploads/${path#/wp-content/uploads/}" ;; esac
     fi
     got=$(curl -g -s -o "$OUT/page-$n.html" -w '%{http_code}' "${jar[@]}" "$from")
