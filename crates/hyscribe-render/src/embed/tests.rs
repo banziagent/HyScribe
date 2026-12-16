@@ -6,6 +6,7 @@ use hyscribe_model::{Post, PostQuery, Term};
 use hyscribe_phpser::{Key, Value};
 use hyscribe_testkit::unhex;
 
+use crate::embed::{Handler, handler};
 use crate::fixture::DefaultInstall;
 use crate::outbound::{EmbedHosts, Get, Hooks, NOT_ALLOWED, Redirects, Response, Size, testing};
 use crate::site::{Request, Site};
@@ -633,4 +634,26 @@ fn a_revision_s_embeds_are_cached_on_its_parent() {
 #[test]
 fn a_plain_site_keeps_no_embeds() {
     assert!(DefaultInstall { home: Vec::new() }.oembed_cache().is_none());
+}
+
+/// The handlers take an address of the web with a file's ending.
+#[test]
+fn handlers_take_web_addresses_alone() {
+    assert!(matches!(
+        handler(b"https://x.test/a.MP3"),
+        Some(Handler::Audio)
+    ));
+    assert!(matches!(
+        handler(b"http://x.test/a.mp4"),
+        Some(Handler::Video)
+    ));
+    for url in [
+        &b"ftp://x.test/a.mp3"[..],
+        b"http://x",
+        b"http://.mp3",
+        b"http://x.test/a.",
+        b"http://x.test/a.txt",
+    ] {
+        assert!(handler(url).is_none());
+    }
 }

@@ -227,9 +227,9 @@ fn handler(url: &[u8]) -> Option<Handler<'_>> {
         return Some(Handler::YouTube(id));
     }
     // `#^https?://.+?\.(mp3|...)$#i`: a character at least before the dot.
-    let body = url.get(scheme(url)?..)?;
+    let body = url.get(scheme(url)?..).unwrap_or_default();
     let dot = body.iter().rposition(|&b| b == b'.').filter(|&at| at > 0)?;
-    let kind = body.get(dot + 1..)?;
+    let kind = body.get(dot + 1..).unwrap_or_default();
     let of = |types: &[(&str, &str)]| {
         let mut known = types.iter().map(|(known, _)| known.as_bytes());
         known.any(|known| known.eq_ignore_ascii_case(kind))

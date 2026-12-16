@@ -613,6 +613,51 @@ fn a_track_without_a_file_has_none() {
     assert!(!out.contains("dimensions"), "{out}");
 }
 
+/// Videos whose metadata has no size and whose featured image is a post.
+struct Reel;
+
+impl Site for Reel {
+    fn option(&self, name: &str) -> Option<Vec<u8>> {
+        Bare.option(name)
+    }
+    fn home_url(&self) -> Vec<u8> {
+        Bare.home_url()
+    }
+    fn post(&self, id: u64) -> Option<Post> {
+        Bare.post(id)
+    }
+    fn post_terms(&self, id: u64, taxonomy: &str) -> Vec<hyscribe_model::Term> {
+        Bare.post_terms(id, taxonomy)
+    }
+    fn post_meta(&self, _: u64, key: &str) -> Option<Vec<u8>> {
+        match key {
+            "_wp_attachment_metadata" => Some(b"a:1:{s:8:\"filesize\";i:9;}".to_vec()),
+            "_thumbnail_id" => Some(b"1".to_vec()),
+            _ => None,
+        }
+    }
+    fn query(&self, query: &PostQuery) -> Vec<Post> {
+        Bare.query(query)
+    }
+}
+
+/// A video without a stored size is the default one, and a featured image
+/// that is no attachment leaves the track without pictures. The order asked
+/// for stays beside `ids`.
+#[test]
+fn a_track_without_a_size_or_an_image_says_so() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let mut renderer = Renderer::new(&theme, &Reel, &request);
+    renderer.context.post_id = Some(1);
+    let out = renderer.do_shortcode(b"[playlist type=\"video\" ids=\"2\" orderby=\"ID\"]");
+    let out = String::from_utf8(out).unwrap();
+    let sides = "\"dimensions\":{\"original\":{\"width\":640,\"height\":360},\
+                 \"resized\":{\"width\":640,\"height\":360}}";
+    assert!(out.contains(sides), "{out}");
+    assert!(!out.contains("\"thumb\""), "{out}");
+}
+
 #[test]
 fn an_image_tag_without_its_end_is_no_image() {
     assert_eq!(split_image(b"<a href=x> <img src=x"), None);
