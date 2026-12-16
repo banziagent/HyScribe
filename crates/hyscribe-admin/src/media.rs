@@ -18,11 +18,13 @@ use crate::posts::PostsSite;
 
 pub(crate) mod attachment;
 pub(crate) mod image;
+mod fetch_item;
 mod library;
 mod query;
 mod upload_new;
 
 pub use attachment::{AttachmentArgs, AttachmentSite, attachment_edit, human_readable_duration};
+pub use fetch_item::{Item, media_item};
 pub use image::{icon_name, site_icon_url};
 pub use library::{LibraryArgs, library_mode, upload};
 pub use query::{attachments_query, posts_per_page};

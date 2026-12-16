@@ -219,6 +219,7 @@ fn hs_paths(php: &str) -> String {
         .replace("\\/wp-admin\\/profile.php", "\\/hs-admin\\/profile")
         .replace("\\/wp-admin\\/user-edit.php?", "\\/hs-admin\\/user-edit?")
         .replace("/wp-admin/upload.php", "/hs-admin/upload")
+        .replace("/wp-admin/post.php?", "/hs-admin/post?")
         .replace(
             "%2Fwp-admin%2Fasync-upload.php",
             "%2Fhs-admin%2Fasync-upload",
@@ -300,7 +301,7 @@ fn request(line: &str, login: Option<&Login>) -> axum::http::Request<Body> {
             request = request.header("x-wp-nonce", rest);
         }
     }
-    let bytes = source(src);
+    let bytes = if src == "-" { Vec::new() } else { source(src) };
     let (uri, body) = if flag("raw") {
         let query: Vec<String> = fields
             .iter()
@@ -338,6 +339,21 @@ fn request(line: &str, login: Option<&Login>) -> axum::http::Request<Body> {
         let kind = flags.split(',').find_map(|f| f.strip_prefix("kind="));
         let kind = kind.unwrap_or_else(|| curl_type(sent));
         let form = "multipart/form-data; boundary=BOUNDARY";
+        if src == "-" {
+            // Fields only, as the golden sends them: no file part.
+            let pairs: Vec<String> = fields
+                .iter()
+                .map(|(key, value)| {
+                    let value = hyscribe_phpser::urlencode(value.as_bytes());
+                    format!("{key}={}", String::from_utf8(value).unwrap())
+                })
+                .collect();
+            request = request.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+            return request
+                .uri(target)
+                .body(Body::from(pairs.join("&")))
+                .unwrap();
+        }
         request = request.header(header::CONTENT_TYPE, form);
         (
             target.clone(),
@@ -487,13 +503,14 @@ async fn upload_routes_match_php() {
         assert_eq!(written, php_files, "{what}");
         assert_eq!(added(&month).await, unhex(f[6]), "{what}");
         matched += 1;
-        if status.is_success() || status.is_redirection() || !php_files.is_empty() {
+        let writes = status.is_success() || status.is_redirection();
+        if writes && sent != "-" || !php_files.is_empty() {
             reset().await;
             emptied(&uploads);
             site = uploading(sessions.path(), &uploads).await;
         }
     }
-    assert_eq!((matched, unported), (6 * 168 - 27, 27));
+    assert_eq!((matched, unported), (6 * 191 - 27, 27));
 }
 
 /// An upload's plan is written by `rest::uploads`, never by `act()`.
@@ -594,8 +611,6 @@ async fn uploads_stop_short() {
         format!(
             "{async_upload}\tform,nonce\tsmall.jpg\taction=upload-attachment&post_data[context]=x"
         ),
-        format!("{async_upload}\tform,nonce\tsmall.jpg\tattachment_id=1&fetch=3"),
-        format!("{async_upload}\tform,nonce\tsmall.jpg\tshort=1&attachment_id=1&fetch=3"),
         format!("{async_upload}\tform,nonce\tsmall.jpg\tpost_id=0"),
         format!("{async_upload}\tform,nonce,part=other\tsmall.jpg\tshort=1"),
         format!("{media_new}\tform\tsmall.jpg\t-"),
@@ -745,4 +760,33 @@ async fn uploads_stop_short() {
     assert!(json.contains("\"authorName\":\"admin\""), "{json}");
     emptied(uploads.path());
     reset().await;
+}
+
+/// The old uploader's forms (`fetch` of 1, 2 or anything but 3) are not
+/// ported: they answer 501 once the checks before them pass, and an ID
+/// that is no attachment still gets PHP's refusal first.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_uploaders_forms_answer_501() {
+    let _saves = crate::admin::tests::SAVES.lock().await;
+    reset().await;
+    let (sessions, above) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let uploads = above.path().join("content/uploads");
+    std::fs::create_dir_all(&uploads).unwrap();
+    let site = uploading(sessions.path(), &uploads).await;
+    let logins = logins(&site).await;
+    let login = logins.iter().find(|(who, _)| *who == "administrator");
+    let login = login.map(|(_, login)| login);
+    for (fields, status) in [
+        ("attachment_id=801&fetch=1", StatusCode::NOT_IMPLEMENTED),
+        ("attachment_id=801&fetch=2", StatusCode::NOT_IMPLEMENTED),
+        ("attachment_id=801&fetch=x", StatusCode::NOT_IMPLEMENTED),
+        ("attachment_id=1&fetch=2", StatusCode::INTERNAL_SERVER_ERROR),
+    ] {
+        let line = format!("POST\t/wp-admin/async-upload.php\tform\t-\t{fields}");
+        let response = router(Arc::clone(&site))
+            .oneshot(request(&line, login))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status, "{fields}");
+    }
 }

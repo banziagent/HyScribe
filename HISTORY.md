@@ -2,6 +2,11 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-16: An upload on Add New Media ends with its link
+
+- The uploader's follow up request for the finished item (`async-upload.php` with `attachment_id` and `fetch=3`) is answered as PHP answers it: the thumbnail or the type's icon, the title and file name, and the Edit and Copy URL links, for every kind of attachment and for a user who may not edit it. Before, it answered 501 and the item stayed on "Crunching"
+- The old uploader's media item forms (`fetch` of 1, 2 or any other value) still answer 501
+
 ## 2026-12-16: The REST index answers
 
 - `GET /wp-json/` (also `/?rest_route=/`) no longer answers 501: it lists `namespaces` and `routes` as PHP WordPress 7.2 does, leaving out the routes HyScribe does not serve, and adding those an extension registers; the namespace indexes leave them out too, so a client that discovers the API from it finds routes that work
