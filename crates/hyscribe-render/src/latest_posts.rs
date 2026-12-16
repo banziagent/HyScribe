@@ -71,7 +71,10 @@ impl Renderer<'_> {
                 );
             }
             if excerpt {
+                // the_post(): the excerpt's embeds are the listed post's.
+                let outer = self.context.post_id.replace(post.id);
                 let mut text = self.excerpt(&post, length, EXCERPT_MORE);
+                self.context.post_id = outer;
                 if let Some(kept) = text.strip_suffix(EXCERPT_MORE) {
                     text = [
                         kept,

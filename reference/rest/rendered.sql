@@ -8,10 +8,12 @@
 -- gallery and a post that shows it, and a page, a draft, a private and a
 -- password protected post with galleries of their own attachments: images,
 -- songs and a video. Comments on password protected posts and the lists of the
--- latest comments and posts show whose password is asked for. The navigation menu PHP's fallback creates on php.sh's
--- first page view is taken out, and the Theme Test Data's two pairs of terms of
--- one name are told apart as reference/pages/ttd-ties.sql does; db.sh resets the
--- database after.
+-- latest comments and posts show whose password is asked for. The navigation
+-- menu PHP's fallback creates on php.sh's first page view is taken out, and
+-- the Theme Test Data's two pairs of terms of one name are told apart as
+-- reference/pages/ttd-ties.sql does; db.sh resets the database after. The feed
+-- that page view may have fetched is taken out too.
+DELETE FROM wp_options WHERE option_name LIKE '\_site\_transient%feed\_%';
 DELETE FROM wp_posts WHERE ID = 4 AND post_type = 'wp_navigation';
 UPDATE wp_terms SET name = 'Foo A 2' WHERE term_id = 67;
 UPDATE wp_terms SET name = 'content περιεχόμενο 2' WHERE term_id = 196;
