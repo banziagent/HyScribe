@@ -613,8 +613,9 @@ fn a_track_without_a_file_has_none() {
     assert!(!out.contains("dimensions"), "{out}");
 }
 
-/// Videos whose metadata has no size and whose featured image is a post.
-struct Reel;
+/// Videos with the metadata given, whose featured image is a post, for a
+/// user who may read every post.
+struct Reel(&'static [u8]);
 
 impl Site for Reel {
     fn option(&self, name: &str) -> Option<Vec<u8>> {
@@ -631,7 +632,7 @@ impl Site for Reel {
     }
     fn post_meta(&self, _: u64, key: &str) -> Option<Vec<u8>> {
         match key {
-            "_wp_attachment_metadata" => Some(b"a:1:{s:8:\"filesize\";i:9;}".to_vec()),
+            "_wp_attachment_metadata" => Some(self.0.to_vec()),
             "_thumbnail_id" => Some(b"1".to_vec()),
             _ => None,
         }
@@ -639,23 +640,46 @@ impl Site for Reel {
     fn query(&self, query: &PostQuery) -> Vec<Post> {
         Bare.query(query)
     }
+    fn can_read_post(&self, _: u64) -> bool {
+        true
+    }
 }
 
-/// A video without a stored size is the default one, and a featured image
-/// that is no attachment leaves the track without pictures. The order asked
-/// for stays beside `ids`.
+/// A video is scaled to the width of the player, one without a stored size
+/// is the default one, and a featured image that is no attachment leaves the
+/// track without pictures. The order asked for stays beside `ids`, and the
+/// post's own videos are listed without them.
 #[test]
-fn a_track_without_a_size_or_an_image_says_so() {
+fn a_track_has_the_size_stored_or_the_default() {
     let theme = twentytwentyfive();
     let request = Request::default();
-    let mut renderer = Renderer::new(&theme, &Reel, &request);
-    renderer.context.post_id = Some(1);
-    let out = renderer.do_shortcode(b"[playlist type=\"video\" ids=\"2\" orderby=\"ID\"]");
-    let out = String::from_utf8(out).unwrap();
-    let sides = "\"dimensions\":{\"original\":{\"width\":640,\"height\":360},\
-                 \"resized\":{\"width\":640,\"height\":360}}";
-    assert!(out.contains(sides), "{out}");
-    assert!(!out.contains("\"thumb\""), "{out}");
+    for (meta, attr, original, height) in [
+        (
+            &b"a:1:{s:8:\"filesize\";i:9;}"[..],
+            " ids=\"2\" orderby=\"ID\"",
+            (640, 360),
+            360,
+        ),
+        (
+            b"a:2:{s:5:\"width\";i:320;s:6:\"height\";i:200;}",
+            "",
+            (320, 200),
+            400,
+        ),
+    ] {
+        let site = Reel(meta);
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        renderer.context.post_id = Some(1);
+        let text = format!("[playlist type=\"video\"{attr}]");
+        let out = String::from_utf8(renderer.do_shortcode(text.as_bytes())).unwrap();
+        let (width, tall) = original;
+        let sides = format!(
+            "\"dimensions\":{{\"original\":{{\"width\":{width},\"height\":{tall}}},\
+             \"resized\":{{\"width\":640,\"height\":{height}}}}}"
+        );
+        assert!(out.contains(&sides), "{out}");
+        assert!(!out.contains("\"thumb\""), "{out}");
+    }
 }
 
 #[test]
