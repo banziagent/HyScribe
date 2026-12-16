@@ -334,6 +334,33 @@ async fn the_editor_s_preloads_render_in_the_admin() {
     assert!(memo.contains("width=\\\"640\\\""), "{memo}");
 }
 
+/// A site whose theme is not here is served with the default one, and the
+/// editor's preloads give it as the active theme.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_editor_s_preloads_name_the_theme_served() {
+    let _saves = SAVES.lock().await;
+    let db = database().await;
+    let dir = tempfile::tempdir().unwrap();
+    let missing = "stylesheet=labblock-child&template=labblock";
+    let site = site(&db, dir.path(), missing).await;
+    let memo = tokio::task::spawn_blocking(move || {
+        let mut reads = crate::login::LoginReads::new(&site, Handle::current(), crate::now());
+        reads.act_as(1, Vec::new());
+        let paths = [(
+            "GET",
+            "/wp/v2/themes?context=edit&status=active".to_string(),
+        )];
+        crate::rest::preloads(&reads, (1, "127.0.0.1:8081"), &paths)
+    });
+    let memo = hyscribe_phpser::json_encode(&memo.await.unwrap().unwrap()).unwrap();
+    let memo = String::from_utf8(memo).unwrap();
+    for name in ["stylesheet", "template"] {
+        let named = format!("\"{name}\":\"twentytwentyfive\"");
+        assert!(memo.contains(&named), "{name}: {memo}");
+    }
+    assert!(!memo.contains("labblock"), "{memo}");
+}
+
 /// A `pagename` finds pages only: an attachment at the path, even one
 /// stored as published or private, is no page for a visitor or a user, and
 /// the request goes on to the guess as it did before users were read.
