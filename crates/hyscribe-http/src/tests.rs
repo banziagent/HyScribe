@@ -5012,6 +5012,47 @@ async fn a_write_cut_off_by_the_time_limit_rolls_back() {
     write.commit().await.unwrap();
 }
 
+#[test]
+fn requests_at_once_follow_the_cpus() {
+    for (cpus, most) in [(1, 8), (4, 8), (5, 10), (32, 64), (usize::MAX, 64)] {
+        assert_eq!(requests_at_once(cpus), most, "{cpus}");
+    }
+}
+
+/// No more requests than the limit are answered at once, each of those
+/// waiting is answered in the end, and one dropped gives its turn back.
+#[tokio::test]
+async fn requests_wait_for_their_turn() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (counted, highest) = (Arc::clone(&now), Arc::clone(&most));
+    let brief = move || {
+        let (now, most) = (Arc::clone(&counted), Arc::clone(&highest));
+        async move {
+            most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            now.fetch_sub(1, Ordering::SeqCst);
+        }
+    };
+    let routes = Router::new()
+        .route("/", axum::routing::get(brief))
+        .route("/never", axum::routing::get(std::future::pending::<()>));
+    let app = in_turns(routes, 2);
+    let get = |path: &str| {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        app.clone().oneshot(request)
+    };
+    for _ in 0..2 {
+        let cut_off = tokio::time::timeout(Duration::from_millis(20), get("/never"));
+        assert!(cut_off.await.is_err());
+    }
+    let asked: Vec<_> = (0..7).map(|_| tokio::spawn(get("/"))).collect();
+    for answer in asked {
+        assert_eq!(answer.await.unwrap().unwrap().status(), StatusCode::OK);
+    }
+    assert_eq!(most.load(Ordering::SeqCst), 2);
+}
+
 pub(crate) mod classic;
 pub(crate) mod comment_form;
 pub(crate) mod private_views;
