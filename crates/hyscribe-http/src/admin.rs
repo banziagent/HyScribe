@@ -1419,8 +1419,6 @@ fn listed(
 }
 
 impl crate::Site {
-    /// The themes installed in the themes folder, with what the Themes
-    /// screen reads of each: its `style.css` headers and its screenshot.
     /// Whether the site's own theme is one HyScribe does not have, neither
     /// built in nor installed, so that [`Site::reloaded`] serves the site
     /// with the default theme.
@@ -1451,6 +1449,8 @@ impl crate::Site {
         }
     }
 
+    /// The themes installed in the themes folder, with what the Themes
+    /// screen reads of each: its `style.css` headers and its screenshot.
     pub(crate) fn installed_themes(&self) -> Vec<hyscribe_admin::appearance::InstalledTheme> {
         use hyscribe_admin::appearance::{HEADER_BYTES, InstalledTheme, SCREENSHOTS};
         let Some(runtime) = self.extensions.as_deref() else {
