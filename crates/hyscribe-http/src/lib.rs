@@ -879,7 +879,12 @@ fn live(site: Arc<Site>) -> Router {
     let time = site.time_limit;
     let cache = (site.page_cache.clone(), site.cdn_ttl);
     let statics = files::Statics::new(Arc::clone(&site), files::FOLDER_TTL);
-    let routes = cached(Router::new().fallback(current).with_state(site), cache);
+    let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+    let routes = in_turns(
+        Router::new().fallback(current).with_state(site),
+        requests_at_once(cpus),
+    );
+    let routes = cached(routes, cache);
     layered(routes, limit, time, statics)
 }
 
@@ -901,6 +906,35 @@ fn cached(routes: Router, (cache, cdn_ttl): (Option<Arc<PageCache>>, Option<u32>
         )),
         None => routes,
     }
+}
+
+/// Requests answered at once on `cpus`. Each holds its page's memory and
+/// several threads, so more at once take more memory and serve no more
+/// (ADR 0028, amended).
+fn requests_at_once(cpus: usize) -> usize {
+    cpus.saturating_mul(2).clamp(8, 64)
+}
+
+/// `routes` answering at most `limit` requests at once; the others wait
+/// within their time limit, first come first served. It goes inside
+/// [`cached`] and [`layered`], so that a cached page, a file or a body
+/// still arriving takes no turn.
+fn in_turns(routes: Router, limit: usize) -> Router {
+    routes.layer(axum::middleware::from_fn_with_state(
+        Arc::new(Semaphore::new(limit)),
+        in_turn,
+    ))
+}
+
+/// A request answered once it has a turn, which it gives back when it is
+/// answered or dropped.
+async fn in_turn(
+    State(turns): State<Arc<Semaphore>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let _turn = turns.acquire_owned().await;
+    next.run(request).await
 }
 
 /// The router for `site` as it is, whatever the database holds now.
