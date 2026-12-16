@@ -350,10 +350,11 @@ async fn the_editor_s_preloads_name_the_theme_served() {
     let memo = tokio::task::spawn_blocking(move || {
         let mut reads = crate::login::LoginReads::new(&site, Handle::current(), crate::now());
         reads.act_as(1, Vec::new());
-        let paths = [(
-            "GET",
-            "/wp/v2/themes?context=edit&status=active".to_string(),
-        )];
+        let paths = [
+            "/wp/v2/themes?context=edit&status=active",
+            "/wp/v2/settings",
+        ];
+        let paths = paths.map(|path| ("GET", path.to_string()));
         crate::rest::preloads(&reads, (1, "127.0.0.1:8081"), &paths)
     });
     let memo = hyscribe_phpser::json_encode(&memo.await.unwrap().unwrap()).unwrap();
@@ -363,6 +364,12 @@ async fn the_editor_s_preloads_name_the_theme_served() {
         assert!(memo.contains(&named), "{name}: {memo}");
     }
     assert!(!memo.contains("labblock"), "{memo}");
+    // The other options stay the site's own.
+    assert!(!memo.contains("\"title\":\"twentytwentyfive\""), "{memo}");
+    assert!(
+        memo.contains("\"title\":\"HyScribe Default Install\""),
+        "{memo}"
+    );
 }
 
 /// A `pagename` finds pages only: an attachment at the path, even one
