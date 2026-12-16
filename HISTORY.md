@@ -7,6 +7,11 @@ Dated log of project events and decisions, newest first. Add an entry whenever a
 - HyScribe answers at most two requests a CPU at once (no fewer than 8, no more than 64); the others wait their turn within the request time limit. Cached pages and static files take no turn (ADR 0028, amended)
 - Before, the Linux release binaries started hundreds of threads under 50 uncached requests at once, and mimalloc kept the memory of each
 
+## 2026-12-16: The block editor opens on a site whose theme is not here
+
+- Add Post, Add Page, Edit Post and Edit Page open and save on a site whose active theme is neither built in nor installed, which answered 501 before. The editor uses the theme the front end serves the site with (Ipsum's settings, styles, templates and patterns), and writes nothing for it: no global styles post, no theme mods, and the `template` and `stylesheet` options stay the site's own, as does each post's own `_wp_page_template`
+- The Themes screen and the Dashboard already say the theme is missing, as PHP does. The Site Editor stays refused on such a site, now with a page that says why
+
 ## 2026-12-16: The switch back with uploads in a bucket is tested, and deletes reach every file
 
 - The switch-back suite has a bucket mode: HyScribe writes its uploads to an object store, then PHP WordPress with Human Made's S3 Uploads serves the same database and bucket, uploads the same files for a comparison of the metadata, URLs and REST answers, and deletes every attachment
