@@ -306,6 +306,34 @@ async fn renders_read_as_the_user() {
     }
 }
 
+/// The editor's preloads render for a screen of the admin, where a video is
+/// 640 pixels wide at most; the post's own page keeps its width.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_editor_s_preloads_render_in_the_admin() {
+    let _saves = SAVES.lock().await;
+    let db = database().await;
+    let dir = tempfile::tempdir().unwrap();
+    let film = "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, \
+                post_title, post_excerpt, post_status, post_name, to_ping, pinged, \
+                post_content_filtered) VALUES (962, 1, '2026-11-06 10:00:00', \
+                '2026-11-06 10:00:00', \
+                '[video src=\"http://127.0.0.1:8081/a.mp4\" width=\"800\" height=\"400\"]', \
+                'Film', '', 'publish', 'film', '', '', '')";
+    execute(&db, film).await;
+    let site = site(&db, dir.path(), "").await;
+    let page = view(&site, "/?p=962", "", crate::now()).await;
+    assert!(page.body.contains("width=\"800\""), "{}", page.body);
+    let memo = tokio::task::spawn_blocking(move || {
+        let mut reads = crate::login::LoginReads::new(&site, Handle::current(), crate::now());
+        reads.act_as(1, Vec::new());
+        let paths = [("GET", "/wp/v2/posts/962?context=edit".to_string())];
+        crate::rest::preloads(&reads, (1, "127.0.0.1:8081"), &paths)
+    });
+    let memo = hyscribe_phpser::json_encode(&memo.await.unwrap().unwrap()).unwrap();
+    let memo = String::from_utf8(memo).unwrap();
+    assert!(memo.contains("width=\\\"640\\\""), "{memo}");
+}
+
 /// A `pagename` finds pages only: an attachment at the path, even one
 /// stored as published or private, is no page for a visitor or a user, and
 /// the request goes on to the guess as it did before users were read.
