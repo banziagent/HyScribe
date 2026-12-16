@@ -797,8 +797,9 @@ async fn the_block_editor_opens_and_saves_on_a_site_with_no_theme_here() {
         let tokens: Vec<&str> = row.rsplit('\t').next().unwrap().split(' ').collect();
         let pairs = tokens.chunks(2).map(|pair| pair.join(" "));
         // The global styles post is not written for the fallback: its
-        // routes answer as a missing post's and are not preloaded.
-        let pairs = pairs.filter(|path| !path.contains("/global-styles/5"));
+        // GET answers as a missing post's and is not preloaded.
+        let pairs = pairs.filter(|path| !path.starts_with("GET /wp/v2/global-styles/5"));
+        let pairs = pairs.map(|path| path.replace("/global-styles/5", "/global-styles/0"));
         let pairs = pairs.map(|path| path.replace("twentytwentyfive", "ipsum"));
         let mut paths: Vec<String> = pairs
             .map(|path| path.replace("/pages/10", "/pages/4"))
