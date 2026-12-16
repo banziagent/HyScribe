@@ -277,7 +277,8 @@ async fn untrusted_cookies_are_visitors() {
 }
 
 /// The render reads as the request's user: an administrator may read
-/// another's private post, a subscriber may not, a visitor never.
+/// another's private post and gets the link to edit it, a subscriber may
+/// not, a visitor never.
 #[tokio::test(flavor = "multi_thread")]
 async fn renders_read_as_the_user() {
     use hyscribe_render::site::Site as _;
@@ -297,9 +298,11 @@ async fn renders_read_as_the_user() {
         let can = tokio::task::spawn_blocking(move || {
             let mut reads = crate::reads::Reads::new(&site, Handle::current());
             reads.read_as(viewer);
-            reads.can_read_post(904)
+            (reads.can_read_post(904), reads.edit_post_link(904))
         });
-        assert_eq!(can.await.unwrap(), readable, "{login}");
+        let edit = b"http://127.0.0.1:8081/hs-admin/post?post=904&amp;action=edit".to_vec();
+        let link = readable.then_some(edit);
+        assert_eq!(can.await.unwrap(), (readable, link), "{login}");
     }
 }
 
