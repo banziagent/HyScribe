@@ -553,13 +553,13 @@ fn embeds_of_the_site_s_own_pages_are_told() {
 #[test]
 fn a_revision_s_embeds_are_cached_on_its_parent() {
     let mut site = Embeds::new();
-    site.revision = Some((99, 1));
+    site.revision = Some((99, 7));
     let found = embedded(&site, Some(99), "http://pages.test:8080/oembed/rich.html");
     assert!(!found.starts_with("http"), "{found}");
     embedded(&site, Some(99), "http://nowhere.example/x");
     let meta = site.meta.borrow();
     assert_eq!(meta.len(), 3);
-    assert!(meta.iter().all(|(id, _, _)| *id == 1));
+    assert!(meta.iter().all(|(id, _, _)| *id == 7));
 }
 
 /// A site that says nothing keeps no embeds.
