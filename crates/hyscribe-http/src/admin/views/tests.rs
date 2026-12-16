@@ -321,7 +321,7 @@ async fn a_failed_begin_ends_the_editor_s_view() {
     let err = write.option_value("home").await.unwrap_err();
     let ctx = context(1, SITE, SITE, Default::default());
     let target = Target::New("post".into());
-    let written = editor_written(Err(err), &ctx, &target, ("twentytwentyfive", "")).await;
+    let written = editor_written(Err(err), &ctx, &target, Some(("twentytwentyfive", ""))).await;
     assert!(matches!(written, Err(Error::Db(_))));
     let mut write = writer.begin().await.unwrap();
     write.fail_after(0);
@@ -766,7 +766,7 @@ async fn the_block_editor_opens_and_saves_on_a_site_with_no_theme_here() {
     for sql in setup {
         sqlx::query(sql).execute(&mut conn).await.unwrap();
     }
-    let count = async |conn: &mut sqlx::MySqlConnection, sql: &str| {
+    let count = async |conn: &mut sqlx::MySqlConnection, sql: &'static str| {
         sqlx::query_scalar::<_, i64>(sql)
             .fetch_one(conn)
             .await
@@ -923,7 +923,7 @@ async fn a_theme_is_missing_unless_built_in_or_installed() {
     let folder = themes.join("hyscribe-theme");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::create_dir_all(&plugins).unwrap();
-    let manifest = include_str!("../../../../../hyscribe-ext/guest/theme/hyscribe.ext.toml");
+    let manifest = include_str!("../../../../hyscribe-ext/guest/theme/hyscribe.ext.toml");
     std::fs::write(folder.join(hyscribe_ext::manifest::FILE), manifest).unwrap();
     let component = crate::extensions::tests::guest::theme();
     std::fs::write(folder.join(hyscribe_ext::hyx::COMPONENT), component).unwrap();
