@@ -400,6 +400,27 @@ mod tests {
         }
     }
 
+    /// A page with a playlist has its templates and the scripts it needs,
+    /// under the path of the site; other pages have neither.
+    #[test]
+    fn playlists_bring_their_templates_and_scripts() {
+        let mut assets = Assets::default();
+        assets.enqueue_script("wp-mediaelement");
+        assert!(playlist_templates(&assets).is_empty());
+        let others = mediaelement_scripts("http://example.test/wp/", &assets.scripts);
+        let others = String::from_utf8(others).unwrap();
+        assert!(!others.contains("underscore"), "{others}");
+        let path = r#""pluginPath":"/wp/wp-includes/js/mediaelement/""#;
+        assert!(others.contains(path), "{others}");
+        assets.enqueue_script("wp-playlist");
+        assert_eq!(playlist_templates(&assets), PLAYLIST_TEMPLATES.as_bytes());
+        let scripts = mediaelement_scripts("http://example.test/wp/", &assets.scripts);
+        let scripts = String::from_utf8(scripts).unwrap();
+        assert!(scripts.contains("/wp-playlist.min.js"), "{scripts}");
+        let ajax = r#"{"ajax":{"url":"/wp/hs-admin/admin-ajax.php"}}"#;
+        assert!(scripts.contains(ajax), "{scripts}");
+    }
+
     #[test]
     fn speculation_rules_of_a_child_theme() {
         let rules = String::from_utf8(speculation_rules(&Child, "http://example.test/wp")).unwrap();

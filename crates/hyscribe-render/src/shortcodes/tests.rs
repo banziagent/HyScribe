@@ -487,6 +487,74 @@ fn the_admin_shrinks_wide_videos() {
         let sized = format!("width=\"{}\" height=\"{}\"", shown.0, shown.1);
         assert!(out.contains(&sized), "{admin} {size:?} {out}");
     }
+    // As wide as the default, it is not scaled, so its height is cut to a
+    // whole number and not rounded.
+    let mut renderer = Renderer::new(&theme, &site, &request);
+    let text = b"[video src=\"http://x.test/a.mp4\" width=\"640\" height=\"360.7\"]";
+    let out = String::from_utf8(renderer.do_shortcode(text)).unwrap();
+    assert!(out.contains("width=\"640\" height=\"360\""), "{out}");
+    assert!(!Bare.is_admin());
+}
+
+/// A post with one image, which the viewer can read when `readable`.
+struct Album {
+    post: Post,
+    readable: bool,
+}
+
+impl Site for Album {
+    fn option(&self, name: &str) -> Option<Vec<u8>> {
+        Bare.option(name)
+    }
+    fn home_url(&self) -> Vec<u8> {
+        Bare.home_url()
+    }
+    fn post(&self, id: u64) -> Option<Post> {
+        match id {
+            1 => Some(self.post.clone()),
+            _ => Bare.post(id),
+        }
+    }
+    fn post_terms(&self, id: u64, taxonomy: &str) -> Vec<hyscribe_model::Term> {
+        Bare.post_terms(id, taxonomy)
+    }
+    fn post_meta(&self, id: u64, key: &str) -> Option<Vec<u8>> {
+        Bare.post_meta(id, key)
+    }
+    fn query(&self, query: &PostQuery) -> Vec<Post> {
+        Bare.query(query)
+    }
+    fn can_read_post(&self, _: u64) -> bool {
+        self.readable
+    }
+}
+
+/// A gallery of another post's images needs a post the viewer may see,
+/// public or not, whose password is not asked for.
+#[test]
+fn galleries_of_posts_out_of_sight_are_empty() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    for (kind, status, password, readable, shown) in [
+        ("post", "publish", "", false, true),
+        ("post", "draft", "", false, false),
+        ("post", "draft", "", true, true),
+        ("nav_menu_item", "publish", "", false, false),
+        ("post", "publish", "secret", false, false),
+        ("post", "publish", "secret", true, false),
+    ] {
+        let post = Post {
+            id: 1,
+            post_type: kind.into(),
+            status: status.into(),
+            password: password.into(),
+            ..Post::default()
+        };
+        let site = Album { post, readable };
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        let out = renderer.do_shortcode(b"[gallery id=\"1\"]");
+        assert_eq!(!out.is_empty(), shown, "{kind} {status} {readable}");
+    }
 }
 
 /// What the playlist makes of `attr` in post `id`, in a feed or not.
