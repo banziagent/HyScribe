@@ -2,6 +2,14 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-17: v0.2.7
+
+- The hosting release: uploads in an S3 or Azure bucket (ADR 0029), `Cache-Control` and `CDN-Cache-Control` for a CDN in front, trusted proxies on managed platforms (ADR 0031), the database from `DATABASE_URL`, and `hyscribe install` for a site without a browser
+- Fixed from reports: posts with shortcodes, embeds, feeds and comment blocks open in the block editor and the REST API; posts are edited on a site whose theme HyScribe does not have; a renamed post's old address redirects; the REST index lists its routes; Add New Media ends with its thumbnail; posts of X are embedded again; leaving the editor releases the post
+- Memory stays bounded under load: at most two uncached requests a CPU are answered at once (ADR 0028)
+- `DB_EXTENSION_USERS` is off by default
+- The releases no longer say they are not production ready
+
 ## 2026-12-16: Posts of X are embedded again
 
 - `publish.twitter.com`, the endpoint WordPress asks for posts of X, redirects to `publish.x.com`, which the allowed hosts did not hold, so a post with one showed its address alone; that one redirect is allowed now (ADR 0019)
