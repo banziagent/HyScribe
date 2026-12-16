@@ -897,6 +897,28 @@ fn files_stay_inside_the_folder() {
     assert!(outside.path().join("d.png").exists());
 }
 
+/// Without month folders an attachment's `dirname()` is `.`, the uploads
+/// folder itself: its sizes and backups are deleted there as its original is.
+#[test]
+fn files_beside_the_month_folders_are_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let uploads = uploads(dir.path());
+    for name in ["b.png", "b-150x150.png", "b-e1.png", "kept.png"] {
+        std::fs::write(dir.path().join(name), b"abc").unwrap();
+    }
+    let pair = |file: &str, folder: &str| (file.as_bytes().to_vec(), folder.as_bytes().to_vec());
+    uploads.delete(&[
+        pair("b-150x150.png", "."),
+        pair("./b-e1.png", "."),
+        pair("b.png", ""),
+        pair(".", "."),
+        pair("./../kept.png", "."),
+    ]);
+    let left = std::fs::read_dir(dir.path()).unwrap();
+    let left: Vec<_> = left.map(|file| file.unwrap().file_name()).collect();
+    assert_eq!(left, ["kept.png"]);
+}
+
 #[test]
 fn add_attachment_reaches_the_extensions() {
     let ((), fired) = hyscribe_testkit::hooks::recorded(&[], || NoHooks.add_attachment(5));

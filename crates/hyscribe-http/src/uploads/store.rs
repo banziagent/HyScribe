@@ -11,6 +11,15 @@ use std::time::UNIX_EPOCH;
 
 use super::{Unwritten, folder, place, read_plain, relative};
 
+/// `path`, relative to the uploads folder, without the `.` that `dirname()`
+/// and `path_join()` give one of a file kept in that folder itself.
+pub(super) fn plain(path: &[u8]) -> &[u8] {
+    match path {
+        b"." => b"",
+        _ => path.strip_prefix(b"./").unwrap_or(path),
+    }
+}
+
 /// Why a store could not take a file.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Fault {
@@ -128,7 +137,8 @@ impl Store for Local {
 
     fn delete(&self, files: &[(Vec<u8>, Vec<u8>)]) {
         for (file, folder) in files {
-            let (Some(path), Some(folder)) = (self.path(file), self.path(folder)) else {
+            let (Some(path), Some(folder)) = (self.path(plain(file)), self.path(plain(folder)))
+            else {
                 continue;
             };
             let real = |path: &Path| std::fs::canonicalize(path).ok();

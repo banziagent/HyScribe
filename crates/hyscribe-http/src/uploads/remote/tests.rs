@@ -250,3 +250,36 @@ fn only_what_is_below_the_folder_is_deleted() {
     uploads.delete(&[pair("2026/12/a.jpg", "2026/12")]);
     assert_eq!(held(&store), ["site/uploads/2026/12x/a.jpg"]);
 }
+
+/// The original comes with the uploads folder itself as its folder, and so do
+/// the sizes of a site without month folders, whose `dirname()` is `.`.
+#[test]
+fn files_of_the_uploads_folder_itself_are_deleted() {
+    let store = Arc::new(Memory::new());
+    for key in [
+        "2026/12/a.jpg",
+        "b.jpg",
+        "b-150x150.jpg",
+        "b-e1.jpg",
+        "kept.jpg",
+    ] {
+        store.insert(&format!("site/uploads/{key}"), b"x");
+    }
+    let uploads = remote(&store, None);
+    let pair = |file: &str, folder: &str| (file.as_bytes().to_vec(), folder.as_bytes().to_vec());
+    uploads.delete(&[
+        pair("", ""),
+        pair(".", "."),
+        pair("../kept.jpg", ""),
+        pair("./../kept.jpg", "."),
+        pair("kept.jpg", "/"),
+    ]);
+    assert!(store.calls().iter().all(|(call, _)| *call != Call::Delete));
+    uploads.delete(&[
+        pair("2026/12/a.jpg", ""),
+        pair("b-150x150.jpg", "."),
+        pair("./b-e1.jpg", "."),
+        pair("b.jpg", ""),
+    ]);
+    assert_eq!(held(&store), ["site/uploads/kept.jpg"]);
+}

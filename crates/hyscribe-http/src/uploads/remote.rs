@@ -10,7 +10,7 @@ use hyscribe_image::upload::wp_check_filetype;
 use hyscribe_storage::{Condition, Key, Meta, Objects, Prefix, PutOptions, Stored};
 
 use super::stays;
-use super::store::{Fault, Store};
+use super::store::{Fault, Store, plain};
 
 /// The most files one folder lists, which a month of uploads stays far from.
 const LISTED: usize = 100_000;
@@ -138,13 +138,16 @@ impl Store for Remote {
 
     fn delete(&self, files: &[(Vec<u8>, Vec<u8>)]) {
         for (file, folder) in files {
+            let (file, folder) = (plain(file), plain(folder));
             let (Ok(file), Ok(folder)) = (std::str::from_utf8(file), std::str::from_utf8(folder))
             else {
                 continue;
             };
-            let below = file
-                .strip_prefix(folder.trim_end_matches('/'))
-                .is_some_and(|rest| rest.starts_with('/') && rest != "/");
+            // An empty folder is the uploads folder itself, which every key is below.
+            let below = folder.is_empty()
+                || file
+                    .strip_prefix(folder.trim_end_matches('/'))
+                    .is_some_and(|rest| rest.starts_with('/') && rest != "/");
             let Some(key) = self.key(file).filter(|_| below) else {
                 continue;
             };

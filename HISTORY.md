@@ -2,6 +2,12 @@
 
 Dated log of project events and decisions, newest first. Add an entry whenever a decision is made, a milestone changes state, or direction shifts. Link ADRs where they exist.
 
+## 2026-12-16: The switch back with uploads in a bucket is tested, and deletes reach every file
+
+- The switch-back suite has a bucket mode: HyScribe writes its uploads to an object store, then PHP WordPress with Human Made's S3 Uploads serves the same database and bucket, uploads the same files for a comparison of the metadata, URLs and REST answers, and deletes every attachment
+- It found that deleting an attachment left its original file in the bucket; the uploads folder itself, as the folder a file must be in, now counts as one (ADR 0029)
+- On a site without month folders, deleting an attachment left its sizes and backups in the uploads folder; they are deleted as PHP deletes them
+
 ## 2026-12-15: The pretty permalink pages are compared by hash
 
 - The golden of whole pages under pretty permalinks keeps each page's SHA-256, as the Theme Test Data pages do, and shrinks from 55 MB to under 200 KB. The recorder keeps the pages themselves under `target/` for reading a difference; embed pages, whose random draws the test masks, stay whole
