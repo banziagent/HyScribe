@@ -38,6 +38,11 @@ pub trait Site {
         Viewer::default()
     }
 
+    /// `is_admin()`: what the editor's screen preloads renders in the admin.
+    fn is_admin(&self) -> bool {
+        false
+    }
+
     /// The logged in user as `comment_form()` shows them on a page whose
     /// global post is `post_id`; none for a visitor.
     fn logged_in(&self, _post_id: u64) -> Option<LoggedIn> {

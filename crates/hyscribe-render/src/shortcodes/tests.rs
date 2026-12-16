@@ -23,6 +23,7 @@ const GOLDEN: &str = include_str!("../../tests/golden/shortcodes.tsv");
 struct Library<'a> {
     data: ThemeTestData,
     hooks: &'a dyn Hooks,
+    admin: bool,
 }
 
 fn library(hooks: &dyn Hooks) -> Library<'_> {
@@ -31,6 +32,7 @@ fn library(hooks: &dyn Hooks) -> Library<'_> {
             home: b"http://127.0.0.1:8081".to_vec(),
         },
         hooks,
+        admin: false,
     }
 }
 
@@ -52,6 +54,9 @@ impl Site for Library<'_> {
     }
     fn hooks(&self) -> &dyn Hooks {
         self.hooks
+    }
+    fn is_admin(&self) -> bool {
+        self.admin
     }
     /// The attachments asked for, among those of the fixture, in the
     /// orders the golden uses; MariaDB's ties are broken by ID.
@@ -234,6 +239,14 @@ impl Hooks for Plugin {
             _ => Vec::new(),
         }
     }
+    fn post_playlist(&self, attr: &[(Key, Value)], instance: u64) -> Vec<u8> {
+        let own = given(attr, "style").is_some_and(|style| style.to_php_string() == b"own");
+        if own {
+            format!("playlist {instance}").into_bytes()
+        } else {
+            Vec::new()
+        }
+    }
     fn use_default_gallery_style(&self, _: bool) -> bool {
         true
     }
@@ -297,7 +310,8 @@ fn caption_and_gallery_hooks_change_what_they_may() {
     let plugin = Plugin { library: "plain" };
     let out = |content| filtered(&plugin, 555, content);
     // `pre_do_shortcode_tag` replaces a shortcode, `do_shortcode_tag` its output.
-    assert_eq!(out("[embed]x[/embed]"), "pre");
+    // `[embed]` runs before the paragraphs are made.
+    assert_eq!(out("[embed]x[/embed]"), "<p>pre</p>");
     assert_eq!(
         out("[wp_caption width=\"1\" caption=\"c\"]y[/wp_caption]"),
         "after"
@@ -400,6 +414,7 @@ fn hook_defaults_leave_shortcodes_alone() {
     let hooks = ();
     assert!(hooks.img_caption_shortcode(&[], b"x").is_empty());
     assert!(hooks.post_gallery(&[], 1).is_empty());
+    assert!(hooks.post_playlist(&[], 1).is_empty());
     assert!(hooks.use_default_gallery_style(true));
     assert!(!hooks.use_default_gallery_style(false));
     assert!(
@@ -413,8 +428,9 @@ fn hook_defaults_leave_shortcodes_alone() {
 fn autop_runs_after_the_shortcode_pass_once_blocks_restored_it() {
     let theme = twentytwentyfive();
     let request = Request::default();
-    let site = library(&());
-    let text = b"[playlist ids=\"1\"]";
+    let plugin = Plugin { library: "plain" };
+    let site = library(&plugin);
+    let text = b"[audio override=1]";
     let mut fresh = Renderer::new(&theme, &site, &request);
     fresh.context.post_id = Some(555);
     let early = fresh.the_content_filters(text);
@@ -422,8 +438,8 @@ fn autop_runs_after_the_shortcode_pass_once_blocks_restored_it() {
     after.context.post_id = Some(555);
     after.the_content_filters(b"<!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->");
     let late = after.the_content_filters(text);
-    assert_eq!(early.trim_ascii(), text);
-    assert_eq!(late.trim_ascii(), b"<p>[playlist ids=\"1\"]</p>");
+    assert_eq!(early.trim_ascii(), b"override audio");
+    assert_eq!(late.trim_ascii(), b"<p>override audio</p>");
 }
 
 #[test]
@@ -438,14 +454,95 @@ fn an_attachment_without_a_file_makes_no_player() {
     }
 }
 
+/// `[embed]` runs before the blocks, so one a block writes gives nothing;
+/// escaped, a shortcode loses a bracket on each side.
 #[test]
-fn shortcodes_without_a_callback_stay_as_written() {
-    let text = "[playlist ids=\"1\"] and [embed]http://x.test/y[/embed]";
-    let out = filtered(&(), 555, text);
-    assert_eq!(out, format!("<p>{text}</p>"));
-    // Escaped, they lose a bracket on each side as any shortcode does.
-    let out = filtered(&(), 555, "[[playlist]]");
-    assert_eq!(out, "<p>[playlist]</p>");
+fn embeds_run_first_and_escaped_shortcodes_stay() {
+    assert_eq!(filtered(&(), 555, "[[playlist]]"), "<p>[playlist]</p>");
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let site = library(&());
+    let mut renderer = Renderer::new(&theme, &site, &request);
+    let late = renderer.do_shortcode(b"a[embed]http://x.test/y[/embed]b");
+    assert_eq!(late, b"ab");
+}
+
+/// In the admin a video is no wider than the default, its height in
+/// proportion; on a page it keeps its size.
+#[test]
+fn the_admin_shrinks_wide_videos() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let mut site = library(&());
+    for (admin, size, shown) in [
+        (false, (1280, 720), (1280, 720)),
+        (true, (1280, 720), (640, 360)),
+        (true, (320, 200), (320, 200)),
+    ] {
+        site.admin = admin;
+        let mut renderer = Renderer::new(&theme, &site, &request);
+        let (width, height) = size;
+        let text = format!("[video src=\"http://x.test/a.mp4\" width={width} height={height}]");
+        let out = String::from_utf8(renderer.do_shortcode(text.as_bytes())).unwrap();
+        let sized = format!("width=\"{}\" height=\"{}\"", shown.0, shown.1);
+        assert!(out.contains(&sized), "{admin} {size:?} {out}");
+    }
+}
+
+/// What the playlist makes of `attr` in post `id`, in a feed or not.
+fn playlist(id: Option<u64>, attr: &str, feed: bool) -> String {
+    let theme = twentytwentyfive();
+    let request = Request {
+        feed,
+        ..Request::default()
+    };
+    let site = library(&());
+    let mut renderer = Renderer::new(&theme, &site, &request);
+    renderer.context.post_id = id;
+    let out = renderer.do_shortcode(format!("[playlist{attr}]").as_bytes());
+    String::from_utf8(out).unwrap()
+}
+
+/// The playlist's links in a feed, its filter, and nothing without
+/// attachments or for a post that is none; the goldens hold the rest.
+#[test]
+fn playlists_have_links_in_a_feed_and_a_filter() {
+    let feed = playlist(Some(587), " ids=\"821\"", true);
+    assert!(feed.starts_with("\n<a href="), "{feed}");
+    assert!(feed.ends_with("</a>\n"), "{feed}");
+    let page = playlist(Some(587), " ids=\"821\" images=\"0\" style=\"dark\"", false);
+    assert!(
+        page.contains("wp-audio-playlist wp-playlist-dark"),
+        "{page}"
+    );
+    assert!(page.contains("\"images\":false"), "{page}");
+    assert!(!page.contains("\"thumb\""), "{page}");
+    for attr in [
+        " id=\"-1\"",
+        " id=\"999999\"",
+        " ids=\"1\"",
+        " type=\"video\" id=\"1\"",
+    ] {
+        assert_eq!(playlist(Some(587), attr, false), "", "{attr}");
+    }
+    let hooks = Plugin { library: "plain" };
+    assert_eq!(
+        filtered(&hooks, 555, "[playlist style=\"own\"]"),
+        "playlist 1"
+    );
+}
+
+/// An attachment without a file or metadata is still a track.
+#[test]
+fn a_track_without_a_file_has_none() {
+    let theme = twentytwentyfive();
+    let request = Request::default();
+    let mut renderer = Renderer::new(&theme, &Bare, &request);
+    renderer.context.post_id = Some(1);
+    let out = renderer.do_shortcode(b"[playlist type=\"video\" ids=\"2\"]");
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("height=\"360\""), "{out}");
+    assert!(!out.contains("dimensions"), "{out}");
 }
 
 #[test]

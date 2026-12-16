@@ -98,7 +98,7 @@ pub(super) struct Fixture {
     /// without an author whose GMT dates are unset (98, 96), and their
     /// featured images, attachments of the draft (97) and of none (95),
     /// and a draft (92) whose image (93) is private; a
-    /// post with a gallery shortcode and its own excerpt (94); and the
+    /// post embedding the site's own post 1, with its own excerpt (94); and the
     /// site two hours east of UTC.
     pub(super) extra: bool,
     /// A dump read in place of the fixture's: the default install with a
@@ -211,10 +211,10 @@ impl Fixture {
             id: 96,
             ..draft.clone()
         };
-        let shortcode = Post {
+        let embed = Post {
             id: 94,
             author: 1,
-            content: b"[gallery]".to_vec(),
+            content: b"http://127.0.0.1:8081/?p=1".to_vec(),
             excerpt: b"Short".to_vec(),
             status: "publish".into(),
             post_type: "post".into(),
@@ -236,9 +236,7 @@ impl Fixture {
         };
         self.data().posts.iter().cloned().chain(
             self.extra
-                .then_some([
-                    revision, draft, image, other, orphan, shortcode, private, third,
-                ])
+                .then_some([revision, draft, image, other, orphan, embed, private, third])
                 .into_iter()
                 .flatten(),
         )

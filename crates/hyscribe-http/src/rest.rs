@@ -361,7 +361,7 @@ fn reply(shared: &Arc<Site>, asked: &Asked, now: i64, handle: Handle) -> Respons
         now,
         token: token.clone(),
     });
-    let rest = Rest {
+    let mut rest = Rest {
         reads,
         site,
         user,
@@ -423,6 +423,7 @@ fn reply(shared: &Arc<Site>, asked: &Asked, now: i64, handle: Handle) -> Respons
         host: header("host"),
         now,
     };
+    rest.reads.render_as(request.user());
     let answered = hyscribe_rest::answer(&rest, &request);
     let unfiltered_upload = hyscribe_rest::Site::can(&rest, user, "unfiltered_upload", &[]);
     let Rest { reads, .. } = rest;
@@ -461,6 +462,8 @@ pub(crate) fn preloads(
 ) -> Option<Value> {
     let mut reads = LoginReads::new(admin.site, Handle::current(), admin.now);
     reads.act_as(user, admin.session_token().to_vec());
+    reads.render_as(user);
+    reads.reads.in_admin();
     let rest = Rest {
         reads,
         site: admin.site,

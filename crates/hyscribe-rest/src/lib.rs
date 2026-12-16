@@ -234,6 +234,22 @@ pub struct Request<'a> {
     pub now: i64,
 }
 
+impl Request<'_> {
+    /// The nonce `rest_cookie_check_errors()` reads: `$_REQUEST`'s, else
+    /// the header's.
+    fn given_nonce(&self) -> Option<Value> {
+        let sent = lookup(self.post, "_wpnonce").or(lookup(self.get, "_wpnonce"));
+        let header = || self.nonce.map(|nonce| Value::String(nonce.to_vec()));
+        sent.cloned().or_else(header)
+    }
+
+    /// The request's user: the cookie's when a nonce is given, else a
+    /// visitor. A nonce that is not theirs is refused.
+    pub fn user(&self) -> u64 {
+        self.given_nonce().map_or(0, |_| self.cookie_user)
+    }
+}
+
 /// What a request comes to: its answer, or a write to make first.
 pub enum Answer {
     /// The answer.
@@ -744,11 +760,8 @@ fn run(site: &dyn Site, request: &Request, resumed: Option<(Pending, Outcome)>) 
     );
     // `rest_cookie_check_errors()`: without a nonce the request is a
     // visitor's, and a nonce must be the user's.
-    let header = request.nonce.map(|nonce| Value::String(nonce.to_vec()));
-    let nonce = lookup(request.post, "_wpnonce")
-        .or(get("_wpnonce"))
-        .or(header.as_ref());
-    let user = nonce.map_or(0, |_| request.cookie_user);
+    let nonce = request.given_nonce();
+    let user = request.user();
     let verified = nonce.map(|nonce| {
         nonce
             .as_bytes()

@@ -101,8 +101,8 @@ impl Renderer<'_> {
         let content = self.excerpt_remove_blocks(&content);
         let content = excerpt_remove_footnotes(&content);
         // Without `do_blocks()` and `wp_filter_content_tags()`, which
-        // `wp_trim_excerpt()` takes off; PHP's `autoembed()` is left out.
-        let content = self.apply_the_content(&content, &[10, 11, 20]);
+        // `wp_trim_excerpt()` takes off.
+        let content = self.apply_the_content(&content, &[8, 10, 11, 20]);
         let content = replace(&content, b"]]>", b"]]&gt;");
         wp_trim_words(&content, length, more)
     }

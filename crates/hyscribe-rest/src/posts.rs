@@ -698,6 +698,7 @@ fn items(context: &Context, params: &Params, kind: Kind) -> Result<Response, Res
 pub(crate) fn render_request(context: &Context) -> Request {
     Request {
         uri: context.uri.to_vec(),
+        now: context.now,
         ..Request::default()
     }
 }

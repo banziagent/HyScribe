@@ -46,6 +46,8 @@ pub(crate) struct Reads<'a> {
     viewer: Option<std::sync::Arc<crate::viewer::Viewer>>,
     /// `is_admin_bar_showing()` on the page.
     toolbar: bool,
+    /// `is_admin()`.
+    admin: bool,
 }
 
 impl<'a> Reads<'a> {
@@ -66,12 +68,18 @@ impl<'a> Reads<'a> {
             primed: RefCell::default(),
             viewer: None,
             toolbar: false,
+            admin: false,
         }
     }
 
     /// Reads as `viewer`, for capability checks.
     pub(crate) fn read_as(&mut self, viewer: Option<std::sync::Arc<crate::viewer::Viewer>>) {
         self.viewer = viewer;
+    }
+
+    /// Renders for a screen of the admin.
+    pub(crate) fn in_admin(&mut self) {
+        self.admin = true;
     }
 
     /// Shows the toolbar on the page.
@@ -285,6 +293,10 @@ impl RenderSite for Reads<'_> {
 
     fn post(&self, id: u64) -> Option<Post> {
         self.memo(&self.posts, id, || self.wait(self.site.db.post(id)))
+    }
+
+    fn is_admin(&self) -> bool {
+        self.admin
     }
 
     fn viewer(&self) -> hyscribe_model::Viewer {

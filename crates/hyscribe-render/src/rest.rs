@@ -27,6 +27,11 @@ impl<'a> Rendering<'a> {
         }
     }
 
+    /// The request gave post `id`'s password: `check_password_required()`.
+    pub fn unlock(&mut self, id: u64) {
+        self.renderer.unlocked = Some(id);
+    }
+
     /// `apply_filters( 'the_content', $post->post_content )`.
     pub fn the_content(&mut self, post: &Post) -> Vec<u8> {
         let renderer = &mut self.renderer;

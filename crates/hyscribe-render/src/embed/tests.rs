@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 
 use hyscribe_model::{Post, PostQuery, Term};
+use hyscribe_phpser::{Key, Value};
 use hyscribe_testkit::unhex;
 
 use crate::fixture::DefaultInstall;
@@ -27,6 +28,8 @@ pub(crate) struct Embeds {
     pub(crate) redirects: RefCell<Vec<Redirects>>,
     /// Whether the site keeps embeds a block fetched, in `cache`.
     pub(crate) cached: bool,
+    /// A revision's ID and its parent's.
+    pub(crate) revision: Option<(u64, u64)>,
     pub(crate) cache: crate::embed::OembedCache,
 }
 
@@ -45,6 +48,7 @@ impl Embeds {
             away: false,
             redirects: RefCell::new(Vec::new()),
             cached: false,
+            revision: None,
             cache: Default::default(),
             allowed: EmbedHosts {
                 providers: true,
@@ -81,6 +85,14 @@ impl Site for Embeds {
     }
 
     fn post(&self, id: u64) -> Option<Post> {
+        if let Some((_, parent)) = self.revision.filter(|(revision, _)| *revision == id) {
+            return Some(Post {
+                id,
+                parent,
+                post_type: "revision".into(),
+                ..Post::default()
+            });
+        }
         let mut post = self.install.post(id)?;
         if let Some(content) = self.content.clone().filter(|_| id == 1) {
             post.content = content;
@@ -359,8 +371,7 @@ fn defaults_allow_the_providers_or_nothing() {
     assert_eq!(*site.embed_hosts(), nowhere);
 }
 
-/// What is not ported fetches nothing: no post, the site's own host and
-/// media files.
+/// What is not ported fetches nothing: no post and the site's own host.
 #[test]
 fn unported_embeds_fetch_nothing() {
     let theme = twentytwentyfive();
@@ -368,8 +379,6 @@ fn unported_embeds_fetch_nothing() {
     for (url, post) in [
         (&b"http://pages.test:8080/oembed/rich.html"[..], None),
         (b"http://127.0.0.1:8081/?p=1", Some(1)),
-        (b"http://pages.test:8080/a.MP3", Some(1)),
-        (b"http://pages.test:8080/v.webm", Some(1)),
     ] {
         let request = Request {
             post,
@@ -435,6 +444,122 @@ fn finds_embedded_quotes_and_media() {
         Renderer::new(&theme, &site, &request).autoembed(url);
         assert_eq!(site.asked.borrow().len(), asked);
     }
+}
+
+/// `content` of the post `post` with its embeds.
+fn embedded(site: &Embeds, post: Option<u64>, content: &str) -> String {
+    let theme = twentytwentyfive();
+    let request = Request {
+        post,
+        ..Request::default()
+    };
+    let html = Renderer::new(&theme, site, &request).embeds(content.as_bytes());
+    String::from_utf8(html).unwrap()
+}
+
+/// `[embed]` gives the embed of its content or `src`, or a link to it; a
+/// player for media, sized as asked; `[[embed]]` is escaped.
+#[test]
+fn the_embed_shortcode_embeds_or_links() {
+    let mut site = Embeds::new();
+    site.fetches = false;
+    for (content, html) in [
+        ("[embed][/embed]", ""),
+        ("[embed src='' /]", ""),
+        ("[[embed]x[/embed]]", "[embed]x[/embed]"),
+        (
+            "[embed]http://a.test/?a=1&amp;b=2[/embed]",
+            "<a href=\"http://a.test/?a=1&#038;b=2\">http://a.test/?a=1&amp;b=2</a>",
+        ),
+        (
+            "[embed]http://a.test/a.mp3[/embed]",
+            "[audio src=\"http://a.test/a.mp3\" /]",
+        ),
+        (
+            "[embed width=\"320\" height=\"200\" src=\"http://a.test/v.webm\" /]",
+            "[video width=\"320\" height=\"200\"  src=\"http://a.test/v.webm\" /]",
+        ),
+        (
+            "[embed width=\"320\"]http://a.test/v.mp4[/embed]",
+            "[video  src=\"http://a.test/v.mp4\" /]",
+        ),
+        (
+            "http://a.test/a.MP3",
+            "[audio src=\"http://a.test/a.MP3\" /]",
+        ),
+    ] {
+        assert_eq!(embedded(&site, Some(1), content), html, "{content}");
+    }
+    assert!(site.meta.borrow().is_empty());
+}
+
+/// Unnamed attributes follow the defaults in the cache's name, numbered
+/// anew, as `array_merge()` numbers them.
+#[test]
+fn the_cache_is_named_after_the_url_and_its_attributes() {
+    let key = |at| (Key::Int(at), Value::String(b"x".to_vec()));
+    let url = b"http://a.test/";
+    let (size, name) = super::cache_key(url, &[key(4), key(9)]);
+    assert_eq!((size.width, size.height), (500, 750));
+    let args = "a:4:{s:5:\"width\";i:500;s:6:\"height\";i:750;i:0;s:1:\"x\";i:1;s:1:\"x\";}";
+    let named = hyscribe_phpser::md5(&[url, args.as_bytes()].concat());
+    assert_eq!(name, named);
+    let wide = [(
+        Key::String(b"width".to_vec()),
+        Value::String(b"9px".to_vec()),
+    )];
+    assert_eq!(super::cache_key(url, &wide).0.width, 9);
+}
+
+/// The site's own pages are not embedded unless PHP cached the embed, which
+/// is told before a request is answered: alone on a line, in a paragraph
+/// or in `[embed]`, but not inside text, escaped or as a media file.
+#[test]
+fn embeds_of_the_site_s_own_pages_are_told() {
+    let own = "http://127.0.0.1:8081/?p=1&amp;a=b";
+    let mut site = Embeds::new();
+    let tells = |site: &Embeds, content: &str| super::embeds_own_site(site, 1, content.as_bytes());
+    for (content, told) in [
+        (own.to_string(), true),
+        (format!("<p>{own}</p>"), true),
+        (format!("x\n{own}\ny"), true),
+        (format!("[embed]{own}[/embed]"), true),
+        (format!("[embed width=\"9\" src=\"{own}\" /]"), true),
+        (format!("[[embed]{own}[/embed]]"), false),
+        (format!("see {own}"), false),
+        (format!("<a title=\"\n{own}\n\">x</a>"), false),
+        ("http://127.0.0.1:8081/a.mp3".into(), false),
+        ("http://a.test/".into(), false),
+        (String::new(), false),
+    ] {
+        assert_eq!(tells(&site, &content), told, "{content}");
+    }
+    // A cached embed of one is served, and an empty cache is none.
+    let url = b"http://127.0.0.1:8081/?p=1&a=b";
+    let key = format!("_oembed_{}", super::cache_key(url, &[]).1);
+    site.update_post_meta(1, &key, b"<b>one</b>");
+    assert!(!tells(&site, own));
+    assert_eq!(embedded(&site, Some(1), own), "<b>one</b>");
+    site.update_post_meta(1, &key, b"");
+    assert!(tells(&site, own));
+    assert_eq!(embedded(&site, Some(1), own), own.replace("&amp;", "&"));
+    // A site without a host has no pages of its own.
+    site.install.home = Vec::new();
+    assert!(!tells(&site, own));
+}
+
+/// `update_post_meta()` on a revision writes its parent's meta, whether the
+/// embed was found or not.
+#[test]
+fn a_revision_s_embeds_are_cached_on_its_parent() {
+    let mut site = Embeds::new();
+    site.revision = Some((99, 1));
+    let found = embedded(&site, Some(99), "http://pages.test:8080/oembed/rich.html");
+    assert!(!found.starts_with("http"), "{found}");
+    embedded(&site, Some(99), "http://nowhere.example/x");
+    let meta = site.meta.borrow();
+    assert_eq!(meta.len(), 3);
+    assert!(meta.iter().all(|(id, _, _)| *id == 1));
 }
 
 /// A site that says nothing keeps no embeds.

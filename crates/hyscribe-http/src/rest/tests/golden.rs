@@ -327,33 +327,17 @@ async fn posts_match_php() {
     .await;
 }
 
-/// Over the Theme Test Data fixture, posts with core's shortcodes or the
-/// duotone filter are not ported, and those PHP writes the oEmbed or feed
-/// caches of are answered 501 too.
+/// Over the Theme Test Data fixture. Post 51's blocks show a logged in user
+/// more: `rendered_theme_test_data_matches_php` reads it as each user.
 #[tokio::test]
 async fn theme_test_data_posts_match_php() {
     let golden = include_str!("../../../../hyscribe-rest/tests/golden/posts-ttd.tsv");
-    let skipped = &[
-        ("*", "/?rest_route=/wp/v2/posts/555"),
-        ("*", "/?rest_route=/wp/v2/posts/555&excerpt_length=5"),
-        ("user", "/?rest_route=/wp/v2/posts/51"),
-    ];
-    replay("wordpress_ttd", golden, true, 6 * 42, skipped).await;
-    unported(
-        "wordpress_ttd",
-        &[
-            ("visitor", "GET", "/?rest_route=/wp/v2/posts/582"),
-            (
-                "visitor",
-                "GET",
-                "/?rest_route=/wp/v2/posts/34&context=embed",
-            ),
-            ("visitor", "GET", "/?rest_route=/wp/v2/posts/21"),
-            ("editor", "GET", "/?rest_route=/wp/v2/posts/51"),
-            ("editor", "GET", "/?rest_route=/wp/v2/pages&include=1133"),
-        ],
-    )
-    .await;
+    let post_51 = "\t2f3f726573745f726f7574653d2f77702f76322f706f7374732f3531\t";
+    let golden: String = golden
+        .split_inclusive('\n')
+        .filter(|line| line.starts_with("visitor\t") || !line.contains(post_51))
+        .collect();
+    replay("wordpress_ttd", golden.leak(), true, 6 * 42 - 5, &[]).await;
 }
 
 /// The block renderer (MVP 4.4), but the blocks whose rendering here is
@@ -361,5 +345,5 @@ async fn theme_test_data_posts_match_php() {
 #[tokio::test]
 async fn block_renderer_matches_php() {
     let golden = include_str!("../../../../hyscribe-rest/tests/golden/renderer.tsv");
-    replay("wordpress", golden, false, 6 * 45, &[]).await;
+    replay("wordpress", golden, false, 6 * 43, &[]).await;
 }

@@ -114,8 +114,8 @@ impl Renderer<'_> {
                     break;
                 }
                 value = match priority {
-                    // `WP_Embed::autoembed()` runs before `do_blocks()`.
-                    8 => self.autoembed(&value),
+                    // `WP_Embed` runs before `do_blocks()`.
+                    8 => self.embeds(&value),
                     9 => self.do_blocks(&value, &mut blocks),
                     _ => self.content_stage(priority, &value, !blocks),
                 };
@@ -220,7 +220,7 @@ fn unless(removed: bool, content: Vec<u8>, run: impl FnOnce(Vec<u8>) -> Vec<u8>)
     if removed { content } else { run(content) }
 }
 
-/// The priorities at which core adds callbacks to `the_content`: `autoembed`
+/// The priorities at which core adds callbacks to `the_content`: `WP_Embed`
 /// at 8, `do_blocks` at 9, the formatting at 10, `do_shortcode` at 11,
 /// `wp_filter_content_tags` at 12 and `convert_smilies` at 20.
 pub(crate) const THE_CONTENT_PRIORITIES: [i32; 6] = [8, 9, 10, 11, 12, 20];

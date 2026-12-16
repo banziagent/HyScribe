@@ -2573,7 +2573,11 @@ pub(crate) fn as_hyscribe(mut php: String) -> String {
     for (wordpress, hyscribe) in generator_names() {
         php = php.replace(wordpress, &hyscribe);
     }
-    php
+    // The playlist's `wp-util` settings name the Ajax screen.
+    php.replace(
+        "\"url\":\"/wp-admin/admin-ajax.php\"",
+        "\"url\":\"/hs-admin/admin-ajax.php\"",
+    )
 }
 
 /// Our page as a golden's hash takes PHP's: with WordPress's names, and
@@ -4589,6 +4593,30 @@ async fn title_pages_match_php() {
     let golden = include_str!("../tests/golden/pages-titles.tsv");
     assert_listed_pages("wordpress_saves", golden, None, "").await;
     assert_eq!(golden.lines().count(), 25);
+}
+
+/// The pages of `reference/pages/rendered.list` over the posts of
+/// `reference/rest/rendered.sql`: the players, playlists and their scripts,
+/// `[embed]` and the URLs of media, and their feeds, in `wordpress_saves`.
+#[tokio::test(flavor = "multi_thread")]
+async fn rendered_pages_match_php() {
+    let _saves = admin::tests::SAVES.lock().await;
+    let db = hyscribe_config::Database {
+        name: "wordpress_saves".into(),
+        ..fixture_config()
+    };
+    hyscribe_testkit::writes::load_default_install(&db)
+        .await
+        .unwrap();
+    let state = include_str!("../../../reference/rest/rendered.sql");
+    let state = state.split("\n-- cleanup\n").next().unwrap();
+    hyscribe_testkit::writes::run_sql(&db, state.to_string())
+        .await
+        .unwrap();
+    saves_changed();
+    let golden = include_str!("../tests/golden/pages-rendered.tsv");
+    assert_listed_pages("wordpress_saves", golden, None, "").await;
+    assert_eq!(golden.lines().count(), 9);
 }
 
 /// The author archives of `reference/pages/authors.list`, plain and pretty,

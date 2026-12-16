@@ -17,7 +17,7 @@ use hyscribe_admin::menu::MenuUser;
 use hyscribe_admin::posts::PostsSite;
 use hyscribe_kses::esc_html;
 use hyscribe_phpser::{Value, absint, json_encode, json_encode_localized, wp_basename};
-use hyscribe_render::attachment::{Size, attachment_url, image_src};
+use hyscribe_render::attachment::{Size, attachment_url, icon_name, image_src};
 use hyscribe_write::posts::Context;
 
 use super::{Admin, died, not_ported, object, redirect, refused, screen_headers, text};
@@ -173,7 +173,7 @@ fn fetch_item(admin: &Admin, id: i64, fetch: &Value) -> Response {
     let reads = &admin.reads.reads;
     let icon = || {
         let file = PostsSite::meta(admin, &post, "_wp_attached_file").unwrap_or_default();
-        let name = hyscribe_admin::media::icon_name(&file, &post.mime_type);
+        let name = icon_name(&file, &post.mime_type);
         format!("{}/wp-includes/images/media/{name}.svg", admin.site_url()).into_bytes()
     };
     let thumbnail = match image_src(reads, post.id, Size::Named("thumbnail")) {
