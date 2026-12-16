@@ -307,7 +307,9 @@ async fn renders_read_as_the_user() {
 }
 
 /// The editor's preloads render for a screen of the admin, where a video is
-/// 640 pixels wide at most; the post's own page keeps its width.
+/// 640 pixels wide at most, and as its user, whom the login block offers to
+/// log out; the post's own page keeps the width and offers a visitor to log
+/// in.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_editor_s_preloads_render_in_the_admin() {
     let _saves = SAVES.lock().await;
@@ -317,12 +319,13 @@ async fn the_editor_s_preloads_render_in_the_admin() {
                 post_title, post_excerpt, post_status, post_name, to_ping, pinged, \
                 post_content_filtered) VALUES (962, 1, '2026-11-06 10:00:00', \
                 '2026-11-06 10:00:00', \
-                '[video src=\"http://127.0.0.1:8081/a.mp4\" width=\"800\" height=\"400\"]', \
+                '[video src=\"http://127.0.0.1:8081/a.mp4\" width=\"800\" height=\"400\"]<!-- wp:loginout /-->', \
                 'Film', '', 'publish', 'film', '', '', '')";
     execute(&db, film).await;
     let site = site(&db, dir.path(), "").await;
     let page = view(&site, "/?p=962", "", crate::now()).await;
     assert!(page.body.contains("width=\"800\""), "{}", page.body);
+    assert!(page.body.contains(">Log in</a>"), "{}", page.body);
     let memo = tokio::task::spawn_blocking(move || {
         let mut reads = crate::login::LoginReads::new(&site, Handle::current(), crate::now());
         reads.act_as(1, Vec::new());
@@ -332,6 +335,7 @@ async fn the_editor_s_preloads_render_in_the_admin() {
     let memo = hyscribe_phpser::json_encode(&memo.await.unwrap().unwrap()).unwrap();
     let memo = String::from_utf8(memo).unwrap();
     assert!(memo.contains("width=\\\"640\\\""), "{memo}");
+    assert!(memo.contains(">Log out<"), "{memo}");
 }
 
 /// A site whose theme is not here is served with the default one, and the
