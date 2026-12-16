@@ -16,18 +16,18 @@ With the browser wizard, the binary prints a URL and a one-time access secret. O
 
 ### A new site
 
-With no WordPress site to take over, the wizard can make one. Create an empty database and a user with all privileges on it (MariaDB or MySQL), then at step 2 of the browser wizard tick "This is a new site", or answer `new` to the terminal wizard's first question. It asks for the database details, the site title, the first administrator (user name, password, email), whether to discourage search engines, and the site's address, and installs WordPress 7.1.3 as PHP's installer does ([ADR 0021](adr/0021-new-site-install.md)): the twelve core tables, the Hello world post and Sample Page, the Twenty Twenty-Five theme. The site starts in primary mode, since a new site is written to, and PHP WordPress can open the same database.
+With no WordPress site to take over, the wizard can make one. Create an empty database and a user with all privileges on it (MariaDB or MySQL), then at step 2 of the browser wizard tick "This is a new site", or answer `new` to the terminal wizard's first question. It asks for the database details, the site title, the first administrator (user name, password, email), whether to discourage search engines, and the site's address, and installs WordPress 7.2 as PHP's installer does ([ADR 0021](adr/0021-new-site-install.md)): the twelve core tables, the Hello world post and Sample Page, the Ipsum theme. The site starts in primary mode, since a new site is written to, and PHP WordPress can open the same database.
 
 - The database must have no table with the prefix: the install stops and names them otherwise, and changes nothing. Use another database or prefix for a new site beside an old one
 - An empty password makes one of 12 characters, shown once on the last page or in the terminal
-- Plain permalinks (`?p=1`) are set, as PHP sets them when its own probe cannot reach the site; choose a structure in Settings, Permalinks. No notification mail is sent
+- Pretty permalinks (`/%year%/%monthnum%/%day%/%postname%/`) are set, as PHP sets them when its own probe reaches the site; choose another structure in Settings, Permalinks. No notification mail is sent
 - If a later check fails, the tables made are dropped again, so the same wizard can be run again
 
 ## Release artifacts
 
 | Artifact | Contents |
 | --- | --- |
-| `hyscribe_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) | `hyscribe/` folder with the binary, `LICENSE`, `THIRD-PARTY-NOTICES`, `README.txt`, `.env.example` and the operator documentation in `docs/` |
+| `hyscribe_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) | `hyscribe/` folder with the binary, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES`, `README.txt`, `.env.example` and the operator documentation in `docs/` |
 | `hyscribe-latest-<os>-<arch>.tar.gz` (`.zip` on Windows) | Stable alias of the newest release, the equivalent of WordPress `latest.tar.gz` |
 | `SHA256SUMS.txt` | Checksums for every archive |
 | `hyscribe-sbom.cdx.json`, `hyscribe-sbom-darwin.cdx.json`, `hyscribe-sbom-windows.cdx.json` | CycloneDX SBOMs of the Linux, the macOS and the Windows binaries, which link a few different crates |
@@ -100,6 +100,7 @@ What the archive holds and the binary creates today:
 hyscribe/
   hyscribe                    the binary
   LICENSE
+  NOTICE
   THIRD-PARTY-NOTICES         licences of the embedded WordPress files, themes and crates
   README.txt
   .env                        configuration, written by the wizard (mode 0600)
