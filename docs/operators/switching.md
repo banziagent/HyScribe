@@ -46,7 +46,7 @@ Primary mode serves the site and writes to the database.
 2. Set `MODE=primary` in `.env`, remove any `WP_HOME` and `WP_SITEURL` used for trying, and set `BEHIND_PROXY=true` if a proxy is in front
 3. `./hyscribe config check`, then `./hyscribe service restart`
 4. Read the log (`./hyscribe service log`) for `writes refused:` lines: HyScribe does not write to a table whose engine cannot roll back (MyISAM, for example; the line gives the `ALTER TABLE ... ENGINE=InnoDB` that converts it), nor to a database whose `db_version` it does not support
-5. Read it for `cron:` lines too: the scheduled core jobs run in the service unless `DISABLE_WP_CRON` is set or an `object-cache.php` was found
+5. Read it for `cron:` lines too: the scheduled core jobs and extensions' events run in the service unless `DISABLE_WP_CRON` is set or an `object-cache.php` was found
 6. Check that `UPLOADS_DIR` names the site's `wp-content/uploads` and that the service user can write it: HyScribe serves `/wp-content/uploads/` from there and writes new images there, where PHP WordPress finds them after a switch back. Then point the reverse proxy at HyScribe
 7. Log in at `/hs-login` (old `/wp-login.php` links redirect there)
 
@@ -57,7 +57,7 @@ Users log in again: HyScribe keeps its own sessions under `sessions/`, so a PHP 
 PHP WordPress may keep running on the same database, for example for WP-CLI or a screen HyScribe answers 501, and the two are as safe together as two PHP servers. Two things to know:
 
 - A persistent object cache (an `object-cache.php` drop-in with Redis or Memcached) is not cleared by HyScribe's writes, so PHP WordPress can show stale data until it expires. Flush it after HyScribe has written, and before switching back
-- HyScribe runs only WordPress's core jobs. Plugins' events and the update checks wait in the `cron` option until PHP WordPress runs its cron. To keep them running, have the system's cron call PHP's `wp-cron.php` as before; it takes the same `doing_cron` lock as HyScribe, so the two never run events at once
+- HyScribe runs WordPress's core jobs and the events of its own active extensions. PHP plugins' events and the update checks wait in the `cron` option until PHP WordPress runs its cron. To keep them running, have the system's cron call PHP's `wp-cron.php` as before; it takes the same `doing_cron` lock as HyScribe, so the two never run events at once
 
 ## Switching back to PHP WordPress
 
@@ -65,7 +65,7 @@ PHP WordPress may keep running on the same database, for example for WP-CLI or a
 2. If the site uses a persistent object cache, flush it
 3. Point the reverse proxy back at PHP WordPress, including `/wp-content/uploads/`
 4. Users log in again through `wp-login.php`
-5. Visit a page or run PHP's cron once, so the events HyScribe left due (plugins' events, update checks) run
+5. Visit a page or run PHP's cron once, so the events HyScribe left due (PHP plugins' events, update checks) run
 
 Everything HyScribe wrote is in the WordPress tables, in WordPress's format, and the `cron` option keeps every event. Uploaded images are in `UPLOADS_DIR`, the folder PHP WordPress already uses. HyScribe keeps only its login sessions and logs outside the database, in `hyscribe/`, which PHP WordPress does not need. Keep the `hyscribe/` folder until you are sure; to remove HyScribe, delete it (for a site whose uploads live in `hyscribe/uploads/`, move them out first).
 
