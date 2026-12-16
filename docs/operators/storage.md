@@ -1,6 +1,6 @@
 # Keeping uploads in a bucket
 
-By default HyScribe keeps uploads in the uploads folder. With `STORAGE=s3` or `STORAGE=azure` it keeps them in an object store instead, the way Human Made's S3 Uploads plugin does for PHP WordPress: the database is unchanged, so the same site can be switched back to PHP WordPress with that plugin and the same bucket (see [switching.md](switching.md)). Several HyScribe instances can then share one bucket, and media can come from a CDN.
+By default HyScribe keeps uploads in the uploads folder. With `STORAGE=s3` or `STORAGE=azure` it keeps them in an object store instead, the way Human Made's S3 Uploads plugin does for PHP WordPress: the database is unchanged, so a site on `STORAGE=s3` can be switched back to PHP WordPress with that plugin and the same bucket (see [switching.md](switching.md)). S3 Uploads does not read Azure: a site on `STORAGE=azure` first brings its files back with `storage pull`. Several HyScribe instances can then share one bucket, and media can come from a CDN.
 
 HyScribe writes nothing to the database that S3 Uploads would not write. It keeps `_wp_attached_file` and `_wp_attachment_metadata` as WordPress does, and the object for a file is `STORAGE_PREFIX`, a slash and that relative path.
 

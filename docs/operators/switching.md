@@ -69,6 +69,24 @@ PHP WordPress may keep running on the same database, for example for WP-CLI or a
 
 Everything HyScribe wrote is in the WordPress tables, in WordPress's format, and the `cron` option keeps every event. Uploaded images are in `UPLOADS_DIR`, the folder PHP WordPress already uses. HyScribe keeps only its login sessions and logs outside the database, in `hyscribe/`, which PHP WordPress does not need. Keep the `hyscribe/` folder until you are sure; to remove HyScribe, delete it (for a site whose uploads live in `hyscribe/uploads/`, move them out first).
 
+### With uploads in a bucket
+
+On `STORAGE=s3` the files stay in the bucket, and PHP WordPress reads them there with Human Made's S3 Uploads plugin:
+
+1. Install S3 Uploads with the AWS SDK for PHP it needs (Composer), as its own documentation says
+2. Set its constants in `wp-config.php` from HyScribe's keys, as the table has them
+3. For a store other than AWS, give the plugin's client the endpoint with its filter `s3_uploads_s3_client_params` (`endpoint`, and `use_path_style_endpoint` where `STORAGE_PATH_STYLE` is `yes`)
+4. Keep the uploads folder as well: personal data exports are there, not in the bucket
+
+| S3 Uploads | HyScribe |
+| --- | --- |
+| `S3_UPLOADS_BUCKET` | `STORAGE_BUCKET`, followed by the part of `STORAGE_PREFIX` before its last name, `uploads` (nothing for the default prefix) |
+| `S3_UPLOADS_REGION` | `STORAGE_REGION` |
+| `S3_UPLOADS_KEY`, `S3_UPLOADS_SECRET` | `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` |
+| `S3_UPLOADS_BUCKET_URL` | `STORAGE_PUBLIC_URL`, followed by the same part of the prefix |
+
+A prefix that does not end in `uploads` has no equivalent in the plugin. The plugin has no proxy mode: it names the bucket's address in every link, so visitors must be able to read the objects there. On `STORAGE=azure`, or to go back without the plugin, run `./hyscribe storage pull` first, which writes the bucket's files into the uploads folder.
+
 ## What the switch-back suite guarantees
 
 Every release runs the switch-back suite (`reference/switch-back/run.sh`) on a fresh default WordPress install. The release binary makes 124 changes over HTTP, as an administrator and as visitors, among them:
@@ -91,5 +109,7 @@ Then PHP WordPress 7.2, on the same database with `WP_DEBUG` on, checks:
 - PHP's REST read of each object HyScribe's REST API wrote equals HyScribe's answer
 - 50 admin screens and front end pages, as the administrator, the user HyScribe added and a visitor, answer their status and show their text, with no PHP or database error
 - PHP's debug log stays empty
+
+It runs again with the uploads in an S3 bucket and PHP WordPress with S3 Uploads over it, which also uploads the same files, compares what both recorded, and deletes every attachment from the bucket.
 
 It does not yet cover the REST writes of terms, comments, users and settings, nor anything HyScribe does not do, and it runs on the default install, not on your site's data. Rehearse on a copy, and keep the backup.
