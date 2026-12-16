@@ -1745,6 +1745,8 @@ async fn the_extension_s_rest_routes_are_php_s() {
     // the tick begins mid-run while the nonce sent still verifies.
     let masks = crate::rest::tests::sent_nonces(&site, 1, &cookies, &rest_nonce).await;
     let golden = include_str!("../../../../../hyscribe-rest/tests/golden/extension.tsv");
+    // PHP's critical error for a JSON request, without the PHP error it adds.
+    let error = r#"{"code":"internal_server_error","message":"<p>There has been a critical error on this website.<\/p><p><a href=\"https:\/\/wordpress.org\/documentation\/article\/faq-troubleshooting\/\">Learn more about troubleshooting WordPress.<\/a><\/p>","data":{"status":500"#;
     let mut seen = 0;
     for case in hyscribe_testkit::rest_cases(golden) {
         if case.flag("pretty") || basics(&case) {
@@ -1806,7 +1808,6 @@ async fn the_extension_s_rest_routes_are_php_s() {
         let ours = page_of(response).await;
         let php = String::from_utf8(case.body.clone()).unwrap();
         if case.status == 500 && case.flag("json") {
-            let error = r#"{"code":"internal_server_error","message":"<p>There has been a critical error on this website.<\/p><p><a href=\"https:\/\/wordpress.org\/documentation\/article\/faq-troubleshooting\/\">Learn more about troubleshooting WordPress.<\/a><\/p>","data":{"status":500"#;
             assert!(php.starts_with(error), "{php}");
             assert_eq!(
                 ours,
@@ -1855,6 +1856,50 @@ async fn the_extension_s_rest_routes_are_php_s() {
             .await
             .status(),
         200
+    );
+    // That failure is an `Err` the callback returns, which answers as a trap
+    // does, in JSON and as a page.
+    let fatal = hyscribe_testkit::rest_cases(golden)
+        .into_iter()
+        .find(|case| {
+            case.who == "visitor"
+                && case.method == "GET"
+                && case.target == "/?rest_route=/ext/v1/trap"
+        })
+        .unwrap();
+    let json = axum::http::Request::builder()
+        .uri(format!("{context}&_locale=user"))
+        .header(axum::http::header::HOST, "127.0.0.1:8081")
+        .header(axum::http::header::ACCEPT, "application/json")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let asked = tower::ServiceExt::oneshot(crate::live(site.clone()), json)
+        .await
+        .unwrap();
+    assert_eq!(asked.status(), 500);
+    assert_eq!(
+        asked.headers()[axum::http::header::CONTENT_TYPE]
+            .to_str()
+            .unwrap(),
+        "application/json; charset=UTF-8"
+    );
+    assert_eq!(
+        page_of(asked).await,
+        format!("{error}}},\"additional_errors\":[]}}"),
+        "an Err answered to a JSON request"
+    );
+    let page = live(&site, &format!("{context}&_locale=user"), "").await;
+    assert_eq!(page.status(), 500);
+    assert_eq!(
+        page.headers()[axum::http::header::CONTENT_TYPE]
+            .to_str()
+            .unwrap(),
+        "text/html; charset=UTF-8"
+    );
+    assert_eq!(
+        page_of(page).await,
+        String::from_utf8(fatal.body).unwrap(),
+        "an Err answered to a browser"
     );
 }
 
