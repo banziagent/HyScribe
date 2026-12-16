@@ -209,6 +209,9 @@ impl Dispatch for Filters {
         matches!(hook, "old_slug_redirect_post_id" | "old_slug_redirect_url")
     }
     fn filter(&self, hook: &str, value: Value, _args: &[Value]) -> Value {
+        // As a callback that reads the database waits; it panics on a thread
+        // that serves requests.
+        tokio::runtime::Handle::current().block_on(async {});
         match (hook, self.id, self.url) {
             ("old_slug_redirect_post_id", Some(id), _) => Value::Int(id),
             ("old_slug_redirect_url", _, Some(url)) => Value::String(url.as_bytes().to_vec()),

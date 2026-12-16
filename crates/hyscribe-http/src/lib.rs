@@ -140,6 +140,16 @@ fn built_where_callbacks_may_block(
     }
 }
 
+/// `apply_filters( $hook, $value )`, run where a callback of an extension
+/// may wait for the request's reads.
+fn filtered_where_callbacks_may_block<T: 'static>(hook: &str, value: T) -> T {
+    if hyscribe_model::hooks::has_action(hook) {
+        tokio::task::block_in_place(|| hyscribe_model::hooks::apply_filters(hook, value, &[]))
+    } else {
+        value
+    }
+}
+
 /// What a request needs: the database and the options WordPress loads on
 /// every request.
 #[derive(Debug)]
@@ -3792,7 +3802,7 @@ async fn old_slug(
     if id == 0 {
         id = site.db.old_date_post(name, post_type, parts).await?;
     }
-    let id = hyscribe_model::hooks::apply_filters("old_slug_redirect_post_id", id, &[]);
+    let id = filtered_where_callbacks_may_block("old_slug_redirect_post_id", id);
     if id == 0 {
         return Ok(None);
     }
@@ -3807,7 +3817,7 @@ async fn old_slug(
     } else if var("embed").is_some() {
         link = links.under(&link, "embed");
     }
-    let sent = hyscribe_model::hooks::apply_filters("old_slug_redirect_url", link.clone(), &[]);
+    let sent = filtered_where_callbacks_may_block("old_slug_redirect_url", link.clone());
     if sent.is_empty() {
         return Ok(None);
     }
