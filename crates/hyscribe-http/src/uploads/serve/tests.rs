@@ -332,14 +332,15 @@ async fn a_large_object_is_read_in_chunks() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_bucket_that_fails_gives_nothing_or_stops_the_body() {
+async fn a_bucket_that_fails_says_to_come_back_or_stops_the_body() {
     let _turn = TURNS.lock().await;
     let store = Arc::new(Memory::new());
     store.insert("site/uploads/a.mp3", b"0123456789");
     let site = bucketed(&store, None).await;
     store.fail_when(|call, _| call == Call::Head);
     let down = ask(&site, "/wp-content/uploads/a.mp3", &[]).await;
-    assert_eq!(down.status(), StatusCode::NOT_FOUND);
+    assert_eq!(down.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(down.headers()[header::RETRY_AFTER], "30");
     store.recover();
     store.fail_when(|call, _| call == Call::Get);
     let cut = ask(&site, "/wp-content/uploads/a.mp3", &[]).await;

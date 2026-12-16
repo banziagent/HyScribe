@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use hyscribe_image::upload::wp_check_filetype;
-use hyscribe_storage::{Condition, Key, Meta, Objects, Prefix, PutOptions, Stored};
+use hyscribe_storage::{Condition, Error, Key, Meta, Objects, Prefix, PutOptions, Stored};
 
 use super::stays;
 use super::store::{Fault, Store, plain};
@@ -58,14 +58,15 @@ impl Remote {
         Some(format!("{base}/{}", self.prefix.as_str()))
     }
 
-    /// The description of `file`, `None` when there is none or the store
-    /// does not answer.
-    pub(crate) fn stat(&self, file: &str) -> Option<Meta> {
-        let key = self.key(file)?;
-        self.objects.head(&key).unwrap_or_else(|error| {
+    /// The description of `file`, `None` when there is none; an error when
+    /// the store did not say.
+    pub(crate) fn stat(&self, file: &str) -> Result<Option<Meta>, Error> {
+        let Some(key) = self.key(file) else {
+            return Ok(None);
+        };
+        refused_is_missing(self.objects.head(&key).inspect_err(|error| {
             eprintln!("storage: the description of an upload was not read: {error:?}");
-            None
-        })
+        }))
     }
 
     /// The bytes of `file` from `first` to `last`, both included, `None`
@@ -88,6 +89,15 @@ impl Remote {
             cache_control: Some(self.cache_control.clone()),
             acl: self.acl.clone(),
         }
+    }
+}
+
+/// S3 answers 403 for an object that is not there when the key may list only
+/// below a prefix, so a refusal counts as no object.
+fn refused_is_missing(head: Result<Option<Meta>, Error>) -> Result<Option<Meta>, Error> {
+    match head {
+        Err(Error::Status(403, _)) => Ok(None),
+        head => head,
     }
 }
 

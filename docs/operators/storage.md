@@ -30,7 +30,7 @@ All keys go in `.env` (see [configuration.md](configuration.md)). A missing or b
 ## Serving uploads
 
 - Public URL mode: with `STORAGE_PUBLIC_URL` set, every URL HyScribe makes for an upload uses it, as the bucket URL of S3 Uploads is used. A URL is `STORAGE_PUBLIC_URL`, `/`, `STORAGE_PREFIX`, `/` and the path. A request that still reaches `/wp-content/uploads/...` (a post written before the move) is answered `301` to it. Changing `STORAGE_PUBLIC_URL` changes every media URL, so HyScribe empties its page cache at the next start
-- Proxy mode: with it empty, HyScribe streams the object from the store with `Range`, `If-Modified-Since`, `If-None-Match` and `If-Range`, and the same type, `nosniff` and download rules as local files. Nothing is buffered whole, 32 reads from the store run at once at most (a request waits a second for its turn, then answers `503`; a client that stops reading is cut off after a minute), and only keys under the prefix are served
+- Proxy mode: with it empty, HyScribe streams the object from the store with `Range`, `If-Modified-Since`, `If-None-Match` and `If-Range`, and the same type, `nosniff` and download rules as local files. Nothing is buffered whole, 32 reads from the store run at once at most (a request waits a second for its turn, then answers `503`, as it does while the store cannot be reached; a client that stops reading is cut off after a minute), and only keys under the prefix are served
 
 ## Checking the setup
 

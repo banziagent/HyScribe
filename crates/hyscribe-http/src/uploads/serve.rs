@@ -119,6 +119,12 @@ fn folder(local: &Local, decoded: &str, headers: &HeaderMap, now: u64) -> Option
     Some(response)
 }
 
+/// The answer while the bucket cannot be read, to ask again in `seconds`.
+fn come_back(seconds: &'static str) -> Response {
+    let after = [(header::RETRY_AFTER, HeaderValue::from_static(seconds))];
+    (StatusCode::SERVICE_UNAVAILABLE, after).into_response()
+}
+
 /// `decoded` from the bucket: moved to the public URL when there is one,
 /// else streamed.
 async fn bucket(
@@ -138,13 +144,16 @@ async fn bucket(
         return Some(moved.into_response());
     }
     let Some(permit) = turn().await else {
-        let busy = [(header::RETRY_AFTER, HeaderValue::from_static("1"))];
-        return Some((StatusCode::SERVICE_UNAVAILABLE, busy).into_response());
+        return Some(come_back("1"));
     };
     let (reader, file) = (Arc::clone(remote), decoded.to_string());
     let meta = tokio::task::spawn_blocking(move || reader.stat(&file)).await;
     drop(permit);
-    let meta = meta.ok().flatten()?;
+    // Not a 404: a CDN may keep one, and a crawler drops the picture.
+    let Ok(Ok(meta)) = meta else {
+        return Some(come_back("30"));
+    };
+    let meta = meta?;
     let etag = meta.etag.clone().unwrap_or_else(|| {
         format!(
             "\"{:x}-{:x}\"",

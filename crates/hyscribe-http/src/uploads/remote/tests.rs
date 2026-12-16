@@ -216,11 +216,19 @@ fn a_description_is_read_or_missing() {
     let store = Arc::new(Memory::new());
     store.insert("site/uploads/a.bin", b"0123456789");
     let uploads = remote(&store, None);
-    assert_eq!(uploads.stat("a.bin").map(|meta| meta.size), Some(10));
-    assert_eq!(uploads.stat("none.bin"), None);
-    assert_eq!(uploads.stat("../a.bin"), None);
+    let found = uploads.stat("a.bin").unwrap();
+    assert_eq!(found.map(|meta| meta.size), Some(10));
+    assert_eq!(uploads.stat("none.bin"), Ok(None));
+    assert_eq!(uploads.stat("../a.bin"), Ok(None));
     store.fail_when(|call, _| call == Call::Head);
-    assert_eq!(uploads.stat("a.bin"), None);
+    assert!(uploads.stat("a.bin").is_err());
+}
+
+#[test]
+fn a_refused_description_counts_as_missing() {
+    let status = |status| Err(Error::Status(status, String::new()));
+    assert_eq!(refused_is_missing(status(403)), Ok(None));
+    assert_eq!(refused_is_missing(status(500)), status(500));
 }
 
 #[test]
